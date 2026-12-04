@@ -1,16 +1,8 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import {
-  ArrowLeft,
-  CheckCheck,
-  ChevronDown,
-  ChevronRight,
-  FileText,
-  Lightbulb,
-  Wrench,
-} from "lucide-react";
+import { ArrowLeft, CheckCheck, FileText, Lightbulb, Wrench } from "lucide-react";
 import {
   client,
   type SessionCheckRecord,
@@ -20,13 +12,21 @@ import {
 import { useBank } from "@/lib/bank-context";
 import {
   buildTimeline,
+  deliveryRows,
   mergeTranscriptPage,
   olderOffset,
   pipelineCounts,
   relativeTime,
+  sessionFlow,
+  type FlowKey,
+  type FlowTone,
+  type PipelineCounts,
   type TimelineFilters,
+  type TimelineItem,
   type TranscriptLine,
 } from "@/lib/sessions";
+import { ResponsiveContainer, Sankey, Tooltip } from "recharts";
+import type { TooltipContentProps } from "recharts";
 import { resolveHarnessLogo } from "@/lib/harness-logo";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -207,6 +207,10 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
 
   // Without a transcript (an older server, or it failed) every check and note is shown.
   const complete = !!transcriptError || lines.length >= total;
+  const delivered = useMemo(
+    () => (session ? deliveryRows(lines, session.notes) : new Map<number, number[]>()),
+    [session, lines]
+  );
   const timeline = useMemo(
     () =>
       session
@@ -351,19 +355,14 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
               </p>
             </div>
           ) : (
-            <ol className="space-y-2">
-              {timeline.map((item) => (
-                <li key={`${item.kind}-${itemKey(item)}`}>
-                  {item.kind === "line" ? (
-                    <LineRow line={item.line} t={t} locale={locale} />
-                  ) : item.kind === "check" ? (
-                    <CheckRow check={item.check} t={t} locale={locale} />
-                  ) : (
-                    <NoteCard note={item.note} t={t} now={now} onOpenDocument={setOpenDocId} />
-                  )}
-                </li>
-              ))}
-            </ol>
+            <Lanes
+              timeline={timeline}
+              delivered={delivered}
+              t={t}
+              locale={locale}
+              now={now}
+              onOpenDocument={setOpenDocId}
+            />
           )}
 
           {!transcriptError && total > 0 && (
@@ -463,10 +462,8 @@ function errorText(e: unknown) {
   return e instanceof Error ? e.message : String(e);
 }
 
-function itemKey(item: ReturnType<typeof buildTimeline>[number]) {
-  if (item.kind === "line") return item.line.index;
-  if (item.kind === "note") return item.note.seq;
-  return `${item.check.at}-${item.check.trigger}-${item.check.moment}`;
+function checkKey(check: SessionCheckRecord) {
+  return `${check.at}-${check.trigger}-${check.moment}`;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -506,49 +503,62 @@ function FilterChip({
   );
 }
 
-/** How Hindsight followed the session, stage by stage, and how it saves the conversation. */
+const TONE_COLOR: Record<FlowTone, string> = {
+  flow: "var(--primary)",
+  good: "#10b981",
+  warn: "#f59e0b",
+  bad: "var(--destructive)",
+  quiet: "var(--muted-foreground)",
+};
+
+type FlowNodeData = { key: FlowKey; tone: FlowTone; name: string; caption: string };
+// The parts of the props recharts passes a custom Sankey node and band that are read here
+// (recharts does not export its own NodeProps/LinkProps from the package root).
+type NodeProps = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  // A SankeyNode, carrying the fields of the node it was built from.
+  payload: object;
+};
+type LinkProps = {
+  sourceX: number;
+  sourceY: number;
+  sourceControlX: number;
+  targetX: number;
+  targetY: number;
+  targetControlX: number;
+  linkWidth: number;
+  payload: { target: object };
+};
+
+/** How Hindsight followed the session, as a flow chart, and how it saves the conversation. */
 function Pipeline({ session, t }: { session: Session; t: Translate }) {
   const c = pipelineCounts(session);
-  const v = c.verdicts;
-  const stages: Array<{ value: number; title: string; caption: string; extra?: ReactNode }> = [
-    { value: c.messages, title: t("stageMessages"), caption: t("stageMessagesHint") },
-    {
-      value: c.checked,
-      title: t("stageChecked"),
-      caption: t("stageCheckedHint", { silent: c.silent, errors: c.errors }),
-      extra:
-        c.skippedTotal > 0 ? (
-          <details className="mt-1 text-[11px] text-muted-foreground">
-            <summary className="cursor-pointer">
-              {t("stageSkipped", { count: c.skippedTotal })}
-            </summary>
-            <ul className="mt-1 space-y-0.5">
-              {c.skipped.map((s) => (
-                <li key={s.reason} className="flex justify-between gap-2">
-                  <span className="min-w-0 break-words">{s.reason || t("outcome.skipped")}</span>
-                  <span className="tabular-nums">{s.count}</span>
-                </li>
-              ))}
-            </ul>
-          </details>
-        ) : undefined,
-    },
-    {
-      value: c.spoke,
-      title: t("stageSpoke"),
-      caption: t("stageSpokeHint", { repeat: c.repeat, dropped: c.dropped }),
-    },
-    { value: c.sent, title: t("stageSent"), caption: t("stageSentHint") },
-    {
-      value: v.used,
-      title: t("stageAnswered"),
-      caption: t("stageAnsweredHint", {
-        notNeeded: v.not_needed,
-        wrong: v.wrong,
-        none: v.none,
-      }),
-    },
-  ];
+  const flow = sessionFlow(c);
+  const captions: Record<FlowKey, string> = {
+    messages: t("flowHint.messages"),
+    notMoment: t("flowHint.notMoment"),
+    checked: t("flowHint.checked"),
+    skipped: t("flowHint.skipped"),
+    silent: t("flowHint.silent"),
+    failed: t("flowHint.failed"),
+    spoke: t("flowHint.spoke"),
+    repeat: t("flowHint.repeat"),
+    dropped: t("flowHint.dropped"),
+    sent: t("flowHint.sent"),
+    used: t("flowHint.used"),
+    notNeeded: t("flowHint.notNeeded"),
+    wrong: t("flowHint.wrong"),
+    noAnswer: t("flowHint.noAnswer"),
+  };
+  const data = {
+    nodes: flow.nodes.map(
+      (n): FlowNodeData => ({ ...n, name: t(`flow.${n.key}`), caption: captions[n.key] })
+    ),
+    links: flow.links,
+  };
   const untilSave =
     session.save_every_turns !== undefined && session.turns_since_save !== undefined
       ? Math.max(session.save_every_turns - session.turns_since_save, 0)
@@ -557,24 +567,36 @@ function Pipeline({ session, t }: { session: Session; t: Translate }) {
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_16rem]">
       <Section title={t("pipelineTitle")}>
-        <div className="flex flex-col gap-1 md:flex-row md:items-stretch">
-          {stages.map((s, i) => (
-            <Fragment key={s.title}>
-              {i > 0 && (
-                <div className="flex shrink-0 items-center justify-center text-muted-foreground/60">
-                  <ChevronDown className="h-4 w-4 md:hidden" />
-                  <ChevronRight className="hidden h-4 w-4 md:block" />
-                </div>
-              )}
-              <div className="min-w-0 rounded-lg border border-border/60 px-3 py-2 md:flex-1">
-                <div className="text-lg font-semibold tabular-nums">{s.value}</div>
-                <div className="text-xs font-medium">{s.title}</div>
-                <div className="mt-0.5 text-[11px] text-muted-foreground">{s.caption}</div>
-                {s.extra}
-              </div>
-            </Fragment>
-          ))}
-        </div>
+        {data.links.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t("activityEmpty")}</p>
+        ) : (
+          // Narrower than 560px the chart scrolls inside its own frame, never the page.
+          <div className="max-w-full overflow-x-auto">
+            <div className="h-72 min-w-[560px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <Sankey
+                  data={data}
+                  align="left"
+                  nodeWidth={10}
+                  nodePadding={22}
+                  margin={{ top: 8, right: 150, bottom: 8, left: 4 }}
+                  node={FlowNode}
+                  link={FlowLink}
+                >
+                  <Tooltip content={<FlowTooltip skipped={c.skipped} t={t} />} />
+                </Sankey>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
+        {c.skippedTotal > 0 && (
+          <details className="mt-2 text-[11px] text-muted-foreground">
+            <summary className="cursor-pointer">
+              {t("stageSkipped", { count: c.skippedTotal })}
+            </summary>
+            <SkippedList skipped={c.skipped} t={t} />
+          </details>
+        )}
       </Section>
       <Section title={t("savingTitle")}>
         {session.retain === "off" ? (
@@ -595,6 +617,178 @@ function Pipeline({ session, t }: { session: Session; t: Translate }) {
           </>
         )}
       </Section>
+    </div>
+  );
+}
+
+function SkippedList({ skipped, t }: { skipped: PipelineCounts["skipped"]; t: Translate }) {
+  return (
+    <ul className="mt-1 max-w-xs space-y-0.5">
+      {skipped.map((s) => (
+        <li key={s.reason} className="flex justify-between gap-3">
+          <span className="min-w-0 break-words">{s.reason || t("outcome.skipped")}</span>
+          <span className="tabular-nums">{s.count}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function FlowNode({ x, y, width, height, payload }: NodeProps) {
+  const node = payload as FlowNodeData & { value: number };
+  const color = TONE_COLOR[node.tone];
+  // A halo in the card's color keeps a label readable where it crosses a band.
+  const halo = { stroke: "var(--card)", strokeWidth: 3, paintOrder: "stroke" } as const;
+  return (
+    <g>
+      <rect x={x} y={y} width={width} height={Math.max(height, 1)} fill={color} rx={2} />
+      {/* One line ("Skipped 484"): two lines overlapped on the thin nodes of the last column. */}
+      <text
+        x={x + width + 6}
+        y={y + height / 2}
+        dy={4}
+        fontSize={11}
+        fill="var(--foreground)"
+        {...halo}
+      >
+        {node.name} <tspan fontWeight={600}>{node.value.toLocaleString()}</tspan>
+      </text>
+    </g>
+  );
+}
+
+function FlowLink({
+  sourceX,
+  sourceY,
+  sourceControlX,
+  targetX,
+  targetY,
+  targetControlX,
+  linkWidth,
+  payload,
+}: LinkProps) {
+  const tone = (payload.target as FlowNodeData).tone;
+  return (
+    <path
+      d={`M${sourceX},${sourceY} C${sourceControlX},${sourceY} ${targetControlX},${targetY} ${targetX},${targetY}`}
+      fill="none"
+      stroke={TONE_COLOR[tone]}
+      strokeOpacity={0.25}
+      strokeWidth={Math.max(linkWidth, 1)}
+    />
+  );
+}
+
+function FlowTooltip({
+  active,
+  payload,
+  skipped,
+  t,
+}: Partial<TooltipContentProps<number, string>> & {
+  skipped: PipelineCounts["skipped"];
+  t: Translate;
+}) {
+  const entry = payload?.[0];
+  if (!active || !entry) return null;
+  // A node's tooltip carries the node; a band's carries its source and target nodes.
+  const item = (entry.payload as { payload?: unknown })?.payload ?? entry.payload;
+  const node = item as Partial<FlowNodeData> & {
+    value?: number;
+    source?: FlowNodeData;
+    target?: FlowNodeData;
+  };
+  return (
+    <div className="max-w-xs rounded-lg border border-border/60 bg-popover/95 px-3 py-2 text-[11px] shadow-md backdrop-blur-sm">
+      {node.key ? (
+        <>
+          <div className="font-medium text-foreground">
+            {node.name} · {node.value?.toLocaleString()}
+          </div>
+          <div className="mt-0.5 text-muted-foreground">{node.caption}</div>
+          {node.key === "skipped" && <SkippedList skipped={skipped} t={t} />}
+        </>
+      ) : (
+        <div className="font-medium text-foreground">
+          {node.source?.name} → {node.target?.name} · {entry.value?.toLocaleString()}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The timeline as two lanes aligned by time: the agent's conversation on the left, Hindsight
+ * following along on the right, so the checks and thoughts read as a process running beside
+ * the agent. Each row holds one item in its lane; a thought points at the conversation line
+ * it went into. Below md the lanes collapse into one column, Hindsight's items indented.
+ */
+function Lanes({
+  timeline,
+  delivered,
+  t,
+  locale,
+  now,
+  onOpenDocument,
+}: {
+  timeline: TimelineItem[];
+  delivered: Map<number, number[]>;
+  t: Translate;
+  locale: string;
+  now: number;
+  onOpenDocument: (id: string) => void;
+}) {
+  return (
+    <div className="relative">
+      {/* The line between the lanes. */}
+      <div className="pointer-events-none absolute inset-y-0 left-1/2 hidden w-px bg-border md:block" />
+      <div className="mb-2 hidden grid-cols-2 gap-6 text-[11px] font-medium uppercase tracking-wider text-muted-foreground md:grid">
+        <div>{t("laneAgent")}</div>
+        <div>{t("laneHindsight")}</div>
+      </div>
+      <ol className="space-y-2">
+        {timeline.map((item) =>
+          item.kind === "line" ? (
+            <li key={`line-${item.line.index}`} className="md:grid md:grid-cols-2 md:gap-6">
+              <div className="relative min-w-0">
+                <LineRow line={item.line} t={t} locale={locale} />
+                {delivered.has(item.line.index) && (
+                  <div className="mt-1 flex justify-end">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                      <ArrowLeft className="h-3 w-3" />
+                      {t("thoughtArrived", {
+                        numbers: delivered
+                          .get(item.line.index)!
+                          .map((n) => `#${n}`)
+                          .join(", "),
+                      })}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </li>
+          ) : (
+            <li
+              key={item.kind === "note" ? `note-${item.note.seq}` : `check-${checkKey(item.check)}`}
+              className="ml-4 border-l-2 border-primary/40 pl-2 md:ml-0 md:grid md:grid-cols-2 md:gap-6 md:border-l-0 md:pl-0"
+            >
+              <div className="hidden md:block" />
+              <div className="relative min-w-0">
+                {item.kind === "check" ? (
+                  <CheckRow check={item.check} t={t} locale={locale} />
+                ) : (
+                  <>
+                    {/* The connector: from the thought, across the divider, into the agent's lane. */}
+                    {item.note.handed_at && (
+                      <span className="absolute -left-6 top-4 hidden h-px w-6 bg-primary/60 md:block" />
+                    )}
+                    <NoteCard note={item.note} t={t} now={now} onOpenDocument={onOpenDocument} />
+                  </>
+                )}
+              </div>
+            </li>
+          )
+        )}
+      </ol>
     </div>
   );
 }
@@ -750,7 +944,9 @@ function NoteCard({
     <article className="rounded-lg border border-primary/30 bg-primary/[0.03] px-3 py-2.5">
       <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
         <Lightbulb className="h-3.5 w-3.5 text-primary" />
-        <span className="font-mono text-xs font-semibold text-primary">#{note.number}</span>
+        <span className="text-xs font-semibold text-primary">
+          {t("thoughtTitle", { number: note.number })}
+        </span>
         {note.trigger && (
           <span className="rounded-full bg-primary/10 px-1.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
             {triggerLabel(t, note.trigger)}

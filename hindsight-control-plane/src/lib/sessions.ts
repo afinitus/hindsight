@@ -108,19 +108,19 @@ export function buildTimeline(
   return items.sort((a, b) => b.at - a.at || KIND_RANK[a.kind] - KIND_RANK[b.kind]);
 }
 
-/** The counts the "How Hindsight followed this session" pipeline shows, from the detail. */
+/** The counts the "How Hindsight followed this session" chart shows, from the detail. */
 export function pipelineCounts(session: SessionDetail) {
   const skipped: Array<{ reason: string; count: number }> = [];
-  let spoke = 0;
   for (const [outcome, count] of Object.entries(session.checks)) {
     if (outcome.startsWith("skipped")) {
       skipped.push({ reason: outcome.slice("skipped".length).replace(/^:\s*/, ""), count });
-    } else if (outcome === "note" || outcome === "repeat" || outcome === "dropped") {
-      spoke += count;
     }
   }
-  const verdicts = { used: 0, not_needed: 0, wrong: 0, none: 0 };
-  for (const n of session.notes) verdicts[n.feedback?.verdict ?? "none"] += 1;
+  const verdicts = { not_needed: 0, wrong: 0 };
+  for (const n of session.notes) {
+    const v = n.feedback?.verdict;
+    if (v === "not_needed" || v === "wrong") verdicts[v] += 1;
+  }
   return {
     messages: session.message_count,
     checked: session.check_count,
@@ -128,10 +128,104 @@ export function pipelineCounts(session: SessionDetail) {
     errors: session.checks.error ?? 0,
     skipped: skipped.sort((a, b) => b.count - a.count),
     skippedTotal: skipped.reduce((sum, s) => sum + s.count, 0),
-    spoke,
     repeat: session.checks.repeat ?? 0,
     dropped: session.checks.dropped ?? 0,
-    sent: session.note_count,
-    verdicts,
+    sent: session.checks.note ?? 0,
+    used: session.credit_count,
+    notNeeded: verdicts.not_needed,
+    wrong: verdicts.wrong,
   };
+}
+
+export type PipelineCounts = ReturnType<typeof pipelineCounts>;
+
+export type FlowKey =
+  | "messages"
+  | "notMoment"
+  | "checked"
+  | "skipped"
+  | "silent"
+  | "failed"
+  | "spoke"
+  | "repeat"
+  | "dropped"
+  | "sent"
+  | "used"
+  | "notNeeded"
+  | "wrong"
+  | "noAnswer";
+
+/** What a stage means, for its color: the main flow, a good end, a held one, a bad one, nothing. */
+export type FlowTone = "flow" | "good" | "warn" | "bad" | "quiet";
+
+const TONE: Record<FlowKey, FlowTone> = {
+  messages: "flow",
+  notMoment: "quiet",
+  checked: "flow",
+  skipped: "quiet",
+  silent: "quiet",
+  failed: "bad",
+  spoke: "flow",
+  repeat: "quiet",
+  dropped: "warn",
+  sent: "flow",
+  used: "good",
+  notNeeded: "warn",
+  wrong: "bad",
+  noAnswer: "quiet",
+};
+
+/**
+ * The session as a flow, for a Sankey chart: each link's width is a count. A live session's
+ * counters can disagree (they mix in history from before some were kept, e.g. fewer notes
+ * than checks that ended "note"), so every value is clamped at 0, the remainders ("not a
+ * moment", "no answer yet") never go negative, and links and nodes with nothing are left out
+ * (the chart cannot draw a zero-width band). The chart sizes a node by the larger of what
+ * flows in and out, so a mismatch makes a node taller, never breaks it.
+ */
+export function sessionFlow(c: PipelineCounts) {
+  const pos = (n: number) => Math.max(0, Number.isFinite(n) ? n : 0);
+  const moments = c.checked + c.skippedTotal;
+  const spoke = c.sent + c.repeat + c.dropped;
+  const edges: Array<[FlowKey, FlowKey, number]> = [
+    ["messages", "checked", moments],
+    ["messages", "notMoment", c.messages - moments],
+    ["checked", "skipped", c.skippedTotal],
+    ["checked", "silent", c.silent],
+    ["checked", "failed", c.errors],
+    ["checked", "spoke", spoke],
+    ["spoke", "repeat", c.repeat],
+    ["spoke", "dropped", c.dropped],
+    ["spoke", "sent", c.sent],
+    ["sent", "used", c.used],
+    ["sent", "notNeeded", c.notNeeded],
+    ["sent", "wrong", c.wrong],
+    ["sent", "noAnswer", c.sent - c.used - c.notNeeded - c.wrong],
+  ];
+  const kept = edges.map(([a, b, v]) => [a, b, pos(v)] as const).filter(([, , v]) => v > 0);
+  const keys: FlowKey[] = [];
+  const at = (k: FlowKey) => (keys.includes(k) ? keys.indexOf(k) : keys.push(k) - 1);
+  const links = kept.map(([a, b, value]) => ({ source: at(a), target: at(b), value }));
+  return { nodes: keys.map((key) => ({ key, tone: TONE[key] })), links };
+}
+
+/**
+ * Where each thought went into the agent's work: the first conversation line at or after it
+ * was handed over (the agent's next step). Keyed by the line's index; a thought handed after
+ * the newest loaded line, or never handed, has no row.
+ */
+export function deliveryRows(lines: TranscriptLine[], notes: SessionNoteLog[]) {
+  const rows = new Map<number, number[]>();
+  for (const note of notes) {
+    if (!note.handed_at) continue;
+    const handed = Date.parse(note.handed_at);
+    // Lines are newest first: the last one not older than the hand-over is the next step.
+    let hit: TranscriptLine | undefined;
+    for (const line of lines) {
+      if (Date.parse(line.timestamp) >= handed) hit = line;
+      else break;
+    }
+    if (hit) rows.set(hit.index, [...(rows.get(hit.index) ?? []), note.number]);
+  }
+  return rows;
 }

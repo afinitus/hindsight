@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { SessionCheckRecord, SessionDetail, SessionNoteLog } from "@/lib/api";
 import {
   buildTimeline,
+  deliveryRows,
   isActive,
   mergeTranscriptPage,
   olderOffset,
   pipelineCounts,
   relativeTime,
+  sessionFlow,
 } from "@/lib/sessions";
 
 const line = (content: string, minute: number, role = "user", saved = true) => ({
@@ -111,6 +113,7 @@ describe("sessions", () => {
       message_count: 40,
       check_count: 12,
       note_count: 2,
+      credit_count: 1,
       checks: {
         note: 2,
         repeat: 1,
@@ -119,11 +122,87 @@ describe("sessions", () => {
         "skipped: host busy": 3,
         "skipped: note limit reached": 5,
       },
-      notes: [note(1, "used"), note(2)],
+      notes: [note(1, "used"), note(2, "wrong")],
     } as unknown as SessionDetail);
-    expect(counts.spoke).toBe(4);
     expect(counts.skippedTotal).toBe(8);
     expect(counts.skipped[0]).toEqual({ reason: "note limit reached", count: 5 });
-    expect(counts.verdicts).toEqual({ used: 1, not_needed: 0, wrong: 0, none: 1 });
+    expect(counts).toMatchObject({ sent: 2, used: 1, wrong: 1, notNeeded: 0 });
+  });
+
+  const counts = {
+    messages: 40,
+    checked: 12,
+    silent: 8,
+    errors: 0,
+    skipped: [],
+    skippedTotal: 8,
+    repeat: 1,
+    dropped: 1,
+    sent: 2,
+    used: 1,
+    notNeeded: 0,
+    wrong: 0,
+  };
+  const edges = (c: typeof counts) => {
+    const flow = sessionFlow(c);
+    return flow.links.map(
+      (l) => `${flow.nodes[l.source].key}>${flow.nodes[l.target].key}=${l.value}`
+    );
+  };
+
+  it("builds the flow from the counts, leaving out what is zero", () => {
+    expect(edges(counts)).toEqual([
+      "messages>checked=20",
+      "messages>notMoment=20",
+      "checked>skipped=8",
+      "checked>silent=8",
+      "checked>spoke=4",
+      "spoke>repeat=1",
+      "spoke>dropped=1",
+      "spoke>sent=2",
+      "sent>used=1",
+      "sent>noAnswer=1",
+    ]);
+    // No node without a link ("failed", "wrong", "notNeeded" had nothing).
+    expect(sessionFlow(counts).nodes.map((n) => n.key)).not.toContain("failed");
+  });
+
+  it("never draws a negative band when the counters disagree", () => {
+    // More moments than messages, more answers than thoughts sent: history mixed in.
+    const flow = sessionFlow({ ...counts, messages: 5, used: 9, sent: 2, checked: -3 });
+    expect(flow.links.every((l) => l.value > 0)).toBe(true);
+    expect(edges({ ...counts, messages: 5, used: 9 })).not.toContain("messages>notMoment");
+    expect(edges({ ...counts, messages: 5, used: 9 })).not.toContainEqual(
+      expect.stringContaining("noAnswer")
+    );
+    expect(
+      sessionFlow({
+        ...counts,
+        messages: 0,
+        checked: 0,
+        skippedTotal: 0,
+        silent: 0,
+        repeat: 0,
+        dropped: 0,
+        sent: 0,
+        used: 0,
+      })
+    ).toEqual({ nodes: [], links: [] });
+  });
+
+  it("places a thought at the first conversation line after it was handed over", () => {
+    const lines = mergeTranscriptPage([], {
+      items: [line("c", 6), line("b", 5), line("a", 3)],
+      total: 3,
+      limit: 3,
+      offset: 0,
+    });
+    const handed = (n: SessionNoteLog, minute: number) => ({
+      ...n,
+      handed_at: `2026-10-19T19:0${minute}:10Z`,
+    });
+    const rows = deliveryRows(lines, [handed(note(1), 4), handed(note(2), 7), note(3)]);
+    // #101 handed at 19:04:10 goes in with line "b" (19:05); #102 is after every line.
+    expect([...rows]).toEqual([[1, [101]]]);
   });
 });
