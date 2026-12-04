@@ -3085,6 +3085,11 @@
     "nodeRecords": "最近 {shown} 条，共 {total} 条（会话只保留最近 200 个时刻）。",
     "nodeMessages": "不是时刻的消息不会逐条保存。对话本身在时间线中。",
     "jumpTimeline": "前往时间线",
-    "spansHidden": "同一时间还有 {count} 个"
+    "spansHidden": "同一时间还有 {count} 个",
+    "whatHappening": "当时发生了什么",
+    "whatNext": "代理接下来做了什么",
+    "theMoment": "这个时刻",
+    "theMomentInferred": "这个时刻（推断）",
+    "contextUnavailable": "无法获取前后的对话。"
   }
 }

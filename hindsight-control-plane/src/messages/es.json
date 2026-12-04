@@ -3085,6 +3085,11 @@
     "nodeRecords": "Los últimos {shown} de {total} (la sesión solo guarda sus últimos 200 momentos).",
     "nodeMessages": "Los mensajes que no fueron un momento no se guardan uno a uno. La conversación está en la cronología.",
     "jumpTimeline": "Ir a la cronología",
-    "spansHidden": "+{count} más a la vez"
+    "spansHidden": "+{count} más a la vez",
+    "whatHappening": "Qué estaba pasando",
+    "whatNext": "Qué hizo el agente después",
+    "theMoment": "el momento",
+    "theMomentInferred": "el momento (deducido)",
+    "contextUnavailable": "La conversación alrededor no está disponible."
   }
 }

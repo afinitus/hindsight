@@ -20,6 +20,7 @@ import {
   type SessionCheckRecord,
   type SessionDetail as Session,
   type SessionNoteLog,
+  type SessionTranscriptPage,
 } from "@/lib/api";
 import { useBank } from "@/lib/bank-context";
 import {
@@ -30,6 +31,7 @@ import {
   pipelineCounts,
   relativeTime,
   busiestColumn,
+  findMomentLine,
   layoutCheckSpans,
   sessionFlow,
   type FlowKey,
@@ -487,6 +489,7 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
       </div>
 
       <ItemDialog
+        sessionId={sessionId}
         opened={opened}
         notes={session.notes}
         t={t}
@@ -1425,6 +1428,7 @@ function NoteRow({
 
 /** The details of one timeline item. A check that wrote a thought links to that thought. */
 function ItemDialog({
+  sessionId,
   opened,
   notes,
   t,
@@ -1434,6 +1438,7 @@ function ItemDialog({
   onClose,
   onOpenDocument,
 }: {
+  sessionId: string;
   opened: Opened | null;
   notes: SessionNoteLog[];
   t: Translate;
@@ -1475,84 +1480,97 @@ function ItemDialog({
       check.note_number != null ? notes.find((n) => n.number === check.note_number) : undefined;
     title = t("checkTitle");
     body = (
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-        <dt className="text-muted-foreground">{t("fieldMoment")}</dt>
-        <dd className="whitespace-pre-wrap break-words font-mono text-xs">{check.moment}</dd>
-        <dt className="text-muted-foreground">{t("fieldTrigger")}</dt>
-        <dd>{triggerLabel(t, check.trigger)}</dd>
-        <dt className="text-muted-foreground">{t("fieldOutcome")}</dt>
-        <dd>
-          <div className="flex items-center gap-1.5 font-medium">
-            <OutcomeIcon outcome={check.outcome} />
-            {outcomeLabel(t, check.outcome)}
-          </div>
-          {head && (
-            <div className="text-xs text-muted-foreground">{t(`outcomeMeaning.${head}`)}</div>
-          )}
-        </dd>
-        {check.gate != null && (
-          <>
-            <dt className="text-muted-foreground">{t("stepGate")}</dt>
-            <dd>
-              {t(check.gate >= GATE_BAR ? "gatePassed" : "gateFailed", {
-                p: check.gate.toFixed(2),
-                bar: GATE_BAR,
-              })}
-            </dd>
-          </>
-        )}
-        {check.seen_at && (
-          <>
-            <dt className="text-muted-foreground">{t("fieldSeen")}</dt>
-            <dd>{new Date(check.seen_at).toLocaleString(locale)}</dd>
-          </>
-        )}
-        {check.started_at && (
-          <>
-            <dt className="text-muted-foreground">{t("fieldStarted")}</dt>
-            <dd>
-              {new Date(check.started_at).toLocaleString(locale)}
-              {check.seen_at && (
-                <span className="ml-2 text-muted-foreground">
-                  {t("waited", {
-                    time: seconds(Date.parse(check.started_at) - Date.parse(check.seen_at)),
-                  })}
-                </span>
-              )}
-            </dd>
-          </>
-        )}
-        <dt className="text-muted-foreground">{t("fieldWhen")}</dt>
-        <dd>
-          {new Date(check.at).toLocaleString(locale)}
-          {(check.ms != null || check.started_at) && (
-            <span className="ml-2 text-muted-foreground">
-              {t("checkedFor", {
-                time: seconds(
-                  check.ms ?? Date.parse(check.at) - Date.parse(check.started_at as string)
-                ),
-              })}
-            </span>
-          )}
-        </dd>
-        {thought && (
-          <dd className="col-span-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => onOpen({ kind: "note", note: thought })}
-            >
-              <Lightbulb />
-              {t("openThought", { number: thought.number })}
-            </Button>
+      <>
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+          <dt className="text-muted-foreground">{t("fieldMoment")}</dt>
+          <dd className="whitespace-pre-wrap break-words font-mono text-xs">{check.moment}</dd>
+          <dt className="text-muted-foreground">{t("fieldTrigger")}</dt>
+          <dd>{triggerLabel(t, check.trigger)}</dd>
+          <dt className="text-muted-foreground">{t("fieldOutcome")}</dt>
+          <dd>
+            <div className="flex items-center gap-1.5 font-medium">
+              <OutcomeIcon outcome={check.outcome} />
+              {outcomeLabel(t, check.outcome)}
+            </div>
+            {head && (
+              <div className="text-xs text-muted-foreground">{t(`outcomeMeaning.${head}`)}</div>
+            )}
           </dd>
-        )}
-      </dl>
+          {check.gate != null && (
+            <>
+              <dt className="text-muted-foreground">{t("stepGate")}</dt>
+              <dd>
+                {t(check.gate >= GATE_BAR ? "gatePassed" : "gateFailed", {
+                  p: check.gate.toFixed(2),
+                  bar: GATE_BAR,
+                })}
+              </dd>
+            </>
+          )}
+          {check.seen_at && (
+            <>
+              <dt className="text-muted-foreground">{t("fieldSeen")}</dt>
+              <dd>{new Date(check.seen_at).toLocaleString(locale)}</dd>
+            </>
+          )}
+          {check.started_at && (
+            <>
+              <dt className="text-muted-foreground">{t("fieldStarted")}</dt>
+              <dd>
+                {new Date(check.started_at).toLocaleString(locale)}
+                {check.seen_at && (
+                  <span className="ml-2 text-muted-foreground">
+                    {t("waited", {
+                      time: seconds(Date.parse(check.started_at) - Date.parse(check.seen_at)),
+                    })}
+                  </span>
+                )}
+              </dd>
+            </>
+          )}
+          <dt className="text-muted-foreground">{t("fieldWhen")}</dt>
+          <dd>
+            {new Date(check.at).toLocaleString(locale)}
+            {(check.ms != null || check.started_at) && (
+              <span className="ml-2 text-muted-foreground">
+                {t("checkedFor", {
+                  time: seconds(
+                    check.ms ?? Date.parse(check.at) - Date.parse(check.started_at as string)
+                  ),
+                })}
+              </span>
+            )}
+          </dd>
+          {thought && (
+            <dd className="col-span-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onOpen({ kind: "note", note: thought })}
+              >
+                <Lightbulb />
+                {t("openThought", { number: thought.number })}
+              </Button>
+            </dd>
+          )}
+        </dl>
+        <MomentContext
+          key={checkKey(check)}
+          sessionId={sessionId}
+          until={check.seen_at ?? check.started_at ?? check.at}
+          moment={check.moment}
+          trigger={check.trigger}
+          t={t}
+          locale={locale}
+        />
+      </>
     );
   } else if (opened?.kind === "note") {
     title = t("thoughtTitle", { number: opened.note.number });
     body = (
       <NoteDetail
+        key={opened.note.seq}
+        sessionId={sessionId}
         note={opened.note}
         t={t}
         locale={locale}
@@ -1574,12 +1592,14 @@ function ItemDialog({
 }
 
 function NoteDetail({
+  sessionId,
   note,
   t,
   locale,
   now,
   onOpenDocument,
 }: {
+  sessionId: string;
   note: SessionNoteLog;
   t: Translate;
   locale: string;
@@ -1587,6 +1607,9 @@ function NoteDetail({
   onOpenDocument: (id: string) => void;
 }) {
   const src = note.source;
+  const ctx = useMomentContext(sessionId, note.created_at, note.handed_at);
+  const found = ctx && findMomentLine(ctx.before, note.moment ?? "", note.trigger);
+  const inferredMoment = !note.moment && found ? ctx.before[found.index].content : null;
   return (
     <div className="min-w-0">
       <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -1647,18 +1670,199 @@ function NoteDetail({
         {note.gate != null && <span>{t("gateShort", { p: note.gate.toFixed(2) })}</span>}
       </div>
 
+      <ContextLines ctx={ctx} found={found ?? null} t={t} locale={locale} withAfter />
+
       <h3 className="mt-4 text-xs font-medium uppercase tracking-wider text-muted-foreground">
         {t("howMade")}
       </h3>
       <div className="mt-1 rounded-md border border-border/60">
-        <NoteSteps note={note} t={t} locale={locale} />
+        <NoteSteps note={note} t={t} locale={locale} inferredMoment={inferredMoment} />
       </div>
     </div>
   );
 }
 
+type ContextLine = SessionTranscriptPage["items"][number];
+type MomentContextData = { before: ContextLine[]; after: ContextLine[]; failed: boolean };
+
+// How long after a thought was handed over to look for what the agent did next.
+const AFTER_WINDOW_MS = 10 * 60 * 1000;
+
+/**
+ * The conversation around a moment: the 12 lines up to `until`, and (for a thought) the first
+ * 3 lines after it was handed to the agent. Lines are filtered by time here too, because a
+ * server from before `until` existed ignores it and returns the newest lines; those then
+ * filter out to nothing and the dialog says the conversation is not available.
+ */
+function useMomentContext(sessionId: string, until: string, handedAt?: string | null) {
+  const { currentBank } = useBank();
+  const [data, setData] = useState<MomentContextData | null>(null);
+  useEffect(() => {
+    if (!currentBank) return;
+    let live = true;
+    const end = Date.parse(until);
+    const before = client
+      .getSessionTranscript(currentBank, sessionId, 0, 12, until)
+      .then((p) => p.items.filter((l) => Date.parse(l.timestamp) <= end).reverse());
+    const handed = handedAt ? Date.parse(handedAt) : null;
+    const after =
+      handed === null
+        ? Promise.resolve([])
+        : client
+            .getSessionTranscript(
+              currentBank,
+              sessionId,
+              0,
+              20,
+              new Date(handed + AFTER_WINDOW_MS).toISOString()
+            )
+            .then((p) =>
+              p.items
+                .filter((l) => {
+                  const at = Date.parse(l.timestamp);
+                  return at > handed && at <= handed + AFTER_WINDOW_MS;
+                })
+                .reverse()
+                .slice(0, 3)
+            );
+    Promise.all([before, after]).then(
+      ([b, a]) => live && setData({ before: b, after: a, failed: false }),
+      () => live && setData({ before: [], after: [], failed: true })
+    );
+    return () => {
+      live = false;
+    };
+  }, [currentBank, sessionId, until, handedAt]);
+  return data;
+}
+
+/** "What was happening" for a check: the conversation up to the moment, the moment marked. */
+function MomentContext({
+  sessionId,
+  until,
+  moment,
+  trigger,
+  t,
+  locale,
+}: {
+  sessionId: string;
+  until: string;
+  moment: string;
+  trigger: string;
+  t: Translate;
+  locale: string;
+}) {
+  const ctx = useMomentContext(sessionId, until);
+  const found = ctx && findMomentLine(ctx.before, moment, trigger);
+  return <ContextLines ctx={ctx} found={found ?? null} t={t} locale={locale} />;
+}
+
+function ContextLines({
+  ctx,
+  found,
+  t,
+  locale,
+  withAfter,
+}: {
+  ctx: MomentContextData | null;
+  found: { index: number; inferred: boolean } | null;
+  t: Translate;
+  locale: string;
+  withAfter?: boolean;
+}) {
+  return (
+    <section className="mt-4 min-w-0">
+      <h3 className="mb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        {t("whatHappening")}
+      </h3>
+      {!ctx ? (
+        <Spinner size="sm" />
+      ) : ctx.failed || ctx.before.length === 0 ? (
+        <p className="text-xs text-muted-foreground">{t("contextUnavailable")}</p>
+      ) : (
+        <>
+          <MiniConversation lines={ctx.before} highlight={found} t={t} locale={locale} />
+          {withAfter && (
+            <>
+              <h3 className="mb-1 mt-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                {t("whatNext")}
+              </h3>
+              {ctx.after.length === 0 ? (
+                <p className="text-xs text-muted-foreground">{t("activityEmpty")}</p>
+              ) : (
+                <MiniConversation lines={ctx.after} highlight={null} t={t} locale={locale} />
+              )}
+            </>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function MiniConversation({
+  lines,
+  highlight,
+  t,
+  locale,
+}: {
+  lines: ContextLine[];
+  highlight: { index: number; inferred: boolean } | null;
+  t: Translate;
+  locale: string;
+}) {
+  return (
+    <ol className="space-y-1 text-xs">
+      {lines.map((line, i) => {
+        const marked = highlight?.index === i;
+        const tool = line.role === "action";
+        return (
+          <li
+            key={i}
+            className={cn(
+              "min-w-0 rounded-md px-2 py-1",
+              tool
+                ? "text-muted-foreground"
+                : line.role === "user"
+                  ? "bg-orange-500/10"
+                  : "bg-muted/40",
+              marked && "ring-2 ring-primary/60"
+            )}
+          >
+            <div className="flex items-center gap-2 text-[10px] uppercase tracking-wide text-muted-foreground">
+              <span>
+                {tool ? t("roleTool") : line.role === "user" ? t("roleUser") : t("roleAgent")}
+              </span>
+              <span className="tabular-nums">{timeOf(line.timestamp, locale)}</span>
+              {marked && (
+                <span className="font-semibold normal-case tracking-normal text-primary">
+                  ← {highlight.inferred ? t("theMomentInferred") : t("theMoment")}
+                </span>
+              )}
+            </div>
+            <div className={cn("line-clamp-2 break-words", tool && "font-mono")}>
+              {line.content}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 /** The server's steps for one note, in order; a step whose data the note lacks is left out. */
-function NoteSteps({ note, t, locale }: { note: SessionNoteLog; t: Translate; locale: string }) {
+function NoteSteps({
+  note,
+  t,
+  locale,
+  inferredMoment,
+}: {
+  note: SessionNoteLog;
+  t: Translate;
+  locale: string;
+  /** The line the moment most likely was, for a thought from before moments were kept. */
+  inferredMoment: string | null;
+}) {
   const tr = note.trace ?? null;
   const steps: Array<{ title: string; body: ReactNode }> = [];
   const mono = "whitespace-pre-wrap break-words font-mono text-[11px]";
@@ -1668,7 +1872,18 @@ function NoteSteps({ note, t, locale }: { note: SessionNoteLog; t: Translate; lo
     body: (
       <>
         <span className="font-medium">{triggerLabel(t, note.trigger)}</span>
-        {note.moment && <span className={cn(mono, "ml-2")}>{note.moment}</span>}
+        {note.moment ? (
+          <span className={cn(mono, "ml-2")}>{note.moment}</span>
+        ) : (
+          inferredMoment && (
+            <div className={cn(mono, "line-clamp-3")}>
+              {inferredMoment}{" "}
+              <span className="font-sans italic text-muted-foreground">
+                ({t("theMomentInferred")})
+              </span>
+            </div>
+          )
+        )}
         <div className="text-muted-foreground">{t("stepMomentHint")}</div>
       </>
     ),

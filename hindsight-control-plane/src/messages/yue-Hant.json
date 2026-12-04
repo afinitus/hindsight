@@ -3085,6 +3085,11 @@
     "nodeRecords": "最近 {shown} 個，總共 {total} 個（工作階段淨係保留最近 200 個時刻）。",
     "nodeMessages": "唔係時刻嘅訊息唔會逐個保存。對話本身喺時間線度。",
     "jumpTimeline": "去時間線",
-    "spansHidden": "同一時間仲有 {count} 個"
+    "spansHidden": "同一時間仲有 {count} 個",
+    "whatHappening": "當時發生緊乜嘢",
+    "whatNext": "代理之後做咗乜",
+    "theMoment": "呢個時刻",
+    "theMomentInferred": "呢個時刻（推斷）",
+    "contextUnavailable": "攞唔到前後嘅對話。"
   }
 }

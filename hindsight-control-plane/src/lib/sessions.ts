@@ -331,3 +331,43 @@ export function layoutCheckSpans(rows: number[], checks: SessionCheckRecord[], m
     .map((s) => ({ ...s, columns: Math.min(s.columns, maxColumns) }));
   return { spans, hidden: placed.length - spans.length };
 }
+
+// Tool calls that change a file: what an "edit" moment was made of.
+const EDIT_TOOL = /edit|write|patch|str_replace|apply/i;
+
+/**
+ * The line of the conversation that made a moment, among `lines` (oldest first, all written
+ * before the check). A recorded moment is the line that starts with it (the moment is that
+ * line in short, so a cut-off one still matches); a thought from before moments were kept has
+ * none, so its trigger points at the likeliest line: a request is the last user line, a plan
+ * the last agent line, an edit the last file-changing tool call, a command or failure the last
+ * tool call. Null when nothing fits.
+ */
+export function findMomentLine(
+  lines: Array<{ role: string; content: string }>,
+  moment: string,
+  trigger: string
+): { index: number; inferred: boolean } | null {
+  const lastIndex = (match: (l: { role: string; content: string }) => boolean) => {
+    for (let i = lines.length - 1; i >= 0; i--) if (match(lines[i])) return i;
+    return -1;
+  };
+  const label = moment
+    .trim()
+    .replace(/(…|\.\.\.)$/, "")
+    .trim();
+  if (label) {
+    const head = label.slice(0, 60);
+    const i = lastIndex((l) => l.content.trim().startsWith(head) || l.content.includes(head));
+    if (i !== -1) return { index: i, inferred: false };
+  }
+  const isTool = (l: { role: string }) => l.role === "action";
+  let i = -1;
+  if (trigger === "task") i = lastIndex((l) => l.role === "user");
+  else if (trigger === "plan") i = lastIndex((l) => l.role === "assistant");
+  else if (trigger === "edit") {
+    i = lastIndex((l) => isTool(l) && EDIT_TOOL.test(l.content.split(/\s/)[0] ?? ""));
+    if (i === -1) i = lastIndex(isTool);
+  } else if (trigger === "command" || trigger === "failure") i = lastIndex(isTool);
+  return i === -1 ? null : { index: i, inferred: true };
+}

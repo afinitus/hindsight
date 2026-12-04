@@ -4,6 +4,7 @@ import {
   buildTimeline,
   busiestColumn,
   deliveryRows,
+  findMomentLine,
   isActive,
   layoutCheckSpans,
   mergeTranscriptPage,
@@ -267,5 +268,39 @@ describe("check spans", () => {
     expect(spans).toHaveLength(4);
     expect(hidden).toBe(1);
     expect(layoutCheckSpans([], many).spans).toEqual([]);
+  });
+});
+
+describe("the moment's line", () => {
+  const convo = [
+    { role: "user", content: "round the totals to cents" },
+    { role: "assistant", content: "I'll change the rounding helper." },
+    { role: "action", content: "Edit pay/rounding.py" },
+    { role: "action", content: "Bash pytest tests/" },
+    { role: "assistant", content: "Tests pass." },
+  ];
+
+  it("finds a recorded moment by its text, even cut off", () => {
+    expect(findMomentLine(convo, "Bash pytest", "command")).toEqual({ index: 3, inferred: false });
+    expect(findMomentLine(convo, "pay/rounding.py", "edit")).toEqual({ index: 2, inferred: false });
+    expect(findMomentLine(convo, "round the totals…", "task")).toEqual({
+      index: 0,
+      inferred: false,
+    });
+  });
+
+  it("infers the line from the trigger when the moment was not kept", () => {
+    expect(findMomentLine(convo, "", "task")).toEqual({ index: 0, inferred: true });
+    expect(findMomentLine(convo, "", "plan")).toEqual({ index: 4, inferred: true });
+    expect(findMomentLine(convo, "", "edit")).toEqual({ index: 2, inferred: true });
+    expect(findMomentLine(convo, "", "command")).toEqual({ index: 3, inferred: true });
+    expect(findMomentLine(convo, "", "failure")).toEqual({ index: 3, inferred: true });
+    // A moment that matches nothing falls back to the trigger too.
+    expect(findMomentLine(convo, "something else", "task")).toEqual({ index: 0, inferred: true });
+  });
+
+  it("finds nothing when no line fits", () => {
+    expect(findMomentLine([], "", "task")).toBeNull();
+    expect(findMomentLine([{ role: "user", content: "hi" }], "", "command")).toBeNull();
   });
 });

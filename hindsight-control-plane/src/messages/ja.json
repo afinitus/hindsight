@@ -3085,6 +3085,11 @@
     "nodeRecords": "最新 {shown} 件 / 全 {total} 件（セッションは直近 200 件のみ保持）。",
     "nodeMessages": "タイミングではなかったメッセージは 1 件ずつ保持されません。会話そのものはタイムラインにあります。",
     "jumpTimeline": "タイムラインへ",
-    "spansHidden": "同時刻にあと {count} 件"
+    "spansHidden": "同時刻にあと {count} 件",
+    "whatHappening": "そのとき何が起きていたか",
+    "whatNext": "エージェントがその後したこと",
+    "theMoment": "このタイミング",
+    "theMomentInferred": "このタイミング（推定）",
+    "contextUnavailable": "前後の会話は利用できません。"
   }
 }

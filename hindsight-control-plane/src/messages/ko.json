@@ -3085,6 +3085,11 @@
     "nodeRecords": "최근 {shown}개 / 전체 {total}개 (세션은 최근 200개 순간만 보관합니다).",
     "nodeMessages": "순간이 아니었던 메시지는 하나씩 보관되지 않습니다. 대화 자체는 타임라인에 있습니다.",
     "jumpTimeline": "타임라인으로",
-    "spansHidden": "같은 시각에 {count}개 더"
+    "spansHidden": "같은 시각에 {count}개 더",
+    "whatHappening": "그때 무슨 일이 있었나",
+    "whatNext": "에이전트가 그다음에 한 일",
+    "theMoment": "이 순간",
+    "theMomentInferred": "이 순간 (추정)",
+    "contextUnavailable": "주변 대화를 볼 수 없습니다."
   }
 }

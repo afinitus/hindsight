@@ -1455,12 +1455,18 @@ export class ControlPlaneClient {
   }
 
   /** The session's conversation, newest first, one page at a time. */
-  async getSessionTranscript(bankId: string, sessionId: string, offset = 0, limit = 200) {
+  /** `until` (ISO time) keeps only the lines written at or before it. */
+  async getSessionTranscript(
+    bankId: string,
+    sessionId: string,
+    offset = 0,
+    limit = 200,
+    until?: string
+  ) {
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (until) params.set("until", until);
     return this.fetchApi<SessionTranscriptPage>(
-      bankApi(
-        bankId,
-        `/sessions/${encodeURIComponent(sessionId)}/transcript?limit=${limit}&offset=${offset}`
-      ),
+      bankApi(bankId, `/sessions/${encodeURIComponent(sessionId)}/transcript?${params}`),
       undefined,
       { suppressErrorToast: true }
     );

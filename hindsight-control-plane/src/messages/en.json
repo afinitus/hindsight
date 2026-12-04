@@ -3085,6 +3085,11 @@
     "nodeRecords": "Latest {shown} of {total} (the session keeps only its last 200 moments).",
     "nodeMessages": "Messages that were not a moment are not kept one by one. The conversation itself is in the timeline.",
     "jumpTimeline": "Go to the timeline",
-    "spansHidden": "+{count} more at the same time"
+    "spansHidden": "+{count} more at the same time",
+    "whatHappening": "What was happening",
+    "whatNext": "What the agent did next",
+    "theMoment": "the moment",
+    "theMomentInferred": "the moment (inferred)",
+    "contextUnavailable": "The conversation around it is not available."
   }
 }

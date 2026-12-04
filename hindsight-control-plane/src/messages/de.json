@@ -3085,6 +3085,11 @@
     "nodeRecords": "Die letzten {shown} von {total} (die Sitzung behält nur ihre letzten 200 Momente).",
     "nodeMessages": "Nachrichten, die kein Moment waren, werden nicht einzeln aufbewahrt. Die Unterhaltung selbst steht in der Zeitleiste.",
     "jumpTimeline": "Zur Zeitleiste",
-    "spansHidden": "+{count} weitere zur selben Zeit"
+    "spansHidden": "+{count} weitere zur selben Zeit",
+    "whatHappening": "Was gerade geschah",
+    "whatNext": "Was der Agent danach tat",
+    "theMoment": "der Moment",
+    "theMomentInferred": "der Moment (erschlossen)",
+    "contextUnavailable": "Die Unterhaltung drumherum ist nicht verfügbar."
   }
 }

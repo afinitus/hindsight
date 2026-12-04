@@ -3085,6 +3085,11 @@
     "nodeRecords": "最近 {shown} 筆，共 {total} 筆（工作階段只保留最近 200 個時刻）。",
     "nodeMessages": "不是時刻的訊息不會逐筆保存。對話本身在時間軸中。",
     "jumpTimeline": "前往時間軸",
-    "spansHidden": "同一時間還有 {count} 個"
+    "spansHidden": "同一時間還有 {count} 個",
+    "whatHappening": "當時發生了什麼",
+    "whatNext": "代理接下來做了什麼",
+    "theMoment": "這個時刻",
+    "theMomentInferred": "這個時刻（推斷）",
+    "contextUnavailable": "無法取得前後的對話。"
   }
 }
