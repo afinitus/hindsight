@@ -2973,7 +2973,8 @@
       "repeat": "Wiederholung",
       "skipped": "übersprungen",
       "error": "Fehler",
-      "dropped": "verworfen"
+      "dropped": "verworfen",
+      "notChecked": "nicht geprüft"
     },
     "timeline": "Zeitleiste",
     "timelineHint": "Neueste zuerst: links die Unterhaltung des Agenten, rechts Hindsight, das Momente mit dem Gedächtnis abgleicht und Gedanken sendet.",
@@ -3018,8 +3019,9 @@
       "silent": "Das Gedächtnis hatte nichts hinzuzufügen.",
       "repeat": "Derselbe Gedanke wurde schon gesendet: übersprungen.",
       "dropped": "Zurückgehalten: das Entscheidungsmodell sagte nein, oder sie enthielt ein Geheimnis.",
-      "skipped": "Nicht geprüft: der Grund steht dabei.",
-      "error": "Die Prüfung schlug fehl."
+      "skipped": "Angenommen, aber nicht geprüft: der Grund steht dabei.",
+      "error": "Die Prüfung schlug fehl.",
+      "notChecked": "Vor jeder Prüfung beiseitegelegt: der Grund steht dabei."
     },
     "stepKind": {
       "decision_pick": "Entscheidungsmodell: wählte die Erinnerungen aus",
@@ -3037,7 +3039,7 @@
     "flow": {
       "messages": "Empfangene Nachrichten",
       "notMoment": "Kein Moment",
-      "checked": "Geprüfte Momente",
+      "checked": "Gesehene Momente",
       "skipped": "Übersprungen",
       "silent": "Nichts im Gedächtnis",
       "failed": "Fehlgeschlagen",
@@ -3048,12 +3050,13 @@
       "used": "Genutzt",
       "notNeeded": "Nicht nötig",
       "wrong": "Falsch",
-      "noAnswer": "Noch keine Antwort"
+      "noAnswer": "Noch keine Antwort",
+      "notChecked": "Nicht geprüft"
     },
     "flowHint": {
       "messages": "Alles, was der Client des Agenten gesendet hat.",
       "notMoment": "Nachrichten, die keine Prüfung starten: Hindsight schaut nur auf bestimmte Momente.",
-      "checked": "Eine neue Anfrage, ein Plan, ein Befehl, eine Änderung oder ein Fehler startet eine Gedächtnissuche.",
+      "checked": "Die Momente, auf die der Beobachter schaut: eine neue Anfrage, ein Plan, ein Befehl, eine Änderung oder ein Fehler.",
       "skipped": "Nicht geprüft, aus dem genannten Grund (beschäftigt, Limit erreicht, schon beurteilt…).",
       "silent": "Das Gedächtnis hatte nichts hinzuzufügen.",
       "failed": "Die Prüfung schlug fehl.",
@@ -3064,7 +3067,8 @@
       "used": "Der Agent sagte, der Gedanke hat seine Arbeit verändert.",
       "notNeeded": "Der Agent hatte es schon getan, oder es trifft nicht zu.",
       "wrong": "Der Agent sagte, die Quelle sagt das nicht, oder es ist veraltet.",
-      "noAnswer": "Der Agent hat sich noch nicht dazu geäußert."
+      "noAnswer": "Der Agent hat sich noch nicht dazu geäußert.",
+      "notChecked": "Vor der Prüfung beiseitegelegt: durch einen neueren Moment ersetzt, oder die Anfrage hatte ihre Gedanken schon."
     },
     "thoughtTitle": "Hindsight-Gedanke #{number}",
     "roleTool": "Tool-Aufruf",
@@ -3072,8 +3076,15 @@
     "fieldMoment": "Moment",
     "fieldTrigger": "Auslöser",
     "fieldOutcome": "Ergebnis",
-    "fieldDuration": "Dauer",
-    "fieldWhen": "Wann",
-    "openThought": "Hindsight-Gedanke #{number} öffnen"
+    "fieldWhen": "Beendet",
+    "openThought": "Hindsight-Gedanke #{number} öffnen",
+    "fieldSeen": "Gesehen",
+    "fieldStarted": "Prüfung begann",
+    "waited": "{time} gewartet",
+    "checkedFor": "{time} geprüft",
+    "nodeRecords": "Die letzten {shown} von {total} (die Sitzung behält nur ihre letzten 200 Momente).",
+    "nodeMessages": "Nachrichten, die kein Moment waren, werden nicht einzeln aufbewahrt. Die Unterhaltung selbst steht in der Zeitleiste.",
+    "jumpTimeline": "Zur Zeitleiste",
+    "spansHidden": "+{count} weitere zur selben Zeit"
   }
 }

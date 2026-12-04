@@ -155,12 +155,17 @@ interface SessionNoteTrace {
   gate_ms?: number | null;
 }
 
-/** One check the server ran on a moment of the session (the latest 100 are kept). */
+/** One moment the watcher saw, checked or not (the session keeps its latest 200). */
 export interface SessionCheckRecord {
+  /** When it ended: the check's answer, or when the moment was set aside. */
   at: string;
+  /** When the watcher saw the moment. Missing on records from older servers. */
+  seen_at?: string | null;
+  /** When its check began; null when it was never checked. */
+  started_at?: string | null;
   trigger: string;
   moment: string;
-  /** note, silent, repeat, dropped, error, or "skipped: <why>". */
+  /** note, silent, repeat, dropped, error, "skipped: <why>" or "not checked: <why>". */
   outcome: string;
   gate?: number | null;
   ms?: number | null;

@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import {
   AlertTriangle,
   ArrowLeft,
+  Ban,
   CheckCheck,
   FileText,
   Hand,
@@ -29,6 +30,7 @@ import {
   pipelineCounts,
   relativeTime,
   busiestColumn,
+  layoutCheckSpans,
   sessionFlow,
   type FlowKey,
   type FlowTone,
@@ -43,7 +45,13 @@ import { resolveHarnessLogo } from "@/lib/harness-logo";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { HarnessLogo } from "@/components/ui/harness-logo";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { DocumentChunkModal } from "@/components/document-chunk-modal";
 import { cn } from "@/lib/utils";
@@ -65,7 +73,7 @@ type Translate = ReturnType<typeof useTranslations<"sessionsView">>;
 
 const TRIGGERS = new Set(["task", "plan", "command", "edit", "failure"]);
 const OUTCOMES = new Set(["note", "silent", "dropped", "repeat", "skipped", "error"]);
-type Outcome = "note" | "silent" | "dropped" | "repeat" | "skipped" | "error";
+type Outcome = "note" | "silent" | "dropped" | "repeat" | "skipped" | "error" | "notChecked";
 // Reflect's model calls that have a plain-words name; any other kind is shown as is.
 const STEP_KINDS = new Set([
   "decision_pick",
@@ -94,7 +102,9 @@ function triggerLabel(t: Translate, trigger: string) {
 }
 
 function outcomeHead(outcome: string): Outcome | null {
-  const head = outcome.split(":")[0];
+  const head = outcome.split(":")[0].trim();
+  // "not checked: <why>": a moment set aside before any check.
+  if (head === "not checked") return "notChecked";
   return OUTCOMES.has(head) ? (head as Outcome) : null;
 }
 
@@ -102,7 +112,8 @@ function outcomeHead(outcome: string): Outcome | null {
 function outcomeLabel(t: Translate, outcome: string) {
   const head = outcomeHead(outcome);
   if (!head) return outcome;
-  const reason = outcome.slice(head.length).replace(/^:\s*/, "");
+  const colon = outcome.indexOf(":");
+  const reason = colon === -1 ? "" : outcome.slice(colon + 1).trim();
   return reason ? `${t(`outcome.${head}`)}: ${reason}` : t(`outcome.${head}`);
 }
 
@@ -118,9 +129,10 @@ const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const OUTCOME_COLOR: Record<Outcome, string> = {
   note: "bg-primary",
   silent: "bg-muted-foreground/40",
-  repeat: "bg-sky-500",
+  repeat: "bg-amber-500",
   dropped: "bg-amber-500",
   skipped: "bg-muted-foreground/20",
+  notChecked: "bg-muted-foreground/20",
   error: "bg-red-500",
 };
 
@@ -139,6 +151,7 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
   const [now, setNow] = useState(() => Date.now());
   const [openDocId, setOpenDocId] = useState<string | null>(null);
   const [opened, setOpened] = useState<Opened | null>(null);
+  const timelineRef = useRef<HTMLDivElement>(null);
   const [lines, setLines] = useState<TranscriptLine[]>([]);
   const [total, setTotal] = useState(0);
   const [transcriptError, setTranscriptError] = useState<string | null>(null);
@@ -336,10 +349,19 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
         </div>
       )}
 
-      <Pipeline session={session} t={t} />
+      <Pipeline
+        session={session}
+        t={t}
+        locale={locale}
+        onOpen={setOpened}
+        onJumpToTimeline={() => timelineRef.current?.scrollIntoView({ behavior: "smooth" })}
+      />
 
       {/* Side-by-side from lg; the side column stacks below the timeline on narrower screens. */}
-      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div
+        ref={timelineRef}
+        className="mt-4 grid scroll-mt-4 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]"
+      >
         <Section title={t("timeline")}>
           <p className="mb-3 text-xs text-muted-foreground">{t("timelineHint")}</p>
           <div className="mb-3 flex flex-wrap gap-1.5">
@@ -558,8 +580,21 @@ type LinkProps = {
 };
 
 /** How Hindsight followed the session, as a flow chart, and how it saves the conversation. */
-function Pipeline({ session, t }: { session: Session; t: Translate }) {
+function Pipeline({
+  session,
+  t,
+  locale,
+  onOpen,
+  onJumpToTimeline,
+}: {
+  session: Session;
+  t: Translate;
+  locale: string;
+  onOpen: (item: Opened) => void;
+  onJumpToTimeline: () => void;
+}) {
   const [hover, setHover] = useState<FlowKey | null>(null);
+  const [selected, setSelected] = useState<(FlowNodeData & { value: number }) | null>(null);
   const [chartWidth, setChartWidth] = useState(0);
   const c = pipelineCounts(session);
   const flow = sessionFlow(c);
@@ -568,6 +603,7 @@ function Pipeline({ session, t }: { session: Session; t: Translate }) {
     notMoment: t("flowHint.notMoment"),
     checked: t("flowHint.checked"),
     skipped: t("flowHint.skipped"),
+    notChecked: t("flowHint.notChecked"),
     silent: t("flowHint.silent"),
     failed: t("flowHint.failed"),
     spoke: t("flowHint.spoke"),
@@ -624,7 +660,13 @@ function Pipeline({ session, t }: { session: Session; t: Translate }) {
                   nodePadding={NODE_PADDING}
                   margin={{ top: 20, right: 130, bottom: 20, left: 4 }}
                   node={(p: NodeProps) => (
-                    <FlowNode {...p} hover={hover} onHover={setHover} chartWidth={chartWidth} />
+                    <FlowNode
+                      {...p}
+                      hover={hover}
+                      onHover={setHover}
+                      onSelect={setSelected}
+                      chartWidth={chartWidth}
+                    />
                   )}
                   link={(p: LinkProps) => <FlowLink {...p} hover={hover} />}
                 >
@@ -654,6 +696,21 @@ function Pipeline({ session, t }: { session: Session; t: Translate }) {
           </>
         )}
       </Section>
+      <NodeDialog
+        node={selected}
+        session={session}
+        t={t}
+        locale={locale}
+        onClose={() => setSelected(null)}
+        onOpen={(item) => {
+          setSelected(null);
+          onOpen(item);
+        }}
+        onJumpToTimeline={() => {
+          setSelected(null);
+          onJumpToTimeline();
+        }}
+      />
     </div>
   );
 }
@@ -691,10 +748,12 @@ function FlowNode({
   payload,
   hover,
   onHover,
+  onSelect,
   chartWidth,
 }: NodeProps & {
   hover: FlowKey | null;
   onHover: (key: FlowKey | null) => void;
+  onSelect: (node: FlowNodeData & { value: number }) => void;
   chartWidth: number;
 }) {
   const node = payload as FlowNodeData & { value: number };
@@ -711,8 +770,21 @@ function FlowNode({
   return (
     <g
       opacity={dim ? 0.5 : 1}
+      role="button"
+      tabIndex={0}
+      aria-label={`${node.name} ${count}`}
+      style={{ cursor: "pointer", outline: "none" }}
       onMouseEnter={() => onHover(node.key)}
       onMouseLeave={() => onHover(null)}
+      onFocus={() => onHover(node.key)}
+      onBlur={() => onHover(null)}
+      onClick={() => onSelect(node)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onSelect(node);
+        }
+      }}
     >
       <rect x={x} y={mid - barHeight / 2} width={width} height={barHeight} fill={color} rx={2} />
       <rect
@@ -767,6 +839,134 @@ function FlowLink({
   );
 }
 
+// Which kept check records a stage of the chart holds.
+const NODE_RECORDS: Partial<Record<FlowKey, (outcome: string) => boolean>> = {
+  checked: () => true,
+  spoke: (o) => o === "note" || o === "repeat" || o === "dropped",
+  silent: (o) => o === "silent",
+  failed: (o) => o === "error",
+  skipped: (o) => o.startsWith("skipped"),
+  notChecked: (o) => o.startsWith("not checked"),
+  repeat: (o) => o === "repeat",
+  dropped: (o) => o === "dropped",
+  sent: (o) => o === "note",
+};
+
+// Which thoughts an answer stage holds.
+const NODE_VERDICT: Partial<Record<FlowKey, string | null>> = {
+  used: "used",
+  notNeeded: "not_needed",
+  wrong: "wrong",
+  noAnswer: null,
+};
+
+/** What one stage of the chart holds: its kept checks, its thoughts, or why there is no list. */
+function NodeDialog({
+  node,
+  session,
+  t,
+  locale,
+  onClose,
+  onOpen,
+  onJumpToTimeline,
+}: {
+  node: (FlowNodeData & { value: number }) | null;
+  session: Session;
+  t: Translate;
+  locale: string;
+  onClose: () => void;
+  onOpen: (item: Opened) => void;
+  onJumpToTimeline: () => void;
+}) {
+  let body: ReactNode = null;
+  if (node) {
+    const match = NODE_RECORDS[node.key];
+    if (match) {
+      const records = (session.recent_checks ?? []).filter((c) => match(c.outcome)).reverse();
+      body = (
+        <>
+          <p className="text-xs text-muted-foreground">
+            {t("nodeRecords", { shown: records.length, total: node.value })}
+          </p>
+          {records.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("activityEmpty")}</p>
+          ) : (
+            <ul className="space-y-1">
+              {records.map((c) => (
+                <li key={checkKey(c)}>
+                  <button
+                    type="button"
+                    onClick={() => onOpen({ kind: "check", check: c })}
+                    className={cn(
+                      ROW_BUTTON,
+                      "flex items-center gap-2 rounded-md border border-border/40 px-2 py-1.5 text-xs hover:bg-muted/40"
+                    )}
+                  >
+                    <OutcomeIcon outcome={c.outcome} />
+                    <span className="shrink-0 text-muted-foreground">
+                      {triggerLabel(t, c.trigger)}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate font-mono">{c.moment}</span>
+                    {c.gate != null && (
+                      <span className="shrink-0 text-muted-foreground">
+                        {t("gateShort", { p: c.gate.toFixed(2) })}
+                      </span>
+                    )}
+                    <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
+                      {new Date(c.at).toLocaleString(locale)}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      );
+    } else if (node.key in NODE_VERDICT) {
+      const verdict = NODE_VERDICT[node.key];
+      const notes = session.notes
+        .filter((n) => (n.feedback?.verdict ?? null) === verdict)
+        .reverse();
+      body =
+        notes.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t("activityEmpty")}</p>
+        ) : (
+          <ul className="space-y-1.5">
+            {notes.map((n) => (
+              <li key={n.seq}>
+                <NoteRow note={n} t={t} onOpen={onOpen} />
+              </li>
+            ))}
+          </ul>
+        );
+    } else {
+      body = (
+        <>
+          <p className="text-sm text-muted-foreground">{t("nodeMessages")}</p>
+          <div>
+            <Button variant="outline" size="sm" onClick={onJumpToTimeline}>
+              {t("jumpTimeline")}
+            </Button>
+          </div>
+        </>
+      );
+    }
+  }
+  return (
+    <Dialog open={!!node} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="w-[calc(100vw-1rem)] gap-3 p-4 sm:max-w-2xl sm:p-6">
+        <DialogHeader>
+          <DialogTitle>
+            {node?.name} · {node?.value.toLocaleString()}
+          </DialogTitle>
+          <DialogDescription>{node?.caption}</DialogDescription>
+        </DialogHeader>
+        {body}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function FlowTooltip({
   active,
   payload,
@@ -814,8 +1014,11 @@ type Opened =
  * The timeline as two lanes aligned by time: the agent's conversation on the left, Hindsight
  * following along on the right, so the checks and thoughts read as a process running beside
  * the agent. Every item is one or two lines; a click opens its details in a dialog. A thought
- * points at the conversation line it went into. Below md the lanes collapse into one column,
- * Hindsight's items indented.
+ * points at the conversation line it went into.
+ *
+ * From md up, each check is a span over the conversation rows it lasted (seen → ended), with
+ * overlapping ones side by side. Below md (and when there is no conversation to align to) it
+ * is one column, each check a one-line row at its end, Hindsight's items indented.
  */
 function Lanes({
   timeline,
@@ -830,60 +1033,194 @@ function Lanes({
   locale: string;
   onOpen: (item: Opened) => void;
 }) {
+  const hasLines = timeline.some((i) => i.kind === "line");
+  const { rows, spans, hidden } = useMemo(() => {
+    const rows = timeline.filter((i) => i.kind !== "check");
+    const checks = timeline.flatMap((i) => (i.kind === "check" ? [i.check] : []));
+    return {
+      rows,
+      ...layoutCheckSpans(
+        rows.map((r) => r.at),
+        checks
+      ),
+    };
+  }, [timeline]);
+
+  const arrived = (line: TranscriptLine) =>
+    delivered.has(line.index) && (
+      <div className="mt-1 flex justify-end">
+        <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+          <ArrowLeft className="h-3 w-3" />
+          {t("thoughtArrived", {
+            numbers: delivered
+              .get(line.index)!
+              .map((n) => `#${n}`)
+              .join(", "),
+          })}
+        </span>
+      </div>
+    );
+
   return (
     <div className="relative">
-      {/* The line between the lanes. */}
-      <div className="pointer-events-none absolute inset-y-0 left-1/2 hidden w-px bg-border md:block" />
       {/* Orange for the agent, blue for Hindsight, as the earlier session timeline had it. */}
-      <div className="mb-2 hidden grid-cols-2 gap-6 text-[11px] font-medium uppercase tracking-wider text-muted-foreground md:grid">
+      <div
+        className={cn(
+          "mb-2 hidden grid-cols-2 gap-6 text-[11px] font-medium uppercase tracking-wider text-muted-foreground",
+          hasLines && "md:grid"
+        )}
+      >
         <div className="border-b-2 border-orange-500/60 pb-1">{t("laneAgent")}</div>
-        <div className="border-b-2 border-primary/60 pb-1">{t("laneHindsight")}</div>
+        <div className="flex justify-between gap-2 border-b-2 border-primary/60 pb-1">
+          <span>{t("laneHindsight")}</span>
+          {hidden > 0 && (
+            <span className="normal-case tracking-normal">
+              {t("spansHidden", { count: hidden })}
+            </span>
+          )}
+        </div>
       </div>
-      <ol className="space-y-1.5">
+
+      {hasLines && (
+        // 12fr for the agent and 12 × 1fr for Hindsight: halves, with Hindsight's half split
+        // into 12 sub-columns so 1, 2, 3 or 4 overlapping spans share it evenly.
+        <div
+          className="relative hidden md:grid"
+          style={{
+            gridTemplateColumns: "minmax(0,12fr) repeat(12, minmax(0,1fr))",
+            rowGap: 6,
+          }}
+        >
+          <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px bg-border" />
+          {rows.map((item, i) =>
+            item.kind === "line" ? (
+              <div
+                key={`line-${item.line.index}`}
+                className="min-w-0 pr-6"
+                style={{ gridRow: i + 1, gridColumn: "1" }}
+              >
+                <LineRow line={item.line} t={t} locale={locale} onOpen={onOpen} />
+                {arrived(item.line)}
+              </div>
+            ) : null
+          )}
+          {spans.map((span) => (
+            <div
+              key={`span-${checkKey(span.check)}`}
+              className="min-w-0 px-0.5"
+              style={{
+                gridRow: `${span.top + 1} / ${span.bottom + 2}`,
+                gridColumn: `${2 + (span.column * 12) / span.columns} / span ${12 / span.columns}`,
+              }}
+            >
+              <CheckSpanBox check={span.check} t={t} onOpen={onOpen} />
+            </div>
+          ))}
+          {rows.map((item, i) =>
+            item.kind === "note" ? (
+              <div
+                key={`note-${item.note.seq}`}
+                className="relative z-10 min-w-0 pl-0.5"
+                style={{ gridRow: i + 1, gridColumn: "2 / span 12" }}
+              >
+                {/* The connector: from the thought, across the divider, into the agent's lane. */}
+                {item.note.handed_at && (
+                  <span className="absolute -left-6 top-4 h-px w-6 bg-primary/60" />
+                )}
+                <NoteRow note={item.note} t={t} onOpen={onOpen} />
+              </div>
+            ) : null
+          )}
+        </div>
+      )}
+
+      <ol className={cn("space-y-1.5", hasLines && "md:hidden")}>
         {timeline.map((item) =>
           item.kind === "line" ? (
-            <li key={`line-${item.line.index}`} className="md:grid md:grid-cols-2 md:gap-6">
-              <div className="min-w-0">
-                <LineRow line={item.line} t={t} locale={locale} onOpen={onOpen} />
-                {delivered.has(item.line.index) && (
-                  <div className="mt-1 flex justify-end">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
-                      <ArrowLeft className="h-3 w-3" />
-                      {t("thoughtArrived", {
-                        numbers: delivered
-                          .get(item.line.index)!
-                          .map((n) => `#${n}`)
-                          .join(", "),
-                      })}
-                    </span>
-                  </div>
-                )}
-              </div>
+            <li key={`line-${item.line.index}`} className="min-w-0">
+              <LineRow line={item.line} t={t} locale={locale} onOpen={onOpen} />
+              {arrived(item.line)}
             </li>
           ) : (
             <li
               key={item.kind === "note" ? `note-${item.note.seq}` : `check-${checkKey(item.check)}`}
-              className="ml-4 border-l-2 border-primary/40 pl-2 md:ml-0 md:grid md:grid-cols-2 md:gap-6 md:border-l-0 md:pl-0"
+              className="ml-4 min-w-0 border-l-2 border-primary/40 pl-2"
             >
-              <div className="hidden md:block" />
-              <div className="relative min-w-0">
-                {item.kind === "check" ? (
-                  <CheckRow check={item.check} t={t} locale={locale} onOpen={onOpen} />
-                ) : (
-                  <>
-                    {/* The connector: from the thought, across the divider, into the agent's lane. */}
-                    {item.note.handed_at && (
-                      <span className="absolute -left-6 top-4 hidden h-px w-6 bg-primary/60 md:block" />
-                    )}
-                    <NoteRow note={item.note} t={t} onOpen={onOpen} />
-                  </>
-                )}
-              </div>
+              {item.kind === "check" ? (
+                <CheckRow check={item.check} t={t} locale={locale} onOpen={onOpen} />
+              ) : (
+                <NoteRow note={item.note} t={t} onOpen={onOpen} />
+              )}
             </li>
           )
         )}
       </ol>
     </div>
+  );
+}
+
+const SPAN_STYLE: Record<Outcome, { box: string; solid: string }> = {
+  note: { box: "border-primary/70 bg-primary/10", solid: "bg-primary/60" },
+  silent: { box: "border-muted-foreground/40 bg-muted/40", solid: "bg-muted-foreground/40" },
+  repeat: { box: "border-amber-500/60 bg-amber-500/10", solid: "bg-amber-500/50" },
+  dropped: { box: "border-amber-500/60 bg-amber-500/10", solid: "bg-amber-500/50" },
+  error: { box: "border-red-500/60 bg-red-500/10", solid: "bg-red-500/50" },
+  skipped: { box: "border-dashed border-muted-foreground/40", solid: "bg-muted-foreground/20" },
+  notChecked: { box: "border-dashed border-muted-foreground/40", solid: "bg-muted-foreground/20" },
+};
+
+// The wait before a check began, drawn hatched so it reads apart from the check itself.
+const HATCH =
+  "repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in oklab, var(--muted-foreground) 25%, transparent) 4px 6px)";
+
+/**
+ * One check over the rows it lasted: the check itself (started → ended, solid) above the wait
+ * before it (seen → started, hatched), split by how long each took. A moment never checked is
+ * only its outline.
+ */
+function CheckSpanBox({
+  check,
+  t,
+  onOpen,
+}: {
+  check: SessionCheckRecord;
+  t: Translate;
+  onOpen: (item: Opened) => void;
+}) {
+  const head = outcomeHead(check.outcome);
+  const style = SPAN_STYLE[head ?? "silent"];
+  const end = Date.parse(check.at);
+  const seen = check.seen_at ? Date.parse(check.seen_at) : end;
+  const started = check.started_at ? Date.parse(check.started_at) : null;
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen({ kind: "check", check })}
+      title={`${triggerLabel(t, check.trigger)} · ${check.moment} → ${outcomeLabel(t, check.outcome)}`}
+      className={cn(
+        "relative flex h-full min-h-6 w-full flex-col overflow-hidden rounded border text-left hover:ring-1 hover:ring-primary/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
+        style.box
+      )}
+    >
+      {started !== null && (
+        <>
+          <span
+            className={cn("min-h-1 w-full", style.solid)}
+            style={{ flexGrow: Math.max(end - started, 1) }}
+          />
+          <span
+            className="min-h-1 w-full"
+            style={{ flexGrow: Math.max(started - seen, 0), backgroundImage: HATCH }}
+          />
+        </>
+      )}
+      <span className="absolute inset-x-1 top-0.5 flex min-w-0 items-center gap-1 text-[10px] font-medium">
+        <OutcomeIcon outcome={check.outcome} />
+        <span className="truncate">
+          {triggerLabel(t, check.trigger)} → {outcomeLabel(t, check.outcome)}
+        </span>
+      </span>
+    </button>
   );
 }
 
@@ -958,15 +1295,17 @@ const OUTCOME_ICON: Record<Outcome, typeof Lightbulb> = {
   repeat: Repeat,
   dropped: Hand,
   skipped: SkipForward,
+  notChecked: Ban,
   error: AlertTriangle,
 };
 
 const OUTCOME_TEXT: Record<Outcome, string> = {
   note: "text-primary",
   silent: "text-muted-foreground",
-  repeat: "text-sky-500",
+  repeat: "text-amber-500",
   dropped: "text-amber-500",
   skipped: "text-muted-foreground/60",
+  notChecked: "text-muted-foreground/60",
   error: "text-red-500",
 };
 
@@ -1162,14 +1501,40 @@ function ItemDialog({
             </dd>
           </>
         )}
-        {check.ms != null && (
+        {check.seen_at && (
           <>
-            <dt className="text-muted-foreground">{t("fieldDuration")}</dt>
-            <dd>{seconds(check.ms)}</dd>
+            <dt className="text-muted-foreground">{t("fieldSeen")}</dt>
+            <dd>{new Date(check.seen_at).toLocaleString(locale)}</dd>
+          </>
+        )}
+        {check.started_at && (
+          <>
+            <dt className="text-muted-foreground">{t("fieldStarted")}</dt>
+            <dd>
+              {new Date(check.started_at).toLocaleString(locale)}
+              {check.seen_at && (
+                <span className="ml-2 text-muted-foreground">
+                  {t("waited", {
+                    time: seconds(Date.parse(check.started_at) - Date.parse(check.seen_at)),
+                  })}
+                </span>
+              )}
+            </dd>
           </>
         )}
         <dt className="text-muted-foreground">{t("fieldWhen")}</dt>
-        <dd>{new Date(check.at).toLocaleString(locale)}</dd>
+        <dd>
+          {new Date(check.at).toLocaleString(locale)}
+          {(check.ms != null || check.started_at) && (
+            <span className="ml-2 text-muted-foreground">
+              {t("checkedFor", {
+                time: seconds(
+                  check.ms ?? Date.parse(check.at) - Date.parse(check.started_at as string)
+                ),
+              })}
+            </span>
+          )}
+        </dd>
         {thought && (
           <dd className="col-span-2">
             <Button

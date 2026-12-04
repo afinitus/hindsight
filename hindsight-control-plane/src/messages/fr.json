@@ -2973,7 +2973,8 @@
       "repeat": "répétée",
       "skipped": "ignorée",
       "error": "erreur",
-      "dropped": "écartée"
+      "dropped": "écartée",
+      "notChecked": "non vérifié"
     },
     "timeline": "Chronologie",
     "timelineHint": "Le plus récent d'abord : à gauche la conversation de l'agent, à droite Hindsight, qui compare les moments à la mémoire et envoie des pensées.",
@@ -3018,8 +3019,9 @@
       "silent": "La mémoire n'avait rien à ajouter.",
       "repeat": "La même pensée avait déjà été envoyée : ignorée.",
       "dropped": "Retenue : le modèle de décision a dit non, ou elle contenait un secret.",
-      "skipped": "Non vérifié : la raison est indiquée.",
-      "error": "La vérification a échoué."
+      "skipped": "Pris, mais non vérifié : la raison est indiquée.",
+      "error": "La vérification a échoué.",
+      "notChecked": "Mis de côté avant toute vérification : la raison est indiquée."
     },
     "stepKind": {
       "decision_pick": "Modèle de décision : a choisi les souvenirs à garder",
@@ -3037,7 +3039,7 @@
     "flow": {
       "messages": "Messages reçus",
       "notMoment": "Pas un moment",
-      "checked": "Moments vérifiés",
+      "checked": "Moments vus",
       "skipped": "Ignorés",
       "silent": "Rien en mémoire",
       "failed": "Échoués",
@@ -3048,12 +3050,13 @@
       "used": "Utilisées",
       "notNeeded": "Inutiles",
       "wrong": "Fausses",
-      "noAnswer": "Sans réponse"
+      "noAnswer": "Sans réponse",
+      "notChecked": "Non vérifiés"
     },
     "flowHint": {
       "messages": "Tout ce que le client de l'agent a envoyé.",
       "notMoment": "Messages qui ne lancent aucune vérification : Hindsight ne regarde que certains moments.",
-      "checked": "Une nouvelle demande, un plan, une commande, une modification ou un échec lance une recherche en mémoire.",
+      "checked": "Les moments que l'observateur regarde : une nouvelle demande, un plan, une commande, une modification ou un échec.",
       "skipped": "Non vérifiés, pour la raison indiquée (occupé, limite atteinte, déjà jugé…).",
       "silent": "La mémoire n'avait rien à ajouter.",
       "failed": "La vérification a échoué.",
@@ -3064,7 +3067,8 @@
       "used": "L'agent a dit que la pensée a changé son travail.",
       "notNeeded": "L'agent l'avait déjà fait, ou cela ne s'applique pas.",
       "wrong": "L'agent a dit que la source ne dit pas cela, ou que c'est dépassé.",
-      "noAnswer": "L'agent n'en a encore rien dit."
+      "noAnswer": "L'agent n'en a encore rien dit.",
+      "notChecked": "Mis de côté avant une vérification : remplacé par un moment plus récent, ou la demande avait déjà ses pensées."
     },
     "thoughtTitle": "Pensée Hindsight #{number}",
     "roleTool": "Appel d'outil",
@@ -3072,8 +3076,15 @@
     "fieldMoment": "Moment",
     "fieldTrigger": "Déclencheur",
     "fieldOutcome": "Résultat",
-    "fieldDuration": "Durée",
-    "fieldWhen": "Quand",
-    "openThought": "Ouvrir la pensée Hindsight #{number}"
+    "fieldWhen": "Terminé",
+    "openThought": "Ouvrir la pensée Hindsight #{number}",
+    "fieldSeen": "Vu",
+    "fieldStarted": "Vérification commencée",
+    "waited": "a attendu {time}",
+    "checkedFor": "vérifié pendant {time}",
+    "nodeRecords": "Les {shown} derniers sur {total} (la session ne garde que ses 200 derniers moments).",
+    "nodeMessages": "Les messages qui n'étaient pas un moment ne sont pas gardés un par un. La conversation elle-même est dans la chronologie.",
+    "jumpTimeline": "Aller à la chronologie",
+    "spansHidden": "+{count} autres en même temps"
   }
 }

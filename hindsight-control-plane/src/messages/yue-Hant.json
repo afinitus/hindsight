@@ -2973,7 +2973,8 @@
       "repeat": "重複",
       "skipped": "跳過",
       "error": "錯誤",
-      "dropped": "丟棄"
+      "dropped": "丟棄",
+      "notChecked": "冇檢查"
     },
     "timeline": "時間線",
     "timelineHint": "最新喺前：左邊係代理嘅對話，右邊係 Hindsight——對照記憶檢查各個時刻同送出諗法。",
@@ -3018,8 +3019,9 @@
       "silent": "記憶冇嘢補充。",
       "repeat": "同一個諗法已經送過：略過。",
       "dropped": "被攔低：決策模型話唔得，或者有機密。",
-      "skipped": "冇檢查：顯示原因。",
-      "error": "檢查失敗。"
+      "skipped": "收咗但冇檢查：顯示原因。",
+      "error": "檢查失敗。",
+      "notChecked": "檢查之前擺埋一邊：顯示原因。"
     },
     "stepKind": {
       "decision_pick": "決策模型：揀出要留嘅記憶",
@@ -3037,7 +3039,7 @@
     "flow": {
       "messages": "收到嘅訊息",
       "notMoment": "唔係檢查時刻",
-      "checked": "檢查咗嘅時刻",
+      "checked": "見到嘅時刻",
       "skipped": "略過",
       "silent": "記憶冇嘢",
       "failed": "失敗",
@@ -3048,12 +3050,13 @@
       "used": "用咗",
       "notNeeded": "唔需要",
       "wrong": "錯",
-      "noAnswer": "未回應"
+      "noAnswer": "未回應",
+      "notChecked": "冇檢查"
     },
     "flowHint": {
       "messages": "代理用戶端送出嘅所有嘢。",
       "notMoment": "唔觸發檢查嘅訊息：Hindsight 淨係睇特定時刻。",
-      "checked": "新請求、計劃、指令、編輯或者失敗都會觸發一次記憶搜尋。",
+      "checked": "監察器睇嘅時刻：新請求、計劃、指令、編輯或者失敗。",
       "skipped": "因為顯示嘅原因冇檢查（忙緊、到咗上限、判斷過……）。",
       "silent": "記憶冇嘢補充。",
       "failed": "檢查失敗。",
@@ -3064,7 +3067,8 @@
       "used": "代理話呢個諗法改變咗佢嘅工作。",
       "notNeeded": "代理已經做咗，或者唔適用。",
       "wrong": "代理話來源冇咁講，或者已經過時。",
-      "noAnswer": "代理仲未講過乜。"
+      "noAnswer": "代理仲未講過乜。",
+      "notChecked": "檢查之前擺埋一邊：俾更新嘅時刻取代，或者個請求已經有諗法。"
     },
     "thoughtTitle": "Hindsight 諗法 #{number}",
     "roleTool": "工具呼叫",
@@ -3072,8 +3076,15 @@
     "fieldMoment": "時刻",
     "fieldTrigger": "觸發",
     "fieldOutcome": "結果",
-    "fieldDuration": "用咗",
-    "fieldWhen": "時間",
-    "openThought": "打開 Hindsight 諗法 #{number}"
+    "fieldWhen": "完咗",
+    "openThought": "打開 Hindsight 諗法 #{number}",
+    "fieldSeen": "見到",
+    "fieldStarted": "開始檢查",
+    "waited": "等咗 {time}",
+    "checkedFor": "檢查咗 {time}",
+    "nodeRecords": "最近 {shown} 個，總共 {total} 個（工作階段淨係保留最近 200 個時刻）。",
+    "nodeMessages": "唔係時刻嘅訊息唔會逐個保存。對話本身喺時間線度。",
+    "jumpTimeline": "去時間線",
+    "spansHidden": "同一時間仲有 {count} 個"
   }
 }

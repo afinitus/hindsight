@@ -2973,7 +2973,8 @@
       "repeat": "重複",
       "skipped": "スキップ",
       "error": "エラー",
-      "dropped": "破棄"
+      "dropped": "破棄",
+      "notChecked": "未チェック"
     },
     "timeline": "タイムライン",
     "timelineHint": "新しい順：左がエージェントの会話、右が Hindsight。タイミングごとに記憶と照合し、考えを送ります。",
@@ -3018,8 +3019,9 @@
       "silent": "記憶に追加することはなかった。",
       "repeat": "同じ考えを送信済みのためスキップ。",
       "dropped": "保留：判定モデルが不可とした、または秘密情報を含んでいた。",
-      "skipped": "未チェック：理由を表示。",
-      "error": "チェックが失敗した。"
+      "skipped": "受け取ったがチェックしなかった：理由を表示。",
+      "error": "チェックが失敗した。",
+      "notChecked": "チェック前に外した：理由を表示。"
     },
     "stepKind": {
       "decision_pick": "判定モデル：残す記憶を選んだ",
@@ -3037,7 +3039,7 @@
     "flow": {
       "messages": "受信したメッセージ",
       "notMoment": "タイミングではない",
-      "checked": "チェックしたタイミング",
+      "checked": "見たタイミング",
       "skipped": "スキップ",
       "silent": "記憶に何もない",
       "failed": "失敗",
@@ -3048,12 +3050,13 @@
       "used": "使用",
       "notNeeded": "不要",
       "wrong": "誤り",
-      "noAnswer": "未回答"
+      "noAnswer": "未回答",
+      "notChecked": "未チェック"
     },
     "flowHint": {
       "messages": "エージェントのクライアントが送ったすべて。",
       "notMoment": "チェックを始めないメッセージ：Hindsight は特定のタイミングだけを見ます。",
-      "checked": "新しい依頼・計画・コマンド・編集・失敗のたびに記憶を 1 回検索します。",
+      "checked": "監視が見るタイミング：新しい依頼・計画・コマンド・編集・失敗。",
       "skipped": "表示の理由でチェックしなかったもの（混雑、上限、判定済み…）。",
       "silent": "記憶に追加することはなかった。",
       "failed": "チェックが失敗した。",
@@ -3064,7 +3067,8 @@
       "used": "エージェントはこの考えで作業が変わったと言った。",
       "notNeeded": "エージェントはすでに対応済み、または当てはまらない。",
       "wrong": "エージェントは出典にそう書いていない、または古いと言った。",
-      "noAnswer": "エージェントはまだ何も言っていない。"
+      "noAnswer": "エージェントはまだ何も言っていない。",
+      "notChecked": "チェック前に外したもの：より新しいタイミングに置き換え、またはその依頼はすでに考えを受け取った。"
     },
     "thoughtTitle": "Hindsight の考え #{number}",
     "roleTool": "ツール呼び出し",
@@ -3072,8 +3076,15 @@
     "fieldMoment": "タイミング",
     "fieldTrigger": "きっかけ",
     "fieldOutcome": "結果",
-    "fieldDuration": "所要時間",
-    "fieldWhen": "日時",
-    "openThought": "Hindsight の考え #{number} を開く"
+    "fieldWhen": "終了",
+    "openThought": "Hindsight の考え #{number} を開く",
+    "fieldSeen": "検知",
+    "fieldStarted": "チェック開始",
+    "waited": "{time} 待機",
+    "checkedFor": "{time} チェック",
+    "nodeRecords": "最新 {shown} 件 / 全 {total} 件（セッションは直近 200 件のみ保持）。",
+    "nodeMessages": "タイミングではなかったメッセージは 1 件ずつ保持されません。会話そのものはタイムラインにあります。",
+    "jumpTimeline": "タイムラインへ",
+    "spansHidden": "同時刻にあと {count} 件"
   }
 }

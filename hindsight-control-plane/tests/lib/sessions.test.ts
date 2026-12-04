@@ -5,6 +5,7 @@ import {
   busiestColumn,
   deliveryRows,
   isActive,
+  layoutCheckSpans,
   mergeTranscriptPage,
   olderOffset,
   pipelineCounts,
@@ -122,10 +123,12 @@ describe("sessions", () => {
         silent: 8,
         "skipped: host busy": 3,
         "skipped: note limit reached": 5,
+        "not checked: replaced by a newer edit": 4,
       },
       notes: [note(1, "used"), note(2, "wrong")],
     } as unknown as SessionDetail);
     expect(counts.skippedTotal).toBe(8);
+    expect(counts.notChecked).toBe(4);
     expect(counts.skipped[0]).toEqual({ reason: "note limit reached", count: 5 });
     expect(counts).toMatchObject({ sent: 2, used: 1, wrong: 1, notNeeded: 0 });
   });
@@ -137,6 +140,7 @@ describe("sessions", () => {
     errors: 0,
     skipped: [],
     skippedTotal: 8,
+    notChecked: 0,
     repeat: 1,
     dropped: 1,
     sent: 2,
@@ -166,6 +170,10 @@ describe("sessions", () => {
     ]);
     // Columns: messages | checked, notMoment | spoke, silent, skipped | sent, repeat, dropped | used, noAnswer.
     expect(busiestColumn(sessionFlow(counts).nodes)).toBe(3);
+    // Moments set aside before a check count as seen, not as checked.
+    expect(edges({ ...counts, notChecked: 3 })).toEqual(
+      expect.arrayContaining(["messages>checked=23", "checked>notChecked=3"])
+    );
     // No node without a link ("failed", "wrong", "notNeeded" had nothing).
     expect(sessionFlow(counts).nodes.map((n) => n.key)).not.toContain("failed");
   });
@@ -207,5 +215,57 @@ describe("sessions", () => {
     const rows = deliveryRows(lines, [handed(note(1), 4), handed(note(2), 7), note(3)]);
     // #101 handed at 19:04:10 goes in with line "b" (19:05); #102 is after every line.
     expect([...rows]).toEqual([[1, [101]]]);
+  });
+});
+
+describe("check spans", () => {
+  // Rows newest first, one per minute from 19:05 down to 19:01.
+  const rows = [5, 4, 3, 2, 1].map((m) => Date.parse(`2026-10-19T19:0${m}:00Z`));
+  const span = (seen: number, end: number, started?: number): SessionCheckRecord => ({
+    at: `2026-10-19T19:0${end}:30Z`,
+    seen_at: `2026-10-19T19:0${seen}:10Z`,
+    started_at: started === undefined ? null : `2026-10-19T19:0${started}:20Z`,
+    trigger: "edit",
+    moment: `${seen}-${end}`,
+    outcome: "silent",
+  });
+
+  it("runs from the row it was seen at up to the row it ended at", () => {
+    const { spans } = layoutCheckSpans(rows, [span(2, 4, 3)]);
+    expect(spans[0]).toMatchObject({ top: 1, bottom: 3, startRow: 2, column: 0, columns: 1 });
+  });
+
+  it("puts overlapping spans side by side and reuses a freed column", () => {
+    const { spans } = layoutCheckSpans(rows, [span(1, 3), span(2, 4), span(4, 5)]);
+    const byMoment = Object.fromEntries(spans.map((s) => [s.check.moment, s]));
+    expect(byMoment["1-3"]).toMatchObject({ column: 0, columns: 2 });
+    expect(byMoment["2-4"]).toMatchObject({ column: 1, columns: 2 });
+    // 4-5 overlaps 2-4 only: column 0 is free again.
+    expect(byMoment["4-5"].column).toBe(0);
+  });
+
+  it("starts a new group once nothing overlaps", () => {
+    const { spans } = layoutCheckSpans(rows, [span(1, 2), span(4, 5)]);
+    expect(spans.map((s) => s.columns)).toEqual([1, 1]);
+  });
+
+  it("clamps to the loaded rows and falls back to a one-row span without seen_at", () => {
+    const old = { ...span(1, 1), seen_at: "2026-10-19T18:00:00Z" };
+    const legacy = { ...span(3, 3), seen_at: undefined };
+    const { spans } = layoutCheckSpans(rows, [old, legacy]);
+    expect(spans.find((s) => s.check === old)).toMatchObject({ top: 4, bottom: 4 });
+    expect(spans.find((s) => s.check === legacy)).toMatchObject({
+      top: 2,
+      bottom: 2,
+      startRow: null,
+    });
+  });
+
+  it("hides spans past the column cap and counts them", () => {
+    const many = [1, 1, 1, 1, 1].map(() => span(1, 5));
+    const { spans, hidden } = layoutCheckSpans(rows, many, 4);
+    expect(spans).toHaveLength(4);
+    expect(hidden).toBe(1);
+    expect(layoutCheckSpans([], many).spans).toEqual([]);
   });
 });

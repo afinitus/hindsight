@@ -111,9 +111,12 @@ export function buildTimeline(
 /** The counts the "How Hindsight followed this session" chart shows, from the detail. */
 export function pipelineCounts(session: SessionDetail) {
   const skipped: Array<{ reason: string; count: number }> = [];
+  let notChecked = 0;
   for (const [outcome, count] of Object.entries(session.checks)) {
     if (outcome.startsWith("skipped")) {
       skipped.push({ reason: outcome.slice("skipped".length).replace(/^:\s*/, ""), count });
+    } else if (outcome.startsWith("not checked")) {
+      notChecked += count;
     }
   }
   const verdicts = { not_needed: 0, wrong: 0 };
@@ -128,6 +131,8 @@ export function pipelineCounts(session: SessionDetail) {
     errors: session.checks.error ?? 0,
     skipped: skipped.sort((a, b) => b.count - a.count),
     skippedTotal: skipped.reduce((sum, s) => sum + s.count, 0),
+    // Moments set aside before any check: not in check_count, like the skipped ones.
+    notChecked,
     repeat: session.checks.repeat ?? 0,
     dropped: session.checks.dropped ?? 0,
     sent: session.checks.note ?? 0,
@@ -144,6 +149,7 @@ export type FlowKey =
   | "notMoment"
   | "checked"
   | "skipped"
+  | "notChecked"
   | "silent"
   | "failed"
   | "spoke"
@@ -163,6 +169,7 @@ const TONE: Record<FlowKey, FlowTone> = {
   notMoment: "quiet",
   checked: "flow",
   skipped: "quiet",
+  notChecked: "quiet",
   silent: "quiet",
   failed: "bad",
   spoke: "flow",
@@ -185,7 +192,7 @@ const TONE: Record<FlowKey, FlowTone> = {
  */
 export function sessionFlow(c: PipelineCounts) {
   const pos = (n: number) => Math.max(0, Number.isFinite(n) ? n : 0);
-  const moments = c.checked + c.skippedTotal;
+  const moments = c.checked + c.skippedTotal + c.notChecked;
   const spoke = c.sent + c.repeat + c.dropped;
   // The order is the drawing order (the chart keeps it): within each column the node that
   // carries the flow onward comes first, so no band crosses another.
@@ -196,6 +203,7 @@ export function sessionFlow(c: PipelineCounts) {
     ["checked", "silent", c.silent],
     ["checked", "skipped", c.skippedTotal],
     ["checked", "failed", c.errors],
+    ["checked", "notChecked", c.notChecked],
     ["spoke", "sent", c.sent],
     ["spoke", "repeat", c.repeat],
     ["spoke", "dropped", c.dropped],
@@ -220,6 +228,7 @@ const FLOW_COLUMN: Record<FlowKey, number> = {
   silent: 2,
   skipped: 2,
   failed: 2,
+  notChecked: 2,
   sent: 3,
   repeat: 3,
   dropped: 3,
@@ -255,4 +264,70 @@ export function deliveryRows(lines: TranscriptLine[], notes: SessionNoteLog[]) {
     if (hit) rows.set(hit.index, [...(rows.get(hit.index) ?? []), note.number]);
   }
   return rows;
+}
+
+/** One check drawn as a span over the timeline's rows, and where it sits among overlapping ones. */
+interface CheckSpan {
+  check: SessionCheckRecord;
+  /** The row it ended at (newest first, so the upper row). */
+  top: number;
+  /** The row it was seen at (the lower row). */
+  bottom: number;
+  /** The row its check began at; null when it was never checked. */
+  startRow: number | null;
+  /** Its sub-column, and how many sub-columns its group of overlapping spans uses. */
+  column: number;
+  columns: number;
+}
+
+/**
+ * Lays the checks out over the timeline's rows, calendar style. `rows` are the rows' times,
+ * newest first; a time maps to the first row at or before it (clamped to the loaded rows), so a
+ * span runs from the row where the moment was seen up to the row where its check ended. A
+ * record from before `seen_at` was kept is a one-row span at `at`. Overlapping spans take the
+ * first free sub-column; spans past `maxColumns` are left out and counted in `hidden`.
+ */
+export function layoutCheckSpans(rows: number[], checks: SessionCheckRecord[], maxColumns = 4) {
+  if (!rows.length) return { spans: [] as CheckSpan[], hidden: 0 };
+  const rowOf = (iso: string) => {
+    const t = Date.parse(iso);
+    const i = rows.findIndex((r) => r <= t);
+    return i === -1 ? rows.length - 1 : i;
+  };
+  const placed = checks.map((check) => {
+    const top = rowOf(check.at);
+    const bottom = Math.max(top, rowOf(check.seen_at ?? check.at));
+    const startRow = check.started_at
+      ? Math.min(Math.max(rowOf(check.started_at), top), bottom)
+      : null;
+    return { check, top, bottom, startRow, column: 0, columns: 1 };
+  });
+  // Oldest start first; a column is free when its last span ended on a newer row.
+  placed.sort((a, b) => b.bottom - a.bottom || b.top - a.top);
+  const columnTop: number[] = [];
+  let group: typeof placed = [];
+  let groupTop = Infinity;
+  const closeGroup = () => {
+    const used = Math.max(0, ...group.map((s) => s.column)) + 1;
+    for (const s of group) s.columns = used;
+  };
+  for (const span of placed) {
+    if (span.bottom < groupTop) {
+      // Nothing still open reaches this span's rows: a new group of overlaps starts.
+      closeGroup();
+      group = [];
+      columnTop.length = 0;
+    }
+    let column = columnTop.findIndex((top) => top > span.bottom);
+    if (column === -1) column = columnTop.push(span.top) - 1;
+    else columnTop[column] = span.top;
+    span.column = column;
+    group.push(span);
+    groupTop = Math.min(...columnTop);
+  }
+  closeGroup();
+  const spans = placed
+    .filter((s) => s.column < maxColumns)
+    .map((s) => ({ ...s, columns: Math.min(s.columns, maxColumns) }));
+  return { spans, hidden: placed.length - spans.length };
 }

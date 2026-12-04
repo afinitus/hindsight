@@ -2973,7 +2973,8 @@
       "repeat": "repetida",
       "skipped": "omitida",
       "error": "error",
-      "dropped": "descartada"
+      "dropped": "descartada",
+      "notChecked": "no comprobado"
     },
     "timeline": "Cronología",
     "timelineHint": "Lo más reciente primero: a la izquierda la conversación del agente, a la derecha Hindsight, comparando momentos con la memoria y enviando pensamientos.",
@@ -3018,8 +3019,9 @@
       "silent": "La memoria no tenía nada que añadir.",
       "repeat": "El mismo pensamiento ya se había enviado: omitido.",
       "dropped": "Retenida: el modelo de decisión dijo que no, o contenía un secreto.",
-      "skipped": "No comprobado: se muestra el motivo.",
-      "error": "La comprobación falló."
+      "skipped": "Tomado, pero no comprobado: se muestra el motivo.",
+      "error": "La comprobación falló.",
+      "notChecked": "Apartado antes de cualquier comprobación: se muestra el motivo."
     },
     "stepKind": {
       "decision_pick": "Modelo de decisión: eligió los recuerdos a conservar",
@@ -3037,7 +3039,7 @@
     "flow": {
       "messages": "Mensajes recibidos",
       "notMoment": "No es un momento",
-      "checked": "Momentos comprobados",
+      "checked": "Momentos vistos",
       "skipped": "Omitidos",
       "silent": "Nada en la memoria",
       "failed": "Fallidos",
@@ -3048,12 +3050,13 @@
       "used": "Usados",
       "notNeeded": "No necesarios",
       "wrong": "Erróneos",
-      "noAnswer": "Sin respuesta aún"
+      "noAnswer": "Sin respuesta aún",
+      "notChecked": "No comprobados"
     },
     "flowHint": {
       "messages": "Todo lo que envió el cliente del agente.",
       "notMoment": "Mensajes que no inician comprobación: Hindsight solo mira ciertos momentos.",
-      "checked": "Una petición nueva, un plan, un comando, una edición o un fallo inicia una búsqueda en la memoria.",
+      "checked": "Los momentos que mira el observador: una petición nueva, un plan, un comando, una edición o un fallo.",
       "skipped": "No comprobados, por el motivo indicado (ocupado, límite alcanzado, ya juzgado…).",
       "silent": "La memoria no tenía nada que añadir.",
       "failed": "La comprobación falló.",
@@ -3064,7 +3067,8 @@
       "used": "El agente dijo que el pensamiento cambió su trabajo.",
       "notNeeded": "El agente ya lo había hecho, o no aplica.",
       "wrong": "El agente dijo que la fuente no dice eso, o está desactualizado.",
-      "noAnswer": "El agente aún no ha dicho nada al respecto."
+      "noAnswer": "El agente aún no ha dicho nada al respecto.",
+      "notChecked": "Apartados antes de comprobarlos: sustituidos por un momento más nuevo, o la petición ya tuvo sus pensamientos."
     },
     "thoughtTitle": "Pensamiento de Hindsight #{number}",
     "roleTool": "Llamada a herramienta",
@@ -3072,8 +3076,15 @@
     "fieldMoment": "Momento",
     "fieldTrigger": "Disparador",
     "fieldOutcome": "Resultado",
-    "fieldDuration": "Duración",
-    "fieldWhen": "Cuándo",
-    "openThought": "Abrir pensamiento de Hindsight #{number}"
+    "fieldWhen": "Terminado",
+    "openThought": "Abrir pensamiento de Hindsight #{number}",
+    "fieldSeen": "Visto",
+    "fieldStarted": "Comprobación iniciada",
+    "waited": "esperó {time}",
+    "checkedFor": "comprobó durante {time}",
+    "nodeRecords": "Los últimos {shown} de {total} (la sesión solo guarda sus últimos 200 momentos).",
+    "nodeMessages": "Los mensajes que no fueron un momento no se guardan uno a uno. La conversación está en la cronología.",
+    "jumpTimeline": "Ir a la cronología",
+    "spansHidden": "+{count} más a la vez"
   }
 }

@@ -2973,7 +2973,8 @@
       "repeat": "repeat",
       "skipped": "skipped",
       "error": "error",
-      "dropped": "dropped"
+      "dropped": "dropped",
+      "notChecked": "not checked"
     },
     "timeline": "Timeline",
     "timelineHint": "Newest first: the agent's conversation on the left, and Hindsight on the right, checking moments against memory and sending thoughts.",
@@ -3018,8 +3019,9 @@
       "silent": "Memory had nothing to add.",
       "repeat": "The same thought was already sent: skipped.",
       "dropped": "Held back: the decision model said no, or it held a secret.",
-      "skipped": "Not checked: the reason is shown.",
-      "error": "The check failed."
+      "skipped": "Taken, but not checked: the reason is shown.",
+      "error": "The check failed.",
+      "notChecked": "Set aside before any check: the reason is shown."
     },
     "stepKind": {
       "decision_pick": "Decision model: picked the memories to keep",
@@ -3037,7 +3039,7 @@
     "flow": {
       "messages": "Messages received",
       "notMoment": "Not a moment",
-      "checked": "Moments checked",
+      "checked": "Moments seen",
       "skipped": "Skipped",
       "silent": "Nothing in memory",
       "failed": "Failed",
@@ -3048,12 +3050,13 @@
       "used": "Used",
       "notNeeded": "Not needed",
       "wrong": "Wrong",
-      "noAnswer": "No answer yet"
+      "noAnswer": "No answer yet",
+      "notChecked": "Not checked"
     },
     "flowHint": {
       "messages": "Everything the agent's client sent.",
       "notMoment": "Messages that start no check: Hindsight only looks at certain moments.",
-      "checked": "A new request, a plan, a command, an edit or a failure starts one memory search.",
+      "checked": "The moments the watcher looks at: a new request, a plan, a command, an edit or a failure.",
       "skipped": "Not checked, for the reason shown (busy, limit reached, already judged…).",
       "silent": "Memory had nothing to add.",
       "failed": "The check failed.",
@@ -3064,7 +3067,8 @@
       "used": "The agent said the thought changed its work.",
       "notNeeded": "The agent already did it, or it does not apply.",
       "wrong": "The agent said its source does not say that, or it is outdated.",
-      "noAnswer": "The agent has not said anything about it yet."
+      "noAnswer": "The agent has not said anything about it yet.",
+      "notChecked": "Set aside before a check: replaced by a newer moment, or the request already had its thoughts."
     },
     "thoughtTitle": "Hindsight thought #{number}",
     "roleTool": "Tool call",
@@ -3072,8 +3076,15 @@
     "fieldMoment": "Moment",
     "fieldTrigger": "Trigger",
     "fieldOutcome": "Outcome",
-    "fieldDuration": "Took",
-    "fieldWhen": "When",
-    "openThought": "Open Hindsight thought #{number}"
+    "fieldWhen": "Ended",
+    "openThought": "Open Hindsight thought #{number}",
+    "fieldSeen": "Seen",
+    "fieldStarted": "Check started",
+    "waited": "waited {time}",
+    "checkedFor": "checked for {time}",
+    "nodeRecords": "Latest {shown} of {total} (the session keeps only its last 200 moments).",
+    "nodeMessages": "Messages that were not a moment are not kept one by one. The conversation itself is in the timeline.",
+    "jumpTimeline": "Go to the timeline",
+    "spansHidden": "+{count} more at the same time"
   }
 }

@@ -2973,7 +2973,8 @@
       "repeat": "重复",
       "skipped": "跳过",
       "error": "错误",
-      "dropped": "丢弃"
+      "dropped": "丢弃",
+      "notChecked": "未检查"
     },
     "timeline": "时间线",
     "timelineHint": "最新在前：左边是代理的对话，右边是 Hindsight——对照记忆检查各个时刻并发送想法。",
@@ -3018,8 +3019,9 @@
       "silent": "记忆没有可补充的。",
       "repeat": "同样的想法已发送过：跳过。",
       "dropped": "被拦下：决策模型拒绝，或含有机密。",
-      "skipped": "未检查：显示原因。",
-      "error": "检查失败。"
+      "skipped": "已接收但未检查：显示原因。",
+      "error": "检查失败。",
+      "notChecked": "在检查前被搁置：显示原因。"
     },
     "stepKind": {
       "decision_pick": "决策模型：选出要保留的记忆",
@@ -3037,7 +3039,7 @@
     "flow": {
       "messages": "收到的消息",
       "notMoment": "不是检查时刻",
-      "checked": "检查的时刻",
+      "checked": "看到的时刻",
       "skipped": "跳过",
       "silent": "记忆中没有",
       "failed": "失败",
@@ -3048,12 +3050,13 @@
       "used": "已采用",
       "notNeeded": "不需要",
       "wrong": "错误",
-      "noAnswer": "尚未回应"
+      "noAnswer": "尚未回应",
+      "notChecked": "未检查"
     },
     "flowHint": {
       "messages": "代理客户端发送的全部内容。",
       "notMoment": "不触发检查的消息：Hindsight 只看特定时刻。",
-      "checked": "新请求、计划、命令、编辑或失败都会触发一次记忆搜索。",
+      "checked": "监视器关注的时刻：新请求、计划、命令、编辑或失败。",
       "skipped": "因所示原因未检查（繁忙、达到上限、已判断……）。",
       "silent": "记忆没有可补充的。",
       "failed": "检查失败。",
@@ -3064,7 +3067,8 @@
       "used": "代理说这个想法改变了它的工作。",
       "notNeeded": "代理已经做过，或不适用。",
       "wrong": "代理说来源并没有这么说，或已过时。",
-      "noAnswer": "代理还没有对此表态。"
+      "noAnswer": "代理还没有对此表态。",
+      "notChecked": "检查前被搁置：被更新的时刻取代，或该请求已有想法。"
     },
     "thoughtTitle": "Hindsight 想法 #{number}",
     "roleTool": "工具调用",
@@ -3072,8 +3076,15 @@
     "fieldMoment": "时刻",
     "fieldTrigger": "触发",
     "fieldOutcome": "结果",
-    "fieldDuration": "耗时",
-    "fieldWhen": "时间",
-    "openThought": "打开 Hindsight 想法 #{number}"
+    "fieldWhen": "结束",
+    "openThought": "打开 Hindsight 想法 #{number}",
+    "fieldSeen": "看到",
+    "fieldStarted": "开始检查",
+    "waited": "等待 {time}",
+    "checkedFor": "检查 {time}",
+    "nodeRecords": "最近 {shown} 条，共 {total} 条（会话只保留最近 200 个时刻）。",
+    "nodeMessages": "不是时刻的消息不会逐条保存。对话本身在时间线中。",
+    "jumpTimeline": "前往时间线",
+    "spansHidden": "同一时间还有 {count} 个"
   }
 }
