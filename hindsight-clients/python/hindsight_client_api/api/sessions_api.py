@@ -16,6 +16,7 @@ from pydantic import validate_call, Field, StrictFloat, StrictStr, StrictInt
 from typing import Any, Dict, List, Optional, Tuple, Union
 from typing_extensions import Annotated
 
+from datetime import datetime
 from pydantic import Field, StrictStr
 from typing import Optional
 from typing_extensions import Annotated
@@ -958,6 +959,7 @@ class SessionsApi:
         session_id: StrictStr,
         limit: Annotated[Optional[Annotated[int, Field(strict=True, ge=1)]], Field(description="Max lines to return. Values above 1000 are trimmed to 1000.")] = None,
         offset: Optional[Annotated[int, Field(strict=True, ge=0)]] = None,
+        until: Annotated[Optional[datetime], Field(description="Only the lines up to this time: what was happening at a moment or a thought")] = None,
         authorization: Optional[StrictStr] = None,
         _request_timeout: Union[
             None,
@@ -984,6 +986,8 @@ class SessionsApi:
         :type limit: int
         :param offset:
         :type offset: int
+        :param until: Only the lines up to this time: what was happening at a moment or a thought
+        :type until: datetime
         :param authorization:
         :type authorization: str
         :param _request_timeout: timeout setting for this request. If one
@@ -1013,6 +1017,7 @@ class SessionsApi:
             session_id=session_id,
             limit=limit,
             offset=offset,
+            until=until,
             authorization=authorization,
             _request_auth=_request_auth,
             _content_type=_content_type,
@@ -1042,6 +1047,7 @@ class SessionsApi:
         session_id: StrictStr,
         limit: Annotated[Optional[Annotated[int, Field(strict=True, ge=1)]], Field(description="Max lines to return. Values above 1000 are trimmed to 1000.")] = None,
         offset: Optional[Annotated[int, Field(strict=True, ge=0)]] = None,
+        until: Annotated[Optional[datetime], Field(description="Only the lines up to this time: what was happening at a moment or a thought")] = None,
         authorization: Optional[StrictStr] = None,
         _request_timeout: Union[
             None,
@@ -1068,6 +1074,8 @@ class SessionsApi:
         :type limit: int
         :param offset:
         :type offset: int
+        :param until: Only the lines up to this time: what was happening at a moment or a thought
+        :type until: datetime
         :param authorization:
         :type authorization: str
         :param _request_timeout: timeout setting for this request. If one
@@ -1097,6 +1105,7 @@ class SessionsApi:
             session_id=session_id,
             limit=limit,
             offset=offset,
+            until=until,
             authorization=authorization,
             _request_auth=_request_auth,
             _content_type=_content_type,
@@ -1126,6 +1135,7 @@ class SessionsApi:
         session_id: StrictStr,
         limit: Annotated[Optional[Annotated[int, Field(strict=True, ge=1)]], Field(description="Max lines to return. Values above 1000 are trimmed to 1000.")] = None,
         offset: Optional[Annotated[int, Field(strict=True, ge=0)]] = None,
+        until: Annotated[Optional[datetime], Field(description="Only the lines up to this time: what was happening at a moment or a thought")] = None,
         authorization: Optional[StrictStr] = None,
         _request_timeout: Union[
             None,
@@ -1152,6 +1162,8 @@ class SessionsApi:
         :type limit: int
         :param offset:
         :type offset: int
+        :param until: Only the lines up to this time: what was happening at a moment or a thought
+        :type until: datetime
         :param authorization:
         :type authorization: str
         :param _request_timeout: timeout setting for this request. If one
@@ -1181,6 +1193,7 @@ class SessionsApi:
             session_id=session_id,
             limit=limit,
             offset=offset,
+            until=until,
             authorization=authorization,
             _request_auth=_request_auth,
             _content_type=_content_type,
@@ -1205,6 +1218,7 @@ class SessionsApi:
         session_id,
         limit,
         offset,
+        until,
         authorization,
         _request_auth,
         _content_type,
@@ -1239,6 +1253,19 @@ class SessionsApi:
         if offset is not None:
             
             _query_params.append(('offset', offset))
+            
+        if until is not None:
+            if isinstance(until, datetime):
+                _query_params.append(
+                    (
+                        'until',
+                        until.strftime(
+                            self.api_client.configuration.datetime_format
+                        )
+                    )
+                )
+            else:
+                _query_params.append(('until', until))
             
         # process the header parameters
         if authorization is not None:

@@ -8,6 +8,7 @@ elsewhere; this is about what the session does around them.
 import asyncio
 import json
 import uuid
+from datetime import datetime
 from typing import Any
 
 import pytest
@@ -1207,6 +1208,11 @@ async def test_the_transcript_reads_the_document_then_the_unsaved_lines_newest_f
     assert page.total == 3
     second = await s.transcript(bank, "s1", limit=1, offset=1, request_context=request_context)
     assert [x.content for x in second.items] == ["Edit a.py"] and (second.limit, second.offset) == (1, 1)
+    # What was happening at a moment: only the lines up to that time.
+    before = await s.transcript(
+        bank, "s1", until=datetime.fromisoformat("2026-12-01T10:00:00.5+00:00"), request_context=request_context
+    )
+    assert [x.content for x in before.items] == ["Keep retries at 7"]
     r = await api_client.get(f"/v1/default/banks/{bank}/sessions/missing/transcript")
     assert r.status_code == 404
 

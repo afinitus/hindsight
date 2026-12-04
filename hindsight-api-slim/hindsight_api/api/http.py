@@ -7931,11 +7931,14 @@ def _register_routes(app: FastAPI):
             int, Query(ge=1, description="Max lines to return. Values above 1000 are trimmed to 1000."), TRIM_TO_PAGE
         ] = 200,
         offset: int = Query(default=0, ge=0),
+        until: datetime | None = Query(
+            default=None, description="Only the lines up to this time: what was happening at a moment or a thought"
+        ),
         request_context: RequestContext = Depends(get_request_context),
     ):
         try:
             return await app.state.memory.sessions.transcript(
-                bank_id, session_id, limit=limit, offset=offset, request_context=request_context
+                bank_id, session_id, limit=limit, offset=offset, until=until, request_context=request_context
             )
         except SessionNotFoundError:
             raise HTTPException(status_code=404, detail="Session not found")

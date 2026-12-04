@@ -13607,6 +13607,12 @@ export type GetSessionTranscriptData = {
      * Offset
      */
     offset?: number;
+    /**
+     * Until
+     *
+     * Only the lines up to this time: what was happening at a moment or a thought
+     */
+    until?: string | null;
   };
   url: "/v1/default/banks/{bank_id}/sessions/{session_id}/transcript";
 };

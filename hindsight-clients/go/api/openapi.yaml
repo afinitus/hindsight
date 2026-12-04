@@ -4818,6 +4818,17 @@ paths:
           title: Offset
           type: integer
         style: form
+      - description: "Only the lines up to this time: what was happening at a moment\
+          \ or a thought"
+        explode: true
+        in: query
+        name: until
+        required: false
+        schema:
+          format: date-time
+          nullable: true
+          type: string
+        style: form
       - explode: false
         in: header
         name: authorization

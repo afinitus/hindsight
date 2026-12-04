@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 
@@ -429,6 +430,7 @@ type ApiGetSessionTranscriptRequest struct {
 	sessionId string
 	limit *int32
 	offset *int32
+	until *time.Time
 	authorization *string
 }
 
@@ -440,6 +442,12 @@ func (r ApiGetSessionTranscriptRequest) Limit(limit int32) ApiGetSessionTranscri
 
 func (r ApiGetSessionTranscriptRequest) Offset(offset int32) ApiGetSessionTranscriptRequest {
 	r.offset = &offset
+	return r
+}
+
+// Only the lines up to this time: what was happening at a moment or a thought
+func (r ApiGetSessionTranscriptRequest) Until(until time.Time) ApiGetSessionTranscriptRequest {
+	r.until = &until
 	return r
 }
 
@@ -505,6 +513,9 @@ func (a *SessionsAPIService) GetSessionTranscriptExecute(r ApiGetSessionTranscri
 	} else {
 		var defaultValue int32 = 0
 		r.offset = &defaultValue
+	}
+	if r.until != nil {
+		parameterAddToHeaderOrQuery(localVarQueryParams, "until", r.until, "form", "")
 	}
 	// to determine the Content-Type header
 	localVarHTTPContentTypes := []string{}

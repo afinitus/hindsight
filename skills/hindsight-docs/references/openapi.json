@@ -6953,6 +6953,25 @@
             }
           },
           {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the lines up to this time: what was happening at a moment or a thought",
+              "title": "Until"
+            },
+            "description": "Only the lines up to this time: what was happening at a moment or a thought"
+          },
+          {
             "name": "authorization",
             "in": "header",
             "required": false,

@@ -1288,11 +1288,19 @@ class SessionService:
             )
 
     async def transcript(
-        self, bank_id: str, session_id: str, *, limit: int = 200, offset: int = 0, request_context: RequestContext
+        self,
+        bank_id: str,
+        session_id: str,
+        *,
+        limit: int = 200,
+        offset: int = 0,
+        until: datetime | None = None,
+        request_context: RequestContext,
     ) -> SessionTranscriptResponse:
         """The conversation as saved: the session's document, then the lines waiting for the next save.
         Newest first, so the first page is where the session is now. Read on demand: the session keeps
-        no copy of what it saved."""
+        no copy of what it saved. ``until`` keeps only the lines up to that time: what was happening
+        when a moment was seen or a thought written."""
         engine = self._engine
         await self._authorize(bank_id, request_context, read=BankReadOperation.GET_SESSION)
         backend = await engine._get_backend()
@@ -1315,6 +1323,9 @@ class SessionService:
             if turn.role != "system":  # the document's own REF-ID line
                 lines.append(TranscriptLine(role=turn.role, content=turn.content, timestamp=turn.timestamp, saved=True))
         lines += [TranscriptLine(role=t.role, content=t.content, timestamp=t.timestamp, saved=False) for t in buffer]
+        if until is not None:
+            until = until if until.tzinfo else until.replace(tzinfo=timezone.utc)
+            lines = [x for x in lines if x.timestamp <= until]
         lines.reverse()
         return SessionTranscriptResponse(
             items=lines[offset : offset + limit], total=len(lines), limit=limit, offset=offset
