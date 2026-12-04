@@ -100,7 +100,7 @@ enum Commands {
     #[command(subcommand)]
     Operation(OperationCommands),
 
-    /// Live sessions: list, show, append, delete
+    /// Live sessions: list, show, transcript, append, delete
     #[command(subcommand)]
     Session(SessionCommands),
 
@@ -1131,12 +1131,32 @@ enum SessionCommands {
         offset: u64,
     },
 
-    /// Show one session
+    /// Show one session: counts, recent checks, notes
     Get {
         /// Bank ID
         bank_id: String,
         /// Session ID
         session_id: String,
+
+        /// Also print, for each note, the steps that made it
+        #[arg(long)]
+        trace: bool,
+    },
+
+    /// Show the conversation as saved (one line per message, one per tool call)
+    Transcript {
+        /// Bank ID
+        bank_id: String,
+        /// Session ID
+        session_id: String,
+
+        /// Maximum number of lines (the newest)
+        #[arg(short = 'l', long, default_value = "200")]
+        limit: u64,
+
+        /// Skip this many of the newest lines
+        #[arg(short = 's', long, default_value = "0")]
+        offset: u64,
     },
 
     /// Send events to a session (creating it), and print the notes it has for you
@@ -2421,7 +2441,21 @@ fn run() -> Result<()> {
             SessionCommands::Get {
                 bank_id,
                 session_id,
-            } => commands::session::get(&client, &bank_id, &session_id, output_format),
+                trace,
+            } => commands::session::get(&client, &bank_id, &session_id, trace, output_format),
+            SessionCommands::Transcript {
+                bank_id,
+                session_id,
+                limit,
+                offset,
+            } => commands::session::transcript(
+                &client,
+                &bank_id,
+                &session_id,
+                limit,
+                offset,
+                output_format,
+            ),
             SessionCommands::Append {
                 bank_id,
                 session_id,

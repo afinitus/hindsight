@@ -236,6 +236,9 @@ import type {
   GetSessionData,
   GetSessionErrors,
   GetSessionResponses,
+  GetSessionTranscriptData,
+  GetSessionTranscriptErrors,
+  GetSessionTranscriptResponses,
   GetStatsSummaryData,
   GetStatsSummaryErrors,
   GetStatsSummaryResponses,
@@ -1673,6 +1676,20 @@ export const getSession = <ThrowOnError extends boolean = false>(
     url: "/v1/default/banks/{bank_id}/sessions/{session_id}",
     ...options,
   });
+
+/**
+ * Read a session's conversation
+ *
+ * The conversation as the session saves it, newest first: what the user and the agent said, and one line per tool call (the tool and its target, never its output). Read from the session's document plus the lines waiting for the next save.
+ */
+export const getSessionTranscript = <ThrowOnError extends boolean = false>(
+  options: Options<GetSessionTranscriptData, ThrowOnError>
+) =>
+  (options.client ?? client).get<
+    GetSessionTranscriptResponses,
+    GetSessionTranscriptErrors,
+    ThrowOnError
+  >({ url: "/v1/default/banks/{bank_id}/sessions/{session_id}/transcript", ...options });
 
 /**
  * Get document change history

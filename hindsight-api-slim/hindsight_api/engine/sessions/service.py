@@ -52,10 +52,12 @@ from ..schema import fq_table
 from . import watch as W
 from .models import (
     MAX_EVENT_TEXT,
+    CheckRecord,
     ContentPart,
     FileChange,
     NoteFeedback,
     NoteLog,
+    NoteTrace,
     SavedTurn,
     SessionAppendRequest,
     SessionAppendResponse,
@@ -67,6 +69,10 @@ from .models import (
     SessionOptions,
     SessionSettings,
     SessionSummary,
+    SessionTranscriptResponse,
+    TraceMemory,
+    TraceStep,
+    TranscriptLine,
 )
 
 if TYPE_CHECKING:
@@ -98,6 +104,8 @@ SAVE_AT_LINES = 300
 SEEN_IDS_KEPT = 2000
 # The notes a session keeps: at most MAX_NOTES per request, so this spans hundreds of requests.
 NOTES_KEPT = 500
+# The checks a session keeps a short record of (the moment, how it ended), newest last.
+RECENT_CHECKS = 100
 # How the agent tells the user about a note (the clients ask for these exact lines, naming the note
 # by its number): one it used, and one it did not need. Read from the assistant messages the client
 # streams in, so every client that asks for the same lines is counted the same way.
@@ -297,6 +305,33 @@ def _notes_of(conn: Any, raw: Any) -> list[NoteLog]:
 
 def _dump(items: list[Any]) -> str:
     return json.dumps([i.model_dump(mode="json", exclude_none=True) for i in items])
+
+
+class SourcePick(BaseModel):
+    """A note's source and how well its quote matches the note (None: no sentence matched)."""
+
+    source: SessionNoteSource
+    score: float | None = None
+
+
+class GateAnswer(BaseModel):
+    """The decision model's send-or-drop on a note."""
+
+    send: bool
+    probability: float | None = None
+    ms: int | None = None
+
+
+def _trace_steps(result: Any) -> list[TraceStep]:
+    """Reflect's searches and model calls, in the order they started."""
+    steps: list[tuple[int, TraceStep]] = []
+    for t in result.tool_trace:
+        found = sum(len(v) for v in (t.output or {}).values() if isinstance(v, list))
+        query = str((t.input or {}).get("query") or "")[:200]
+        steps.append((t.started_at_ms, TraceStep(kind=t.tool, ms=t.duration_ms, detail=f"{query} -> {found} found")))
+    for c in result.llm_trace:
+        steps.append((c.started_at_ms, TraceStep(kind=c.scope, ms=c.duration_ms, detail=(c.detail or "")[:300])))
+    return [step for _, step in sorted(steps, key=lambda x: x[0])]
 
 
 class FeedbackCounts(BaseModel):
@@ -748,7 +783,18 @@ class SessionService:
                         _now() if moment and not skip else None,
                     )
                     if moment and skip:
-                        await self._count(conn, bank_id, session_id, f"skipped: {skip}")
+                        await self._record(
+                            conn,
+                            bank_id,
+                            session_id,
+                            CheckRecord(
+                                at=_now(),
+                                trigger=moment.trigger,
+                                moment=W.moment_label(moment),
+                                outcome=f"skipped: {skip}",
+                            ),
+                            checked=False,
+                        )
             if moment is None:
                 return
             if skip:
@@ -770,18 +816,26 @@ class SessionService:
         return at if at > row["db_now"] else None
 
     @staticmethod
-    async def _count(conn: Any, bank_id: str, session_id: str, outcome: str, *, checked: bool = False) -> None:
-        """One check's outcome into the session's counts: all a check leaves behind but its note."""
+    async def _record(conn: Any, bank_id: str, session_id: str, record: CheckRecord, *, checked: bool) -> None:
+        """One check into the session: its outcome's count, and its short record among the latest ones.
+        Needs the session row locked."""
+        raw = await conn.fetchval(
+            f"SELECT recent_checks FROM {fq_table('sessions')} WHERE bank_id = $1 AND session_id = $2",
+            bank_id,
+            session_id,
+        )
+        recent = [*(conn.parse_json(raw) or []), record.model_dump(mode="json", exclude_none=True)][-RECENT_CHECKS:]
         await conn.execute(
             f"""
             UPDATE {fq_table("sessions")}
             SET checks = jsonb_set(checks, ARRAY[$3::text], to_jsonb(COALESCE((checks->>$3)::int, 0) + 1)),
-                check_count = check_count + $4
+                recent_checks = $4::jsonb, check_count = check_count + $5
             WHERE bank_id = $1 AND session_id = $2
             """,
             bank_id,
             session_id,
-            outcome,
+            record.outcome,
+            json.dumps(recent),
             1 if checked else 0,
         )
 
@@ -800,7 +854,10 @@ class SessionService:
         context = W.situation(
             goal, m, list(state.sent), list(state.set_aside), state.request_file, list(state.earlier_goals)
         )
-        text, memory_ids, error = "", [], None
+        queries = W.search_queries(m)
+        text, error = "", None
+        memories: list[TraceMemory] = []
+        steps: list[TraceStep] = []
         t0 = time.monotonic()
         try:
             # Observations only: a bank's mental models are long synthesized pages, written for
@@ -815,28 +872,32 @@ class SessionService:
                     fact_types=["observation"],
                     exclude_mental_models=True,
                     abstain=True,
-                    search_queries=W.search_queries(m),
+                    search_queries=queries,
                     abstain_at=W.HEADSUP_ABSTAIN_AT if m.trigger == "task" else None,
                     request_context=rc,
                 ),
                 timeout=CHECK_TIMEOUT_S,
             )
             text = W.strip_refs(result.text or "")
-            memory_ids = [
-                str(f.id)
+            memories = [
+                TraceMemory(id=str(f.id), text=str(getattr(f, "text", "") or "")[:500])
                 for kind, facts in result.based_on.items()
                 if kind not in ("directives", "mental-models")
                 for f in facts
             ]
+            steps = _trace_steps(result)
         except TimeoutError:
             logger.warning(f"session check timed out for {bank_id}/{session_id} after {CHECK_TIMEOUT_S}s")
             error = "timeout"
         except Exception as e:  # a failed check is counted and the session goes on: notes are best-effort
             logger.warning(f"session check failed for {bank_id}/{session_id}: {e}")
             error = "failed"
+        reflect_ms = int((time.monotonic() - t0) * 1000)
+        memory_ids = [x.id for x in memories]
 
         outcome = "error" if error else "silent"
-        source: SessionNoteSource | None = None
+        source: SourcePick | None = None
+        gate: GateAnswer | None = None
         if text and not error:
             if W.carries_secret(text):
                 # A note must never carry a credential: in beta a memory handed the agent an app password.
@@ -845,12 +906,16 @@ class SessionService:
                 outcome = "repeat"
             else:
                 source = await self._source_of(bank_id, memory_ids, text, rc)
-                outcome = (
-                    "note"
-                    if await self._worth_sending(bank_id, document_id, goal, m, text, source, state)
-                    else "dropped"
-                )
-        logger.debug(f"session check {bank_id}/{session_id}: {m.trigger} -> {outcome} in {time.monotonic() - t0:.1f}s")
+                gate = await self._gate(bank_id, document_id, goal, m, text, source, state)
+                outcome = "note" if gate.send else "dropped"
+        record = CheckRecord(
+            at=_now(),
+            trigger=m.trigger,
+            moment=W.moment_label(m),
+            outcome=outcome,
+            gate=gate.probability if gate else None,
+            ms=int((time.monotonic() - t0) * 1000),
+        )
 
         backend = await self._engine._get_backend()
         async with acquire_with_retry(backend) as conn:
@@ -883,14 +948,29 @@ class SessionService:
                             bank_id,
                         )
                     )
+                    record.note_number = number
                     notes.append(
                         NoteLog(
                             seq=(notes[-1].seq + 1) if notes else 1,
                             number=number,
                             text=text,
                             trigger=m.trigger,
+                            moment=record.moment,
+                            gate=record.gate,
                             memory_ids=memory_ids,
-                            source=source,
+                            source=source.source if source else None,
+                            # Every step that made the note, so a reader can follow it (notes are few).
+                            trace=NoteTrace(
+                                question="headsup" if m.trigger == "task" else "conflict",
+                                context=context[:4000],
+                                search_queries=queries,
+                                steps=steps,
+                                memories=memories,
+                                answer=text,
+                                quote_score=source.score if source else None,
+                                reflect_ms=reflect_ms,
+                                gate_ms=gate.ms if gate else None,
+                            ),
                             created_at=_now(),
                         )
                     )
@@ -909,43 +989,44 @@ class SessionService:
                     1 if number else 0,
                     number,
                 )
-                await self._count(conn, bank_id, session_id, outcome, checked=True)
+                await self._record(conn, bank_id, session_id, record, checked=True)
 
-    async def _worth_sending(
+    async def _gate(
         self,
         bank_id: str,
         document_id: str,
         goal: str,
         m: W.Moment,
         text: str,
-        source: SessionNoteSource | None,
+        source: SourcePick | None,
         state: W.WatchState,
-    ) -> bool:
+    ) -> GateAnswer:
         """The decision model's send-or-drop on a written note (see watch.GATE_QUESTION). Without a
         decision model the note goes out: reflect already chose to write it. A failed call drops it: a
         note that cannot be judged is not worth the agent's attention."""
         model = self._engine._reflect_decision_model()
         if model is None:
-            return True
+            return GateAnswer(send=True)
+        note_source = source.source if source else None
         context = W.gate_context(
             goal,
             m,
             text,
-            source.quote if source else "",
-            source is not None and source.document_id == document_id,
+            note_source.quote if note_source else "",
+            note_source is not None and note_source.document_id == document_id,
             list(state.sent),
             list(dict.fromkeys([*state.set_aside, *state.found_wrong])),
         )
+        t0 = time.monotonic()
         try:
             probabilities = await model.choose(context, W.GATE_QUESTION, W.GATE_OPTIONS, "session_note_gate")
         except Exception as e:
             logger.warning(f"session note gate failed for {bank_id}: {e}")
-            return False
-        return probabilities.get("send", 0.0) >= W.GATE_SEND_AT
+            return GateAnswer(send=False, ms=int((time.monotonic() - t0) * 1000))
+        p = probabilities.get("send", 0.0)
+        return GateAnswer(send=p >= W.GATE_SEND_AT, probability=round(p, 3), ms=int((time.monotonic() - t0) * 1000))
 
-    async def _source_of(
-        self, bank_id: str, memory_ids: list[str], note: str, rc: RequestContext
-    ) -> SessionNoteSource | None:
+    async def _source_of(self, bank_id: str, memory_ids: list[str], note: str, rc: RequestContext) -> SourcePick | None:
         """Where the note comes from, so the reader can check it: the sentence that backs the note best
         (verbatim) among the chunks the note's memories were extracted from; the newest on a tie.
 
@@ -977,24 +1058,27 @@ class SessionService:
                 if unit and unit.get("chunk_id") and all(u.get("chunk_id") != unit["chunk_id"] for u in units):
                     units.append(unit)
             units.sort(key=lambda u: str(u.get("mentioned_at") or ""), reverse=True)
-            best: SessionNoteSource | None = None
-            best_score = float("-inf")
+            best: SourcePick | None = None
             for unit in units:
                 if not unit.get("chunk_id") or not unit.get("document_id"):
                     continue
                 chunk = await self._engine.get_chunk(unit["chunk_id"], request_context=rc)
                 quote = W.best_sentence(W.readable((chunk or {}).get("chunk_text") or ""), note)
                 score = W.quote_score(quote, note) if quote else None
-                if score is not None and score > best_score:
-                    best_score = score
-                    best = SessionNoteSource(
-                        document_id=unit["document_id"], quote=quote, mentioned_at=unit.get("mentioned_at")
+                if score is not None and (best is None or best.score is None or score > best.score):
+                    best = SourcePick(
+                        source=SessionNoteSource(
+                            document_id=unit["document_id"], quote=quote, mentioned_at=unit.get("mentioned_at")
+                        ),
+                        score=score,
                     )
             if best:
                 return best
             first = next((u for u in units if u.get("document_id")), None)
             if first:
-                return SessionNoteSource(document_id=first["document_id"], mentioned_at=first.get("mentioned_at"))
+                return SourcePick(
+                    source=SessionNoteSource(document_id=first["document_id"], mentioned_at=first.get("mentioned_at"))
+                )
         except Exception as e:  # the note stands without its source
             logger.warning(f"session note source lookup failed for {bank_id}: {e}")
         return None
@@ -1149,7 +1233,8 @@ class SessionService:
         async with acquire_with_retry(backend) as conn:
             r = await conn.fetchrow(
                 f"""
-                SELECT {self._SUMMARY_COLUMNS}, watch_state->>'goal' AS goal, watch_state->'files' AS files, checks, notes
+                SELECT {self._SUMMARY_COLUMNS}, watch_state->>'goal' AS goal, watch_state->'files' AS files, checks, notes,
+                       recent_checks, turns_since_save
                 FROM {fq_table("sessions")} WHERE bank_id = $1 AND session_id = $2
                 """,
                 bank_id,
@@ -1163,7 +1248,43 @@ class SessionService:
                 files=[FileChange.model_validate(f) for f in (conn.parse_json(r["files"]) or [])],
                 checks=conn.parse_json(r["checks"]) or {},
                 notes=_notes_of(conn, r["notes"]),
+                recent_checks=[CheckRecord.model_validate(c) for c in (conn.parse_json(r["recent_checks"]) or [])],
+                turns_since_save=int(r["turns_since_save"]),
+                save_every_turns=get_config().session_save_every_turns,
             )
+
+    async def transcript(
+        self, bank_id: str, session_id: str, *, limit: int = 200, offset: int = 0, request_context: RequestContext
+    ) -> SessionTranscriptResponse:
+        """The conversation as saved: the session's document, then the lines waiting for the next save.
+        Newest first, so the first page is where the session is now. Read on demand: the session keeps
+        no copy of what it saved."""
+        engine = self._engine
+        await self._authorize(bank_id, request_context, read=BankReadOperation.GET_SESSION)
+        backend = await engine._get_backend()
+        async with acquire_with_retry(backend) as conn:
+            row = await conn.fetchrow(
+                f"SELECT document_id, buffer FROM {fq_table('sessions')} WHERE bank_id = $1 AND session_id = $2",
+                bank_id,
+                session_id,
+            )
+            if row is None:
+                raise SessionNotFoundError(session_id)
+            buffer = [SavedTurn.model_validate(t) for t in (conn.parse_json(row["buffer"]) or [])]
+        doc = await engine.get_document(row["document_id"], bank_id, request_context=request_context)
+        lines: list[TranscriptLine] = []
+        for raw in ((doc or {}).get("original_text") or "").split("\n"):
+            try:
+                turn = SavedTurn.model_validate_json(raw)
+            except ValueError:  # a line the save did not write (the document was retained some other way)
+                continue
+            if turn.role != "system":  # the document's own REF-ID line
+                lines.append(TranscriptLine(role=turn.role, content=turn.content, timestamp=turn.timestamp, saved=True))
+        lines += [TranscriptLine(role=t.role, content=t.content, timestamp=t.timestamp, saved=False) for t in buffer]
+        lines.reverse()
+        return SessionTranscriptResponse(
+            items=lines[offset : offset + limit], total=len(lines), limit=limit, offset=offset
+        )
 
     async def list(
         self, bank_id: str, *, limit: int = 50, offset: int = 0, q: str | None = None, request_context: RequestContext

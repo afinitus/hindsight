@@ -994,6 +994,29 @@ impl ApiClient {
         })
     }
 
+    pub fn get_session_transcript(
+        &self,
+        bank_id: &str,
+        session_id: &str,
+        limit: u64,
+        offset: u64,
+    ) -> Result<types::SessionTranscriptResponse> {
+        self.runtime.block_on(async {
+            let response = self
+                .client
+                .get_session_transcript(
+                    bank_id,
+                    session_id,
+                    std::num::NonZeroU64::new(limit),
+                    Some(offset),
+                    None,
+                )
+                .humanized()
+                .await?;
+            Ok(response.into_inner())
+        })
+    }
+
     /// `body` is the request as JSON (events and options): the events come from the command line or a file.
     pub fn append_session_events(
         &self,

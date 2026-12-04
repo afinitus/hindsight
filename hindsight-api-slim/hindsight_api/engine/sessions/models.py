@@ -226,6 +226,33 @@ class NoteFeedback(BaseModel):
     reason: str = Field(default="", description="The agent's own words: what it did, or why not")
 
 
+class TraceStep(BaseModel):
+    """One step reflect took for the check: a search it ran, or a model call and what it decided."""
+
+    kind: str = Field(description="search, or the model call's scope (e.g. decision_pick, final).")
+    ms: int
+    detail: str = Field(default="", description="The search's query and how many memories it found, or the decision.")
+
+
+class TraceMemory(BaseModel):
+    id: str
+    text: str
+
+
+class NoteTrace(BaseModel):
+    """How the server made a note, step by step. Kept for notes only: they are few."""
+
+    question: str = Field(description="headsup (a new request) or conflict (a step of the work).")
+    context: str = Field(description="What reflect was told about the work, as sent (cut at 4000 characters).")
+    search_queries: list[str]
+    steps: list[TraceStep] = Field(description="Reflect's searches and model calls, in order.")
+    memories: list[TraceMemory] = Field(description="The memories the note was written from.")
+    answer: str = Field(description="What reflect wrote, before the note went out.")
+    quote_score: float | None = Field(default=None, description="How well the source sentence matches the note.")
+    reflect_ms: int
+    gate_ms: int | None = None
+
+
 class NoteLog(BaseModel):
     """A note as the session keeps it (the ``notes`` column)."""
 
@@ -233,12 +260,30 @@ class NoteLog(BaseModel):
     number: int = Field(description="Its number in the bank.")
     text: str
     trigger: str = Field(description="What it answered: task, plan, command, edit or failure.")
+    moment: str = Field(default="", description="The moment the check judged, in short (never code).")
+    gate: float | None = Field(
+        default=None, description="The decision model's probability that the note was worth sending."
+    )
     memory_ids: list[str]
     source: SessionNoteSource | None = None
+    trace: NoteTrace | None = None
     created_at: datetime
     handed_at: datetime | None = Field(default=None, description="When it first went back to the client.")
     # Set once the agent writes its line about the note (see sessions.service.note_feedback).
     feedback: NoteFeedback | None = None
+
+
+class CheckRecord(BaseModel):
+    """One check, as the session keeps its latest ones (``recent_checks``): enough to see why a moment
+    got a note or not, never what memory said."""
+
+    at: datetime
+    trigger: str
+    moment: str = Field(description="The moment in short: the request or command, or the file an edit touched.")
+    outcome: str = Field(description="note, silent, repeat, dropped, error, or `skipped: <why>`.")
+    gate: float | None = Field(default=None, description="The decision model's send probability, when it was asked.")
+    ms: int | None = Field(default=None, description="How long the check took.")
+    note_number: int | None = None
 
 
 class SessionDetail(SessionSummary):
@@ -252,3 +297,23 @@ class SessionDetail(SessionSummary):
         "decision model held the note back), `repeat`, `error`, and `skipped: <why>`.",
     )
     notes: list[NoteLog] = Field(description="Oldest first.")
+    recent_checks: list[CheckRecord] = Field(description="The latest checks, oldest first.")
+    turns_since_save: int = Field(description="Turns ended since the last save.")
+    save_every_turns: int = Field(description="The save comes once this many turns have ended (`retain: turns`).")
+
+
+class TranscriptLine(BaseModel):
+    role: str = Field(description="user, assistant, or action (one line per tool call: the tool and its target).")
+    content: str
+    timestamp: datetime
+    saved: bool = Field(description="Already in the session's document; false while it waits for the next save.")
+
+
+class SessionTranscriptResponse(BaseModel):
+    """The conversation as the session saves it: what was said, and one line per tool call (never its
+    output). Read from the session's document plus the lines not saved yet."""
+
+    items: list[TranscriptLine] = Field(description="Newest first.")
+    total: int
+    limit: int
+    offset: int

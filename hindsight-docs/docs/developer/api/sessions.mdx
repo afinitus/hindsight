@@ -202,7 +202,39 @@ Besides the counts of the list (`message_count`, `check_count`, `note_count`, `c
 - `notes`, oldest first: each note's `seq`, `number`, `text`, `trigger` (what it answered: `task`,
   `plan`, `command`, `edit` or `failure`), the `memory_ids` it used, its `source`, when it was written
   (`created_at`) and first handed to your client (`handed_at`), and the agent's `feedback`: a `verdict`
-  (`used`, `not_needed`, `wrong`) and the agent's own `reason`.
+  (`used`, `not_needed`, `wrong`) and the agent's own `reason`. Each note also has its `moment` (the
+  request, command or file it answered), its `gate` (the decision model's probability of sending
+  it, when it was asked) and its `trace`: the `question` reflect was asked and the `context` sent
+  with it, the `search_queries`, the `steps` it took (`kind`, `ms`, `detail`), the `memories` it
+  read (`id`, `text`), its `answer`, the `quote_score`, and how long reflect and the gate took
+  (`reflect_ms`, `gate_ms`).
+- `recent_checks`, oldest first: the latest 100 checks, each with when it ran (`at`), its `trigger`,
+  its `moment`, its `outcome`, its `gate` score, how long it took (`ms`), and the `note_number` it
+  wrote, if any.
+- `turns_since_save` and `save_every_turns`: how many ended turns are waiting, and how many make a
+  save (`retain: turns`).
+
+### Transcript and why a note came
+
+`GET .../sessions/{session_id}/transcript` returns the conversation as saved: the user's and the
+assistant's text, and one `action` line per tool call (never its output). It reads the session's
+document plus the lines not saved yet (`saved: false`). Lines come newest first, paged with `limit`
+(default 200, at most 1000) and `offset`; `total` counts them all.
+
+<Tabs>
+<TabItem value="python" label="Python">
+<CodeSnippet code={sessionsPy} section="sessions-transcript" language="python" />
+</TabItem>
+<TabItem value="node" label="Node.js">
+<CodeSnippet code={sessionsMjs} section="sessions-transcript" language="javascript" />
+</TabItem>
+<TabItem value="cli" label="CLI">
+<CodeSnippet code={sessionsSh} section="sessions-transcript" language="bash" />
+</TabItem>
+<TabItem value="go" label="Go">
+<CodeSnippet code={sessionsGo} section="sessions-transcript" language="go" />
+</TabItem>
+</Tabs>
 
 ## Listing and deleting
 

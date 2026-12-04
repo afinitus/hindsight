@@ -29,8 +29,12 @@ type NoteLog struct {
 	Text string `json:"text"`
 	// What it answered: task, plan, command, edit or failure.
 	Trigger string `json:"trigger"`
+	// The moment the check judged, in short (never code).
+	Moment *string `json:"moment,omitempty"`
+	Gate NullableFloat32 `json:"gate,omitempty"`
 	MemoryIds []string `json:"memory_ids"`
 	Source NullableSessionNoteSource `json:"source,omitempty"`
+	Trace NullableNoteTrace `json:"trace,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	HandedAt NullableTime `json:"handed_at,omitempty"`
 	Feedback NullableNoteFeedback `json:"feedback,omitempty"`
@@ -48,6 +52,8 @@ func NewNoteLog(seq int32, number int32, text string, trigger string, memoryIds 
 	this.Number = number
 	this.Text = text
 	this.Trigger = trigger
+	var moment string = ""
+	this.Moment = &moment
 	this.MemoryIds = memoryIds
 	this.CreatedAt = createdAt
 	return &this
@@ -58,6 +64,8 @@ func NewNoteLog(seq int32, number int32, text string, trigger string, memoryIds 
 // but it doesn't guarantee that properties required by API are set
 func NewNoteLogWithDefaults() *NoteLog {
 	this := NoteLog{}
+	var moment string = ""
+	this.Moment = &moment
 	return &this
 }
 
@@ -157,6 +165,80 @@ func (o *NoteLog) SetTrigger(v string) {
 	o.Trigger = v
 }
 
+// GetMoment returns the Moment field value if set, zero value otherwise.
+func (o *NoteLog) GetMoment() string {
+	if o == nil || IsNil(o.Moment) {
+		var ret string
+		return ret
+	}
+	return *o.Moment
+}
+
+// GetMomentOk returns a tuple with the Moment field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *NoteLog) GetMomentOk() (*string, bool) {
+	if o == nil || IsNil(o.Moment) {
+		return nil, false
+	}
+	return o.Moment, true
+}
+
+// HasMoment returns a boolean if a field has been set.
+func (o *NoteLog) HasMoment() bool {
+	if o != nil && !IsNil(o.Moment) {
+		return true
+	}
+
+	return false
+}
+
+// SetMoment gets a reference to the given string and assigns it to the Moment field.
+func (o *NoteLog) SetMoment(v string) {
+	o.Moment = &v
+}
+
+// GetGate returns the Gate field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *NoteLog) GetGate() float32 {
+	if o == nil || IsNil(o.Gate.Get()) {
+		var ret float32
+		return ret
+	}
+	return *o.Gate.Get()
+}
+
+// GetGateOk returns a tuple with the Gate field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+// NOTE: If the value is an explicit nil, `nil, true` will be returned
+func (o *NoteLog) GetGateOk() (*float32, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.Gate.Get(), o.Gate.IsSet()
+}
+
+// HasGate returns a boolean if a field has been set.
+func (o *NoteLog) HasGate() bool {
+	if o != nil && o.Gate.IsSet() {
+		return true
+	}
+
+	return false
+}
+
+// SetGate gets a reference to the given NullableFloat32 and assigns it to the Gate field.
+func (o *NoteLog) SetGate(v float32) {
+	o.Gate.Set(&v)
+}
+// SetGateNil sets the value for Gate to be an explicit nil
+func (o *NoteLog) SetGateNil() {
+	o.Gate.Set(nil)
+}
+
+// UnsetGate ensures that no value is present for Gate, not even an explicit nil
+func (o *NoteLog) UnsetGate() {
+	o.Gate.Unset()
+}
+
 // GetMemoryIds returns the MemoryIds field value
 func (o *NoteLog) GetMemoryIds() []string {
 	if o == nil {
@@ -221,6 +303,48 @@ func (o *NoteLog) SetSourceNil() {
 // UnsetSource ensures that no value is present for Source, not even an explicit nil
 func (o *NoteLog) UnsetSource() {
 	o.Source.Unset()
+}
+
+// GetTrace returns the Trace field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *NoteLog) GetTrace() NoteTrace {
+	if o == nil || IsNil(o.Trace.Get()) {
+		var ret NoteTrace
+		return ret
+	}
+	return *o.Trace.Get()
+}
+
+// GetTraceOk returns a tuple with the Trace field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+// NOTE: If the value is an explicit nil, `nil, true` will be returned
+func (o *NoteLog) GetTraceOk() (*NoteTrace, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.Trace.Get(), o.Trace.IsSet()
+}
+
+// HasTrace returns a boolean if a field has been set.
+func (o *NoteLog) HasTrace() bool {
+	if o != nil && o.Trace.IsSet() {
+		return true
+	}
+
+	return false
+}
+
+// SetTrace gets a reference to the given NullableNoteTrace and assigns it to the Trace field.
+func (o *NoteLog) SetTrace(v NoteTrace) {
+	o.Trace.Set(&v)
+}
+// SetTraceNil sets the value for Trace to be an explicit nil
+func (o *NoteLog) SetTraceNil() {
+	o.Trace.Set(nil)
+}
+
+// UnsetTrace ensures that no value is present for Trace, not even an explicit nil
+func (o *NoteLog) UnsetTrace() {
+	o.Trace.Unset()
 }
 
 // GetCreatedAt returns the CreatedAt field value
@@ -345,9 +469,18 @@ func (o NoteLog) ToMap() (map[string]interface{}, error) {
 	toSerialize["number"] = o.Number
 	toSerialize["text"] = o.Text
 	toSerialize["trigger"] = o.Trigger
+	if !IsNil(o.Moment) {
+		toSerialize["moment"] = o.Moment
+	}
+	if o.Gate.IsSet() {
+		toSerialize["gate"] = o.Gate.Get()
+	}
 	toSerialize["memory_ids"] = o.MemoryIds
 	if o.Source.IsSet() {
 		toSerialize["source"] = o.Source.Get()
+	}
+	if o.Trace.IsSet() {
+		toSerialize["trace"] = o.Trace.Get()
 	}
 	toSerialize["created_at"] = o.CreatedAt
 	if o.HandedAt.IsSet() {

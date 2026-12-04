@@ -125,12 +125,64 @@ export interface SessionNoteLog {
   number: number;
   text: string;
   trigger: string;
+  /** The moment the check judged, in short. Empty on notes from before it was kept. */
+  moment?: string;
+  /** The decision model's probability that the note was worth sending. */
+  gate?: number | null;
   memory_ids: string[];
   source: { document_id: string; quote: string; mentioned_at: string | null } | null;
   created_at: string;
   /** When the agent received it; null until then. */
   handed_at: string | null;
   feedback: { verdict: "used" | "not_needed" | "wrong"; reason: string } | null;
+  /** How the server made the note, step by step. Missing on older notes. */
+  trace?: SessionNoteTrace | null;
+}
+
+interface SessionNoteTrace {
+  /** "headsup" (before a new request) or "conflict" (a step of the work). */
+  question: string;
+  /** Exactly what reflect was told about the work. */
+  context: string;
+  search_queries: string[];
+  /** Reflect's searches and model calls, in order. */
+  steps: Array<{ kind: string; ms: number; detail: string }>;
+  memories: Array<{ id: string; text: string }>;
+  /** What reflect wrote, before the note went out. */
+  answer: string;
+  quote_score?: number | null;
+  reflect_ms: number;
+  gate_ms?: number | null;
+}
+
+/** One check the server ran on a moment of the session (the latest 100 are kept). */
+export interface SessionCheckRecord {
+  at: string;
+  trigger: string;
+  moment: string;
+  /** note, silent, repeat, dropped, error, or "skipped: <why>". */
+  outcome: string;
+  gate?: number | null;
+  ms?: number | null;
+  note_number?: number | null;
+}
+
+/** One line of the conversation as the session saves it. */
+export interface SessionTranscriptLine {
+  /** user, assistant, or action (one line per tool call, never its output). */
+  role: string;
+  content: string;
+  timestamp: string;
+  /** Already in the session's document; false while it waits for the next save. */
+  saved: boolean;
+}
+
+/** A page of the transcript, newest first. */
+export interface SessionTranscriptPage {
+  items: SessionTranscriptLine[];
+  total: number;
+  limit: number;
+  offset: number;
 }
 
 export interface SessionDetail extends SessionSummary {
@@ -141,6 +193,12 @@ export interface SessionDetail extends SessionSummary {
   checks: Record<string, number>;
   /** Oldest first. */
   notes: SessionNoteLog[];
+  /** The latest checks, oldest first. Missing on servers from before it was kept. */
+  recent_checks?: SessionCheckRecord[];
+  /** Turns ended since the last save. */
+  turns_since_save?: number;
+  /** A save comes once this many turns have ended (retain "turns"). */
+  save_every_turns?: number;
 }
 
 interface SessionListResponse {
@@ -1387,6 +1445,18 @@ export class ControlPlaneClient {
       bankApi(bankId, `/sessions${query ? `?${query}` : ""}`),
       undefined,
       // Polled every few seconds: a blip must not stack up toasts.
+      { suppressErrorToast: true }
+    );
+  }
+
+  /** The session's conversation, newest first, one page at a time. */
+  async getSessionTranscript(bankId: string, sessionId: string, offset = 0, limit = 200) {
+    return this.fetchApi<SessionTranscriptPage>(
+      bankApi(
+        bankId,
+        `/sessions/${encodeURIComponent(sessionId)}/transcript?limit=${limit}&offset=${offset}`
+      ),
+      undefined,
       { suppressErrorToast: true }
     );
   }

@@ -1,0 +1,197 @@
+
+
+# Sessions: Memory That Speaks Up
+
+Retain, recall and reflect all wait to be called. A **session** turns that around: your client streams
+a conversation into Hindsight while it happens, and Hindsight follows it and speaks up when memory
+holds something the agent should hear right now.
+
+This page explains how a session works and why it is built this way. For the endpoints and code,
+see the [Sessions API](./api/sessions.md).
+
+**Figure: Session Lifecycle.** An animated diagram on the docs site; its narration, step by step:
+
+- **Append & notes**
+  1. The agent sends its new messages (user, assistant, tool calls and results), each with its own id. The first append creates the session.
+  2. Hindsight keeps one row per session: the request, the turns not saved yet, the notes. A message id it already has is skipped, so a retried append stores nothing twice. Tool output is never stored.
+  3. The reply comes back right away: the notes the agent has not acknowledged yet, and whether a check is still running. The agent never waits.
+  4. Anyone can read the session: its counts, the request and files the checks read, and every note with the agent's verdict. The control plane's Sessions view shows it.
+- **Watch check**
+  1. With watch on, some moments are worth a look: a new request, a plan, a command that changes things, an edit, a failure.
+  2. The append queues a check and returns at once. The check waits until the session is quiet (1 s, or 3 s at most), so a plan and the command after it are one check.
+  3. A check is one reflect over observations, with search queries and permission to abstain. A decision model settles most moments with no LLM call.
+  4. Memory holds a decision this edit goes against.
+  5. A decision model judges whether the note is worth interrupting for; if so it is stored on the session. Most checks end silent and are only counted. At most three notes per request, never the same memory twice.
+  6. The agent gets the note in the reply to its next append, and hands it over.
+  7. Then it sends ack = the note's seq (its position among the session's notes), so the note is not sent again.
+- **Save**
+  1. The agent says its turn is over.
+  2. With retain: turns (the default), every 10 turn ends (HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS) queue a save.
+  3. The save appends the new turns to the session's document. Tool output and file lists are left out. Memories are extracted as from any retained document.
+  4. An append that leaves turns unsaved also starts an idle timer, one per session. When the session has been quiet for 10 minutes, the timer queues a save.
+  5. There is no close: a session that finished and one that crashed end the same way. With retain: idle the session is saved only here, in one go; with off, never.
+
+---
+
+## Why: memory that answers, and memory that advises
+
+Memory does two different jobs for an agent.
+
+- **Answering.** The agent's goal is the memory itself: "what did this customer say about the
+  deadline?" The need is stated, so the agent knows to ask. Recall and reflect cover this well.
+- **Advising.** The agent's goal is something else: fix a bug, sort a ticket, run a job. Memory only
+  helps along the way: "the team decided to keep the old wrapper", "tickets from this customer go to
+  billing since the October move". Nobody states this need. The agent does not know there is
+  anything to remember, so it never asks, and search cannot help because nothing starts the search.
+
+Advising needs memory to act first. That is what a session does: it watches the work, not the
+questions, and decides on its own when something it knows matters.
+
+The hard part is not speaking, it is **staying quiet**. Every note costs the agent attention and
+tokens, and a wrong one is worse than none, because a note that arrives on its own sounds more
+certain than a search result. So almost everything below is about deciding *not* to speak.
+
+---
+
+## How a session works
+
+### 1. The client sends what happened
+
+After something happens (the user asks, the agent answers, a tool runs), the client sends the new
+messages in the OpenAI chat format most agents already keep. The first send creates the session.
+
+The send returns in milliseconds and never waits for memory. Its response carries any notes that are
+ready, so the client delivers them on its next step.
+
+A coding agent also sends **which files it changed**, with lines added and removed. Never the code
+itself: the session needs to know *where* the work is, not to store it.
+
+### 2. Hindsight picks the moments worth a check
+
+Hindsight reads each message and keeps a small picture of the session: the user's current request,
+the agent's last steps, the files it changed. Most steps are not worth a check: reading a file,
+searching, running the tests. Five kinds are:
+
+| Moment | Example | The question |
+|---|---|---|
+| **Task** | the user asks for something new | Is there a recorded decision this request must respect, that it does not say itself? |
+| **Plan** | the agent says what it will do | Does this plan go against a recorded decision? |
+| **Command** | the agent runs something that changes things | Same |
+| **Edit** | the agent changes a file | Same, judged by the edit's own text |
+| **Failure** | a command or tool fails | Does memory know something about this failure? |
+
+When several moments arrive close together, the heaviest and latest wins: a plan and the command right
+after it are one check, not two. Commands and plans are checked at most once a minute per session.
+
+### 3. One check: reflect, then a second opinion
+
+Each check runs in the background as one [reflect](./reflect.md) call with **abstain**: reflect searches
+the bank's [observations](./observations.md), and a [decision model](./decision-models.md) first asks
+whether any memory found answers the question at all. Most of the time the answer is no, and the
+check ends there, silently, without an LLM call.
+
+When reflect does write a note, the decision model is asked once more, with the work, the note, its
+source sentence and the notes the agent already had in front of it:
+**send it, or drop it?** It drops a note that only agrees with the work, repeats or rewords what the
+agent already heard or set aside, comes only from this session's own earlier messages, or is not
+backed by its source.
+
+This second question replaced a dozen hand-written filters (phrase lists for "no conflict", word
+overlap against earlier notes, path matching, and more). Each was tuned on a few real cases and
+missed the next wording. A model that reads the note and the situation handles the wording, and the
+rules that stay fixed are exact ones:
+
+- never the same note, or a conflict built from the same memories, twice;
+- at most three notes per user request;
+- never a note that carries a password or a key.
+
+### 4. Every note shows its source
+
+A note carries the sentence it comes from, quoted word for word from the stored text the memory
+was extracted from, plus that document's id. The agent is asked to check it before acting, and it
+can: a note is a claim with evidence, not an order.
+
+### 5. The agent says what it did with it
+
+The client asks the agent to answer each note in one line, in front of the user: it **used** it, it
+was **not needed**, or it was **wrong**, with a short reason. Hindsight reads those lines from the
+agent's next messages and stores the verdict on the note.
+
+Verdicts feed back into the session: a note set aside or called wrong is never raised again, in this
+session or in the next run of the same scheduled job. They are also the measure of the whole
+feature. A note that was used changed what the agent did.
+
+### 6. The conversation becomes memory
+
+The session collects the conversation as plain lines: what the user and the agent said, and one short
+line per tool call (the tool and its target, never its output). Every few turns (10 by default) and
+when the session goes quiet (10 minutes by default), those lines are appended to the session's
+document and extracted like any [retained](./retain.md) document. From then on, what was decided in this
+session can advise the next one.
+
+There is no "close" call. A client that finishes and a client that crashes mid-turn look the same:
+the session goes quiet, and its last turns are saved either way.
+
+---
+
+## What a session stores, and what it doesn't
+
+A session is **one database row**:
+
+- the turns not saved yet. A save moves them into the document and drops them from the row, so the row
+  stays small however long the session runs;
+- the ids of the latest messages, so a retried send stores nothing twice;
+- the watcher's picture of the work (request, last steps, files changed, what it already said);
+- the notes, each with the agent's verdict and the steps that made it (the searches reflect ran, the
+  memories it read, the decision model's score);
+- a short record of the latest 100 checks: when, what for, how each ended;
+- counters: messages, checks and how each ended, notes used and dismissed.
+
+It keeps **no log**: no tool output, no code, and nothing older than the latest 100 checks. An earlier design kept every
+event in its own table. It grew to 1.4 GB in six weeks on one machine, two thirds of it snapshots of
+code changes that only the UI read, and the UI could no longer open a long session. Everything the
+session needs to work is in the row; everything worth keeping for the long run is in the document.
+
+---
+
+## Built to be safe under failure
+
+- **Any server, any time.** Nothing lives in a server's memory between calls. A send can go to one
+  server, its check run on another worker, and a check that dies is picked up by the next worker.
+- **Retries are free.** Each message has the client's own id; a message seen before is skipped. The
+  client acknowledges the last note it delivered, and the server keeps the highest acknowledgement it
+  ever got, so a client that lost its state is not handed every old note again.
+- **A save never writes a turn twice.** Before saving, the session records how many lines the save
+  covers and the operation id it will use. A retried save reuses both, and the server turns a repeated
+  operation id into a no-op.
+- **Background work is queued, never threaded.** Checks, saves and the idle timer are async operations
+  run by the worker, at most one waiting and one running per session.
+- **A busy machine waits instead of piling on.** A check needs CPU for its search. When the host is
+  overloaded, or three checks are already running, a check waits (up to five minutes) instead of
+  timing out and adding to the load.
+
+---
+
+## What it costs
+
+Per check, one decision-model call, and an LLM call only when there is a note worth writing. In beta,
+about 6% of checks wrote a note. The second decision-model call runs only for those notes.
+
+Saving costs what retaining the same conversation costs. Saving every few turns instead of every turn
+means fewer appends to the document, and each append re-reads the document to chunk it.
+
+---
+
+## Where it fits, and where it doesn't
+
+A session pays off when there is **ongoing work to watch**: a coding agent, an autonomous agent that
+runs the same kind of job again and again, a long assistant conversation. The longer the work, the
+more moments where a past decision can matter halfway through, which a single lookup at the start
+cannot see.
+
+It does not help a one-shot question in a fresh conversation: there is no work to watch. Use
+[reflect](./reflect.md) or [recall](./retrieval.md) there. The two combine well: look up what the task needs
+at the start, and let the session catch what only shows up later.
+
+Today the coding-agents integration uses sessions on Claude Code and Codex, opt-in with
+`autoInject: "live"`.

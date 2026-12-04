@@ -101,6 +101,37 @@ func main() {
 	}
 	// [/docs:sessions-get]
 
+	// [docs:sessions-transcript]
+	// The conversation as saved: what the user and the assistant said, and one `action` line per
+	// tool call (never its output). Newest first; `Saved` is false for lines not saved yet.
+	page, _, err := client.SessionsAPI.GetSessionTranscript(ctx, "my-bank", sessionID).
+		Limit(200).Offset(0).Execute()
+	if err != nil {
+		log.Fatalf("transcript: %v", err)
+	}
+	for i := len(page.Items) - 1; i >= 0; i-- {
+		line := page.Items[i]
+		fmt.Printf("%s: %s (saved: %t)\n", line.Role, line.Content, line.Saved)
+	}
+
+	// Why each moment did or did not get a note: the latest checks, and the steps behind each note.
+	detail, _, err := client.SessionsAPI.GetSession(ctx, "my-bank", sessionID).Execute()
+	if err != nil {
+		log.Fatalf("get: %v", err)
+	}
+	for _, check := range detail.RecentChecks {
+		fmt.Println(check.At, check.Trigger, check.Moment, check.Outcome, check.GetGate())
+	}
+	for _, note := range detail.Notes {
+		fmt.Printf("#%d at %q, gate %.2f\n", note.Number, note.GetMoment(), note.GetGate())
+		if trace, ok := note.GetTraceOk(); ok && trace != nil {
+			for _, step := range trace.Steps {
+				fmt.Printf("  %s (%dms): %s\n", step.Kind, step.Ms, step.GetDetail())
+			}
+		}
+	}
+	// [/docs:sessions-transcript]
+
 	// [docs:sessions-list]
 	sessions, _, err := client.SessionsAPI.ListSessions(ctx, "my-bank").Limit(20).Execute()
 	if err != nil {

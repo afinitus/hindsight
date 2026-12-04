@@ -49,6 +49,14 @@ hindsight session append my-bank "$SESSION_ID" --id 4 --role assistant --text "F
 hindsight session get my-bank "$SESSION_ID"
 # [/docs:sessions-get]
 
+# [docs:sessions-transcript]
+# The conversation as saved, oldest first: one line per message, one per tool call.
+hindsight session transcript my-bank "$SESSION_ID" --limit 200
+
+# The latest checks, and each note's moment and gate score; --trace adds the steps behind each note.
+hindsight session get my-bank "$SESSION_ID" --trace
+# [/docs:sessions-transcript]
+
 
 # [docs:sessions-list]
 hindsight session list my-bank

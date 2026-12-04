@@ -1285,6 +1285,51 @@ export type CancelOperationResponse = {
 };
 
 /**
+ * CheckRecord
+ *
+ * One check, as the session keeps its latest ones (``recent_checks``): enough to see why a moment
+ * got a note or not, never what memory said.
+ */
+export type CheckRecord = {
+  /**
+   * At
+   */
+  at: string;
+  /**
+   * Trigger
+   */
+  trigger: string;
+  /**
+   * Moment
+   *
+   * The moment in short: the request or command, or the file an edit touched.
+   */
+  moment: string;
+  /**
+   * Outcome
+   *
+   * note, silent, repeat, dropped, error, or `skipped: <why>`.
+   */
+  outcome: string;
+  /**
+   * Gate
+   *
+   * The decision model's send probability, when it was asked.
+   */
+  gate?: number | null;
+  /**
+   * Ms
+   *
+   * How long the check took.
+   */
+  ms?: number | null;
+  /**
+   * Note Number
+   */
+  note_number?: number | null;
+};
+
+/**
  * ChildOperationStatus
  *
  * Status of a child operation (for batch operations).
@@ -6414,10 +6459,23 @@ export type NoteLog = {
    */
   trigger: string;
   /**
+   * Moment
+   *
+   * The moment the check judged, in short (never code).
+   */
+  moment?: string;
+  /**
+   * Gate
+   *
+   * The decision model's probability that the note was worth sending.
+   */
+  gate?: number | null;
+  /**
    * Memory Ids
    */
   memory_ids: Array<string>;
   source?: SessionNoteSource | null;
+  trace?: NoteTrace | null;
   /**
    * Created At
    */
@@ -6429,6 +6487,62 @@ export type NoteLog = {
    */
   handed_at?: string | null;
   feedback?: NoteFeedback | null;
+};
+
+/**
+ * NoteTrace
+ *
+ * How the server made a note, step by step. Kept for notes only: they are few.
+ */
+export type NoteTrace = {
+  /**
+   * Question
+   *
+   * headsup (a new request) or conflict (a step of the work).
+   */
+  question: string;
+  /**
+   * Context
+   *
+   * What reflect was told about the work, as sent (cut at 4000 characters).
+   */
+  context: string;
+  /**
+   * Search Queries
+   */
+  search_queries: Array<string>;
+  /**
+   * Steps
+   *
+   * Reflect's searches and model calls, in order.
+   */
+  steps: Array<TraceStep>;
+  /**
+   * Memories
+   *
+   * The memories the note was written from.
+   */
+  memories: Array<TraceMemory>;
+  /**
+   * Answer
+   *
+   * What reflect wrote, before the note went out.
+   */
+  answer: string;
+  /**
+   * Quote Score
+   *
+   * How well the source sentence matches the note.
+   */
+  quote_score?: number | null;
+  /**
+   * Reflect Ms
+   */
+  reflect_ms: number;
+  /**
+   * Gate Ms
+   */
+  gate_ms?: number | null;
 };
 
 /**
@@ -8369,6 +8483,24 @@ export type SessionDetail = {
    * Oldest first.
    */
   notes: Array<NoteLog>;
+  /**
+   * Recent Checks
+   *
+   * The latest checks, oldest first.
+   */
+  recent_checks: Array<CheckRecord>;
+  /**
+   * Turns Since Save
+   *
+   * Turns ended since the last save.
+   */
+  turns_since_save: number;
+  /**
+   * Save Every Turns
+   *
+   * The save comes once this many turns have ended (`retain: turns`).
+   */
+  save_every_turns: number;
 };
 
 /**
@@ -8647,6 +8779,33 @@ export type SessionSummary = {
   metadata?: {
     [key: string]: unknown;
   };
+};
+
+/**
+ * SessionTranscriptResponse
+ *
+ * The conversation as the session saves it: what was said, and one line per tool call (never its
+ * output). Read from the session's document plus the lines not saved yet.
+ */
+export type SessionTranscriptResponse = {
+  /**
+   * Items
+   *
+   * Newest first.
+   */
+  items: Array<TranscriptLine>;
+  /**
+   * Total
+   */
+  total: number;
+  /**
+   * Limit
+   */
+  limit: number;
+  /**
+   * Offset
+   */
+  offset: number;
 };
 
 /**
@@ -9111,6 +9270,70 @@ export type ToolCallsIncludeOptions = {
    * Include tool outputs in the trace. Set to false to only include inputs (smaller payload).
    */
   output?: boolean;
+};
+
+/**
+ * TraceMemory
+ */
+export type TraceMemory = {
+  /**
+   * Id
+   */
+  id: string;
+  /**
+   * Text
+   */
+  text: string;
+};
+
+/**
+ * TraceStep
+ *
+ * One step reflect took for the check: a search it ran, or a model call and what it decided.
+ */
+export type TraceStep = {
+  /**
+   * Kind
+   *
+   * search, or the model call's scope (e.g. decision_pick, final).
+   */
+  kind: string;
+  /**
+   * Ms
+   */
+  ms: number;
+  /**
+   * Detail
+   *
+   * The search's query and how many memories it found, or the decision.
+   */
+  detail?: string;
+};
+
+/**
+ * TranscriptLine
+ */
+export type TranscriptLine = {
+  /**
+   * Role
+   *
+   * user, assistant, or action (one line per tool call: the tool and its target).
+   */
+  role: string;
+  /**
+   * Content
+   */
+  content: string;
+  /**
+   * Timestamp
+   */
+  timestamp: string;
+  /**
+   * Saved
+   *
+   * Already in the session's document; false while it waits for the next save.
+   */
+  saved: boolean;
 };
 
 /**
@@ -13340,6 +13563,59 @@ export type GetSessionResponses = {
 };
 
 export type GetSessionResponse = GetSessionResponses[keyof GetSessionResponses];
+
+export type GetSessionTranscriptData = {
+  body?: never;
+  headers?: {
+    /**
+     * Authorization
+     */
+    authorization?: string | null;
+  };
+  path: {
+    /**
+     * Bank Id
+     */
+    bank_id: string;
+    /**
+     * Session Id
+     */
+    session_id: string;
+  };
+  query?: {
+    /**
+     * Limit
+     *
+     * Max lines to return. Values above 1000 are trimmed to 1000.
+     */
+    limit?: number;
+    /**
+     * Offset
+     */
+    offset?: number;
+  };
+  url: "/v1/default/banks/{bank_id}/sessions/{session_id}/transcript";
+};
+
+export type GetSessionTranscriptErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type GetSessionTranscriptError =
+  GetSessionTranscriptErrors[keyof GetSessionTranscriptErrors];
+
+export type GetSessionTranscriptResponses = {
+  /**
+   * Successful Response
+   */
+  200: SessionTranscriptResponse;
+};
+
+export type GetSessionTranscriptResponse =
+  GetSessionTranscriptResponses[keyof GetSessionTranscriptResponses];
 
 export type GetDocumentHistoryData = {
   body?: never;

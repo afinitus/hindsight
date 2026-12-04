@@ -13,6 +13,8 @@ conversation, holding:
   nothing twice.
 - ``watch_state``: the watcher's running state (the request, the last steps, what it already said).
 - ``notes``: the notes the watcher wrote, each with what the agent made of it.
+- ``recent_checks``: the latest 100 checks in short (the moment, how it ended), so a reader can see
+  why a moment got a note or not;
 - counters for the UI, and the cursors that make the protocol safe to retry: ``acked_note`` (the
   last note the client delivered) and ``save_plan`` (a save in flight: how many buffered turns it
   covers and its retain operation id, written before the retain is submitted so a retried save
@@ -61,6 +63,7 @@ def _pg_upgrade() -> None:
             seen_ids         JSONB NOT NULL DEFAULT '[]'::jsonb,
             notes            JSONB NOT NULL DEFAULT '[]'::jsonb,
             checks           JSONB NOT NULL DEFAULT '{{}}'::jsonb,
+            recent_checks    JSONB NOT NULL DEFAULT '[]'::jsonb,
             message_count    INTEGER NOT NULL DEFAULT 0,
             saved_turns      INTEGER NOT NULL DEFAULT 0,
             turns_since_save INTEGER NOT NULL DEFAULT 0,
@@ -119,6 +122,7 @@ def _oracle_upgrade() -> None:
             seen_ids         CLOB DEFAULT '[]' NOT NULL CONSTRAINT sessions_seen_ids_json CHECK (seen_ids IS JSON),
             notes            CLOB DEFAULT '[]' NOT NULL CONSTRAINT sessions_notes_json CHECK (notes IS JSON),
             checks           CLOB DEFAULT '{}' NOT NULL CONSTRAINT sessions_checks_json CHECK (checks IS JSON),
+            recent_checks    CLOB DEFAULT '[]' NOT NULL CONSTRAINT sessions_recent_checks_json CHECK (recent_checks IS JSON),
             message_count    NUMBER(10) DEFAULT 0 NOT NULL,
             saved_turns      NUMBER(10) DEFAULT 0 NOT NULL,
             turns_since_save NUMBER(10) DEFAULT 0 NOT NULL,

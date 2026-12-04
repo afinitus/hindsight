@@ -83,6 +83,34 @@ for (const note of s.notes) {
 }
 // [/docs:sessions-get]
 
+// [docs:sessions-transcript]
+// The conversation as saved: what the user and the assistant said, and one `action` line per
+// tool call (never its output). Newest first; `saved` is false for lines not saved yet.
+const { data: page } = await sdk.getSessionTranscript({
+    client: apiClient,
+    path: { bank_id: 'my-bank', session_id: sessionId },
+    query: { limit: 200, offset: 0 },
+});
+for (const line of [...page.items].reverse()) {
+    console.log(`${line.role}: ${line.content}`, line.saved ? '' : '(not saved yet)');
+}
+
+// Why each moment did or did not get a note: the latest checks, and the steps behind each note.
+const { data: detail } = await sdk.getSession({
+    client: apiClient,
+    path: { bank_id: 'my-bank', session_id: sessionId },
+});
+for (const check of detail.recent_checks) {
+    console.log(check.at, check.trigger, check.moment, check.outcome, check.gate);
+}
+for (const note of detail.notes) {
+    console.log(`#${note.number} at ${note.moment}, gate ${note.gate}`);
+    for (const step of note.trace?.steps ?? []) {
+        console.log(`  ${step.kind} (${step.ms}ms): ${step.detail}`);
+    }
+}
+// [/docs:sessions-transcript]
+
 // [docs:sessions-list]
 const { data: sessions } = await sdk.listSessions({
     client: apiClient,

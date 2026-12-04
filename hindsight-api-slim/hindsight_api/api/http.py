@@ -54,6 +54,7 @@ from hindsight_api.engine.sessions.models import (
     SessionAppendResponse,
     SessionDetail,
     SessionListResponse,
+    SessionTranscriptResponse,
 )
 from hindsight_api.extensions import AuthenticationError, PrecheckContext, PrecheckOperation
 from hindsight_api.pagination import TRIM_TO_GRAPH, TRIM_TO_PAGE, trim_to
@@ -7912,6 +7913,38 @@ def _register_routes(app: FastAPI):
             raise
         except Exception as e:
             raise _internal_error(e, f"/v1/default/banks/{bank_id}/sessions/{session_id}")
+
+    @app.get(
+        "/v1/default/banks/{bank_id}/sessions/{session_id}/transcript",
+        response_model=SessionTranscriptResponse,
+        summary="Read a session's conversation",
+        description="The conversation as the session saves it, newest first: what the user and the agent said, "
+        "and one line per tool call (the tool and its target, never its output). Read from the session's "
+        "document plus the lines waiting for the next save.",
+        operation_id="get_session_transcript",
+        tags=["Sessions"],
+    )
+    async def api_get_session_transcript(
+        bank_id: str,
+        session_id: str,
+        limit: Annotated[
+            int, Query(ge=1, description="Max lines to return. Values above 1000 are trimmed to 1000."), TRIM_TO_PAGE
+        ] = 200,
+        offset: int = Query(default=0, ge=0),
+        request_context: RequestContext = Depends(get_request_context),
+    ):
+        try:
+            return await app.state.memory.sessions.transcript(
+                bank_id, session_id, limit=limit, offset=offset, request_context=request_context
+            )
+        except SessionNotFoundError:
+            raise HTTPException(status_code=404, detail="Session not found")
+        except OperationValidationError as e:
+            raise HTTPException(status_code=e.status_code, detail=e.reason)
+        except (AuthenticationError, HTTPException):
+            raise
+        except Exception as e:
+            raise _internal_error(e, f"/v1/default/banks/{bank_id}/sessions/{session_id}/transcript")
 
     @app.delete(
         "/v1/default/banks/{bank_id}/sessions/{session_id}",

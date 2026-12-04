@@ -41,6 +41,7 @@ from hindsight_client_api.models.bank_transfer_submit_response import BankTransf
 from hindsight_client_api.models.base64_attachment_source import Base64AttachmentSource
 from hindsight_client_api.models.budget import Budget
 from hindsight_client_api.models.cancel_operation_response import CancelOperationResponse
+from hindsight_client_api.models.check_record import CheckRecord
 from hindsight_client_api.models.child_operation_status import ChildOperationStatus
 from hindsight_client_api.models.chunk_attachment import ChunkAttachment
 from hindsight_client_api.models.chunk_data import ChunkData
@@ -182,6 +183,7 @@ from hindsight_client_api.models.model_not import ModelNot
 from hindsight_client_api.models.not1 import Not1
 from hindsight_client_api.models.note_feedback import NoteFeedback
 from hindsight_client_api.models.note_log import NoteLog
+from hindsight_client_api.models.note_trace import NoteTrace
 from hindsight_client_api.models.observation_id_sample import ObservationIdSample
 from hindsight_client_api.models.observation_scope import ObservationScope
 from hindsight_client_api.models.observation_scopes import ObservationScopes
@@ -240,6 +242,7 @@ from hindsight_client_api.models.session_note_source import SessionNoteSource
 from hindsight_client_api.models.session_options import SessionOptions
 from hindsight_client_api.models.session_state import SessionState
 from hindsight_client_api.models.session_summary import SessionSummary
+from hindsight_client_api.models.session_transcript_response import SessionTranscriptResponse
 from hindsight_client_api.models.set_bank_alias_primary_request import SetBankAliasPrimaryRequest
 from hindsight_client_api.models.source_facts_include_options import SourceFactsIncludeOptions
 from hindsight_client_api.models.stats_summary_response import StatsSummaryResponse
@@ -263,6 +266,9 @@ from hindsight_client_api.models.token_usage import TokenUsage
 from hindsight_client_api.models.tool_call import ToolCall
 from hindsight_client_api.models.tool_call_function import ToolCallFunction
 from hindsight_client_api.models.tool_calls_include_options import ToolCallsIncludeOptions
+from hindsight_client_api.models.trace_memory import TraceMemory
+from hindsight_client_api.models.trace_step import TraceStep
+from hindsight_client_api.models.transcript_line import TranscriptLine
 from hindsight_client_api.models.update_directive_request import UpdateDirectiveRequest
 from hindsight_client_api.models.update_disposition_request import UpdateDispositionRequest
 from hindsight_client_api.models.update_document_observation_scopes import UpdateDocumentObservationScopes

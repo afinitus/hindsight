@@ -53,6 +53,12 @@ type SessionDetail struct {
 	Checks map[string]int32 `json:"checks,omitempty"`
 	// Oldest first.
 	Notes []NoteLog `json:"notes"`
+	// The latest checks, oldest first.
+	RecentChecks []CheckRecord `json:"recent_checks"`
+	// Turns ended since the last save.
+	TurnsSinceSave int32 `json:"turns_since_save"`
+	// The save comes once this many turns have ended (`retain: turns`).
+	SaveEveryTurns int32 `json:"save_every_turns"`
 }
 
 type _SessionDetail SessionDetail
@@ -61,7 +67,7 @@ type _SessionDetail SessionDetail
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewSessionDetail(sessionId string, documentId string, live bool, retain string, messageCount int32, checkCount int32, noteCount int32, creditCount int32, dismissedCount int32, savedTurns int32, unsavedTurns int32, ackedNote int32, checking bool, createdAt time.Time, notes []NoteLog) *SessionDetail {
+func NewSessionDetail(sessionId string, documentId string, live bool, retain string, messageCount int32, checkCount int32, noteCount int32, creditCount int32, dismissedCount int32, savedTurns int32, unsavedTurns int32, ackedNote int32, checking bool, createdAt time.Time, notes []NoteLog, recentChecks []CheckRecord, turnsSinceSave int32, saveEveryTurns int32) *SessionDetail {
 	this := SessionDetail{}
 	this.SessionId = sessionId
 	this.DocumentId = documentId
@@ -80,6 +86,9 @@ func NewSessionDetail(sessionId string, documentId string, live bool, retain str
 	var request string = ""
 	this.Request = &request
 	this.Notes = notes
+	this.RecentChecks = recentChecks
+	this.TurnsSinceSave = turnsSinceSave
+	this.SaveEveryTurns = saveEveryTurns
 	return &this
 }
 
@@ -623,6 +632,78 @@ func (o *SessionDetail) SetNotes(v []NoteLog) {
 	o.Notes = v
 }
 
+// GetRecentChecks returns the RecentChecks field value
+func (o *SessionDetail) GetRecentChecks() []CheckRecord {
+	if o == nil {
+		var ret []CheckRecord
+		return ret
+	}
+
+	return o.RecentChecks
+}
+
+// GetRecentChecksOk returns a tuple with the RecentChecks field value
+// and a boolean to check if the value has been set.
+func (o *SessionDetail) GetRecentChecksOk() ([]CheckRecord, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.RecentChecks, true
+}
+
+// SetRecentChecks sets field value
+func (o *SessionDetail) SetRecentChecks(v []CheckRecord) {
+	o.RecentChecks = v
+}
+
+// GetTurnsSinceSave returns the TurnsSinceSave field value
+func (o *SessionDetail) GetTurnsSinceSave() int32 {
+	if o == nil {
+		var ret int32
+		return ret
+	}
+
+	return o.TurnsSinceSave
+}
+
+// GetTurnsSinceSaveOk returns a tuple with the TurnsSinceSave field value
+// and a boolean to check if the value has been set.
+func (o *SessionDetail) GetTurnsSinceSaveOk() (*int32, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return &o.TurnsSinceSave, true
+}
+
+// SetTurnsSinceSave sets field value
+func (o *SessionDetail) SetTurnsSinceSave(v int32) {
+	o.TurnsSinceSave = v
+}
+
+// GetSaveEveryTurns returns the SaveEveryTurns field value
+func (o *SessionDetail) GetSaveEveryTurns() int32 {
+	if o == nil {
+		var ret int32
+		return ret
+	}
+
+	return o.SaveEveryTurns
+}
+
+// GetSaveEveryTurnsOk returns a tuple with the SaveEveryTurns field value
+// and a boolean to check if the value has been set.
+func (o *SessionDetail) GetSaveEveryTurnsOk() (*int32, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return &o.SaveEveryTurns, true
+}
+
+// SetSaveEveryTurns sets field value
+func (o *SessionDetail) SetSaveEveryTurns(v int32) {
+	o.SaveEveryTurns = v
+}
+
 func (o SessionDetail) MarshalJSON() ([]byte, error) {
 	toSerialize,err := o.ToMap()
 	if err != nil {
@@ -663,6 +744,9 @@ func (o SessionDetail) ToMap() (map[string]interface{}, error) {
 		toSerialize["checks"] = o.Checks
 	}
 	toSerialize["notes"] = o.Notes
+	toSerialize["recent_checks"] = o.RecentChecks
+	toSerialize["turns_since_save"] = o.TurnsSinceSave
+	toSerialize["save_every_turns"] = o.SaveEveryTurns
 	return toSerialize, nil
 }
 
@@ -686,6 +770,9 @@ func (o *SessionDetail) UnmarshalJSON(data []byte) (err error) {
 		"checking",
 		"created_at",
 		"notes",
+		"recent_checks",
+		"turns_since_save",
+		"save_every_turns",
 	}
 
 	allProperties := make(map[string]interface{})

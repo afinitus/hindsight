@@ -4772,6 +4772,76 @@ paths:
       summary: Get a session
       tags:
       - Sessions
+  /v1/default/banks/{bank_id}/sessions/{session_id}/transcript:
+    get:
+      description: "The conversation as the session saves it, newest first: what the\
+        \ user and the agent said, and one line per tool call (the tool and its target,\
+        \ never its output). Read from the session's document plus the lines waiting\
+        \ for the next save."
+      operationId: get_session_transcript
+      parameters:
+      - explode: false
+        in: path
+        name: bank_id
+        required: true
+        schema:
+          title: Bank Id
+          type: string
+        style: simple
+      - explode: false
+        in: path
+        name: session_id
+        required: true
+        schema:
+          title: Session Id
+          type: string
+        style: simple
+      - description: Max lines to return. Values above 1000 are trimmed to 1000.
+        explode: true
+        in: query
+        name: limit
+        required: false
+        schema:
+          default: 200
+          description: Max lines to return. Values above 1000 are trimmed to 1000.
+          minimum: 1
+          title: Limit
+          type: integer
+        style: form
+      - explode: true
+        in: query
+        name: offset
+        required: false
+        schema:
+          default: 0
+          minimum: 0
+          title: Offset
+          type: integer
+        style: form
+      - explode: false
+        in: header
+        name: authorization
+        required: false
+        schema:
+          nullable: true
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionTranscriptResponse'
+          description: Successful Response
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Read a session's conversation
+      tags:
+      - Sessions
   /v1/default/banks/{bank_id}/documents/{document_id}/history:
     get:
       description: |-
@@ -9168,6 +9238,50 @@ components:
       - operation_id
       - success
       title: CancelOperationResponse
+    CheckRecord:
+      description: |-
+        One check, as the session keeps its latest ones (``recent_checks``): enough to see why a moment
+        got a note or not, never what memory said.
+      example:
+        at: 2000-01-23T04:56:07.000+00:00
+        ms: 1
+        note_number: 4
+        trigger: trigger
+        gate: 7.457744773683766
+        outcome: outcome
+        moment: moment
+      properties:
+        at:
+          format: date-time
+          title: At
+          type: string
+        trigger:
+          title: Trigger
+          type: string
+        moment:
+          description: "The moment in short: the request or command, or the file an\
+            \ edit touched."
+          title: Moment
+          type: string
+        outcome:
+          description: "note, silent, repeat, dropped, error, or `skipped: <why>`."
+          title: Outcome
+          type: string
+        gate:
+          nullable: true
+          type: number
+        ms:
+          nullable: true
+          type: integer
+        note_number:
+          nullable: true
+          type: integer
+      required:
+      - at
+      - moment
+      - outcome
+      - trigger
+      title: CheckRecord
     ChildOperationStatus:
       description: Status of a child operation (for batch operations).
       properties:
@@ -15279,9 +15393,32 @@ components:
           reason: ""
           verdict: used
         number: 4
+        trace:
+          quote_score: 1.0246457001441578
+          gate_ms: 6
+          question: question
+          answer: answer
+          search_queries:
+          - search_queries
+          - search_queries
+          reflect_ms: 1
+          context: context
+          memories:
+          - id: id
+            text: text
+          - id: id
+            text: text
+          steps:
+          - kind: kind
+            ms: 1
+            detail: ""
+          - kind: kind
+            ms: 1
+            detail: ""
         created_at: 2000-01-23T04:56:07.000+00:00
         text: text
         trigger: trigger
+        gate: 7.386281948385884
         source:
           quote: ""
           mentioned_at: 2000-01-23T04:56:07.000+00:00
@@ -15291,6 +15428,7 @@ components:
         - memory_ids
         - memory_ids
         seq: 2
+        moment: ""
       properties:
         seq:
           description: "Its position among the session's notes, from 1."
@@ -15307,12 +15445,22 @@ components:
           description: "What it answered: task, plan, command, edit or failure."
           title: Trigger
           type: string
+        moment:
+          default: ""
+          description: "The moment the check judged, in short (never code)."
+          title: Moment
+          type: string
+        gate:
+          nullable: true
+          type: number
         memory_ids:
           items:
             type: string
           type: array
         source:
           $ref: '#/components/schemas/SessionNoteSource'
+        trace:
+          $ref: '#/components/schemas/NoteTrace'
         created_at:
           format: date-time
           title: Created At
@@ -15331,6 +15479,77 @@ components:
       - text
       - trigger
       title: NoteLog
+    NoteTrace:
+      description: "How the server made a note, step by step. Kept for notes only:\
+        \ they are few."
+      example:
+        quote_score: 1.0246457001441578
+        gate_ms: 6
+        question: question
+        answer: answer
+        search_queries:
+        - search_queries
+        - search_queries
+        reflect_ms: 1
+        context: context
+        memories:
+        - id: id
+          text: text
+        - id: id
+          text: text
+        steps:
+        - kind: kind
+          ms: 1
+          detail: ""
+        - kind: kind
+          ms: 1
+          detail: ""
+      properties:
+        question:
+          description: headsup (a new request) or conflict (a step of the work).
+          title: Question
+          type: string
+        context:
+          description: "What reflect was told about the work, as sent (cut at 4000\
+            \ characters)."
+          title: Context
+          type: string
+        search_queries:
+          items:
+            type: string
+          type: array
+        steps:
+          description: "Reflect's searches and model calls, in order."
+          items:
+            $ref: '#/components/schemas/TraceStep'
+          type: array
+        memories:
+          description: The memories the note was written from.
+          items:
+            $ref: '#/components/schemas/TraceMemory'
+          type: array
+        answer:
+          description: "What reflect wrote, before the note went out."
+          title: Answer
+          type: string
+        quote_score:
+          nullable: true
+          type: number
+        reflect_ms:
+          title: Reflect Ms
+          type: integer
+        gate_ms:
+          nullable: true
+          type: integer
+      required:
+      - answer
+      - context
+      - memories
+      - question
+      - reflect_ms
+      - search_queries
+      - steps
+      title: NoteTrace
     ObservationIdSample:
       description: "How many observations an event touched, and (up to ``MAX_IDS``)\
         \ which."
@@ -17603,9 +17822,32 @@ components:
             reason: ""
             verdict: used
           number: 4
+          trace:
+            quote_score: 1.0246457001441578
+            gate_ms: 6
+            question: question
+            answer: answer
+            search_queries:
+            - search_queries
+            - search_queries
+            reflect_ms: 1
+            context: context
+            memories:
+            - id: id
+              text: text
+            - id: id
+              text: text
+            steps:
+            - kind: kind
+              ms: 1
+              detail: ""
+            - kind: kind
+              ms: 1
+              detail: ""
           created_at: 2000-01-23T04:56:07.000+00:00
           text: text
           trigger: trigger
+          gate: 7.386281948385884
           source:
             quote: ""
             mentioned_at: 2000-01-23T04:56:07.000+00:00
@@ -17615,13 +17857,37 @@ components:
           - memory_ids
           - memory_ids
           seq: 2
+          moment: ""
         - feedback:
             reason: ""
             verdict: used
           number: 4
+          trace:
+            quote_score: 1.0246457001441578
+            gate_ms: 6
+            question: question
+            answer: answer
+            search_queries:
+            - search_queries
+            - search_queries
+            reflect_ms: 1
+            context: context
+            memories:
+            - id: id
+              text: text
+            - id: id
+              text: text
+            steps:
+            - kind: kind
+              ms: 1
+              detail: ""
+            - kind: kind
+              ms: 1
+              detail: ""
           created_at: 2000-01-23T04:56:07.000+00:00
           text: text
           trigger: trigger
+          gate: 7.386281948385884
           source:
             quote: ""
             mentioned_at: 2000-01-23T04:56:07.000+00:00
@@ -17631,6 +17897,7 @@ components:
           - memory_ids
           - memory_ids
           seq: 2
+          moment: ""
         dismissed_count: 5
         retain: retain
         session_id: session_id
@@ -17642,6 +17909,8 @@ components:
         last_event_at: 2000-01-23T04:56:07.000+00:00
         checks:
           key: 3
+        turns_since_save: 5
+        save_every_turns: 9
         credit_count: 5
         acked_note: 9
         files:
@@ -17651,6 +17920,21 @@ components:
         - path: path
           removed: 0
           added: 0
+        recent_checks:
+        - at: 2000-01-23T04:56:07.000+00:00
+          ms: 1
+          note_number: 4
+          trigger: trigger
+          gate: 7.457744773683766
+          outcome: outcome
+          moment: moment
+        - at: 2000-01-23T04:56:07.000+00:00
+          ms: 1
+          note_number: 4
+          trigger: trigger
+          gate: 7.457744773683766
+          outcome: outcome
+          moment: moment
         live: true
         note_count: 1
       properties:
@@ -17737,6 +18021,19 @@ components:
           items:
             $ref: '#/components/schemas/NoteLog'
           type: array
+        recent_checks:
+          description: "The latest checks, oldest first."
+          items:
+            $ref: '#/components/schemas/CheckRecord'
+          type: array
+        turns_since_save:
+          description: Turns ended since the last save.
+          title: Turns Since Save
+          type: integer
+        save_every_turns:
+          description: "The save comes once this many turns have ended (`retain: turns`)."
+          title: Save Every Turns
+          type: integer
       required:
       - acked_note
       - check_count
@@ -17749,9 +18046,12 @@ components:
       - message_count
       - note_count
       - notes
+      - recent_checks
       - retain
+      - save_every_turns
       - saved_turns
       - session_id
+      - turns_since_save
       - unsaved_turns
       title: SessionDetail
     SessionListResponse:
@@ -18098,6 +18398,44 @@ components:
       - session_id
       - unsaved_turns
       title: SessionSummary
+    SessionTranscriptResponse:
+      description: |-
+        The conversation as the session saves it: what was said, and one line per tool call (never its
+        output). Read from the session's document plus the lines not saved yet.
+      example:
+        total: 0
+        offset: 1
+        limit: 6
+        items:
+        - role: role
+          saved: true
+          content: content
+          timestamp: 2000-01-23T04:56:07.000+00:00
+        - role: role
+          saved: true
+          content: content
+          timestamp: 2000-01-23T04:56:07.000+00:00
+      properties:
+        items:
+          description: Newest first.
+          items:
+            $ref: '#/components/schemas/TranscriptLine'
+          type: array
+        total:
+          title: Total
+          type: integer
+        limit:
+          title: Limit
+          type: integer
+        offset:
+          title: Offset
+          type: integer
+      required:
+      - items
+      - limit
+      - offset
+      - total
+      title: SessionTranscriptResponse
     SetBankAliasPrimaryRequest:
       description: Request model for showing (or no longer showing) an alias in place
         of the bank id.
@@ -18605,6 +18943,76 @@ components:
           title: Output
           type: boolean
       title: ToolCallsIncludeOptions
+    TraceMemory:
+      example:
+        id: id
+        text: text
+      properties:
+        id:
+          title: Id
+          type: string
+        text:
+          title: Text
+          type: string
+      required:
+      - id
+      - text
+      title: TraceMemory
+    TraceStep:
+      description: "One step reflect took for the check: a search it ran, or a model\
+        \ call and what it decided."
+      example:
+        kind: kind
+        ms: 1
+        detail: ""
+      properties:
+        kind:
+          description: "search, or the model call's scope (e.g. decision_pick, final)."
+          title: Kind
+          type: string
+        ms:
+          title: Ms
+          type: integer
+        detail:
+          default: ""
+          description: "The search's query and how many memories it found, or the\
+            \ decision."
+          title: Detail
+          type: string
+      required:
+      - kind
+      - ms
+      title: TraceStep
+    TranscriptLine:
+      example:
+        role: role
+        saved: true
+        content: content
+        timestamp: 2000-01-23T04:56:07.000+00:00
+      properties:
+        role:
+          description: "user, assistant, or action (one line per tool call: the tool\
+            \ and its target)."
+          title: Role
+          type: string
+        content:
+          title: Content
+          type: string
+        timestamp:
+          format: date-time
+          title: Timestamp
+          type: string
+        saved:
+          description: Already in the session's document; false while it waits for
+            the next save.
+          title: Saved
+          type: boolean
+      required:
+      - content
+      - role
+      - saved
+      - timestamp
+      title: TranscriptLine
     UpdateDirectiveRequest:
       description: Request model for updating a directive.
       example:

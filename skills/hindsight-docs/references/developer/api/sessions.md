@@ -405,7 +405,116 @@ Besides the counts of the list (`message_count`, `check_count`, `note_count`, `c
 - `notes`, oldest first: each note's `seq`, `number`, `text`, `trigger` (what it answered: `task`,
   `plan`, `command`, `edit` or `failure`), the `memory_ids` it used, its `source`, when it was written
   (`created_at`) and first handed to your client (`handed_at`), and the agent's `feedback`: a `verdict`
-  (`used`, `not_needed`, `wrong`) and the agent's own `reason`.
+  (`used`, `not_needed`, `wrong`) and the agent's own `reason`. Each note also has its `moment` (the
+  request, command or file it answered), its `gate` (the decision model's probability of sending
+  it, when it was asked) and its `trace`: the `question` reflect was asked and the `context` sent
+  with it, the `search_queries`, the `steps` it took (`kind`, `ms`, `detail`), the `memories` it
+  read (`id`, `text`), its `answer`, the `quote_score`, and how long reflect and the gate took
+  (`reflect_ms`, `gate_ms`).
+- `recent_checks`, oldest first: the latest 100 checks, each with when it ran (`at`), its `trigger`,
+  its `moment`, its `outcome`, its `gate` score, how long it took (`ms`), and the `note_number` it
+  wrote, if any.
+- `turns_since_save` and `save_every_turns`: how many ended turns are waiting, and how many make a
+  save (`retain: turns`).
+
+### Transcript and why a note came
+
+`GET .../sessions/{session_id}/transcript` returns the conversation as saved: the user's and the
+assistant's text, and one `action` line per tool call (never its output). It reads the session's
+document plus the lines not saved yet (`saved: false`). Lines come newest first, paged with `limit`
+(default 200, at most 1000) and `offset`; `total` counts them all.
+
+### Python
+
+```python
+# The conversation as saved: what the user and the assistant said, and one `action` line per
+# tool call (never its output). Newest first; `saved` is false for lines not saved yet.
+page = await client.sessions.get_session_transcript("my-bank", session_id, limit=200, offset=0)
+for line in reversed(page.items):
+    print(f"{line.role}: {line.content}", "" if line.saved else "(not saved yet)")
+
+# Why each moment did or did not get a note: the latest checks, and the steps behind each note.
+s = await client.sessions.get_session("my-bank", session_id)
+for check in s.recent_checks:
+    print(check.at, check.trigger, check.moment, check.outcome, check.gate)
+for note in s.notes:
+    print(f"#{note.number} at {note.moment!r}, gate {note.gate}")
+    for step in note.trace.steps if note.trace else []:
+        print(f"  {step.kind} ({step.ms}ms): {step.detail}")
+```
+
+### Node.js
+
+```javascript
+// The conversation as saved: what the user and the assistant said, and one `action` line per
+// tool call (never its output). Newest first; `saved` is false for lines not saved yet.
+const { data: page } = await sdk.getSessionTranscript({
+    client: apiClient,
+    path: { bank_id: 'my-bank', session_id: sessionId },
+    query: { limit: 200, offset: 0 },
+});
+for (const line of [...page.items].reverse()) {
+    console.log(`${line.role}: ${line.content}`, line.saved ? '' : '(not saved yet)');
+}
+
+// Why each moment did or did not get a note: the latest checks, and the steps behind each note.
+const { data: detail } = await sdk.getSession({
+    client: apiClient,
+    path: { bank_id: 'my-bank', session_id: sessionId },
+});
+for (const check of detail.recent_checks) {
+    console.log(check.at, check.trigger, check.moment, check.outcome, check.gate);
+}
+for (const note of detail.notes) {
+    console.log(`#${note.number} at ${note.moment}, gate ${note.gate}`);
+    for (const step of note.trace?.steps ?? []) {
+        console.log(`  ${step.kind} (${step.ms}ms): ${step.detail}`);
+    }
+}
+```
+
+### CLI
+
+```bash
+# The conversation as saved, oldest first: one line per message, one per tool call.
+hindsight session transcript my-bank "$SESSION_ID" --limit 200
+
+# The latest checks, and each note's moment and gate score; --trace adds the steps behind each note.
+hindsight session get my-bank "$SESSION_ID" --trace
+```
+
+### Go
+
+```go
+// The conversation as saved: what the user and the assistant said, and one `action` line per
+// tool call (never its output). Newest first; `Saved` is false for lines not saved yet.
+page, _, err := client.SessionsAPI.GetSessionTranscript(ctx, "my-bank", sessionID).
+	Limit(200).Offset(0).Execute()
+if err != nil {
+	log.Fatalf("transcript: %v", err)
+}
+for i := len(page.Items) - 1; i >= 0; i-- {
+	line := page.Items[i]
+	fmt.Printf("%s: %s (saved: %t)\n", line.Role, line.Content, line.Saved)
+}
+
+// Why each moment did or did not get a note: the latest checks, and the steps behind each note.
+detail, _, err := client.SessionsAPI.GetSession(ctx, "my-bank", sessionID).Execute()
+if err != nil {
+	log.Fatalf("get: %v", err)
+}
+for _, check := range detail.RecentChecks {
+	fmt.Println(check.At, check.Trigger, check.Moment, check.Outcome, check.GetGate())
+}
+for _, note := range detail.Notes {
+	fmt.Printf("#%d at %q, gate %.2f\n", note.Number, note.GetMoment(), note.GetGate())
+	if trace, ok := note.GetTraceOk(); ok && trace != nil {
+		for _, step := range trace.Steps {
+			fmt.Printf("  %s (%dms): %s\n", step.Kind, step.Ms, step.GetDetail())
+		}
+	}
+}
+```
 
 ## Listing and deleting
 

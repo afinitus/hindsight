@@ -78,6 +78,23 @@ async def main() -> None:
         print(f"#{note.number} [{note.trigger}] {note.text}", note.feedback.verdict if note.feedback else "-")
     # [/docs:sessions-get]
 
+    # [docs:sessions-transcript]
+    # The conversation as saved: what the user and the assistant said, and one `action` line per
+    # tool call (never its output). Newest first; `saved` is false for lines not saved yet.
+    page = await client.sessions.get_session_transcript("my-bank", session_id, limit=200, offset=0)
+    for line in reversed(page.items):
+        print(f"{line.role}: {line.content}", "" if line.saved else "(not saved yet)")
+
+    # Why each moment did or did not get a note: the latest checks, and the steps behind each note.
+    s = await client.sessions.get_session("my-bank", session_id)
+    for check in s.recent_checks:
+        print(check.at, check.trigger, check.moment, check.outcome, check.gate)
+    for note in s.notes:
+        print(f"#{note.number} at {note.moment!r}, gate {note.gate}")
+        for step in note.trace.steps if note.trace else []:
+            print(f"  {step.kind} ({step.ms}ms): {step.detail}")
+    # [/docs:sessions-transcript]
+
     # [docs:sessions-list]
     sessions = await client.sessions.list_sessions("my-bank", limit=20)
     for s in sessions.items:

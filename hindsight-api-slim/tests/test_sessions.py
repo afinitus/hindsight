@@ -70,7 +70,17 @@ def _edit(n: str, new_text: str) -> tuple[dict, dict]:
     )
 
 
-_JSON_COLUMNS = {"buffer", "seen_ids", "notes", "checks", "watch_state", "save_plan", "settings", "metadata"}
+_JSON_COLUMNS = {
+    "buffer",
+    "seen_ids",
+    "notes",
+    "checks",
+    "recent_checks",
+    "watch_state",
+    "save_plan",
+    "settings",
+    "metadata",
+}
 
 
 async def _column(memory, bank: str, session: str, column: str) -> Any:
@@ -930,8 +940,10 @@ async def test_a_note_is_quoted_from_the_chunk_that_states_its_rule(memory, requ
     src = await memory.sessions._source_of(
         _bank(), ["obs"], "Revert the shared session: each query creates a fresh query session.", request_context
     )
-    assert src is not None and src.document_id == "doc-old"
-    assert src.quote == "Each query creates a fresh query session, with one query at a time."  # its words, not JSON
+    assert src is not None and src.source.document_id == "doc-old"
+    assert (
+        src.source.quote == "Each query creates a fresh query session, with one query at a time."
+    )  # its words, not JSON
     assert read == ["k-new", "k-old"]  # newest first
 
 
@@ -958,7 +970,7 @@ async def test_a_note_is_sourced_from_the_memory_that_states_it_not_the_first_us
         "On a duplicate key, the record with more non-empty fields is kept.",
         request_context,
     )
-    assert src is not None and src.document_id == "chat:1" and src.quote.startswith("Keep the record")
+    assert src is not None and src.source.document_id == "chat:1" and src.source.quote.startswith("Keep the record")
 
 
 async def test_a_note_whose_chunks_state_nothing_names_its_document_without_a_quote(
@@ -967,7 +979,7 @@ async def test_a_note_whose_chunks_state_nothing_names_its_document_without_a_qu
     units = {"m": {"text": "CRLF line endings.", "chunk_id": "k", "document_id": "chat:1"}}
     _units_and_chunks(monkeypatch, memory, units, {"k": "nothing relevant here at all, honestly"})
     src = await memory.sessions._source_of(_bank(), ["m"], "The ERP format uses CRLF line endings.", request_context)
-    assert src is not None and (src.document_id, src.quote) == ("chat:1", "")
+    assert src is not None and (src.source.document_id, src.source.quote) == ("chat:1", "")
     # Memories that are all gone: no source, and the note stands without one.
     assert await memory.sessions._source_of(_bank(), ["gone"], "anything", request_context) is None
 
@@ -1133,3 +1145,67 @@ async def test_notes_are_numbered_across_the_bank_and_found_by_number(memory, re
         found = await s.list(bank, q=q, request_context=request_context)
         assert [x.session_id for x in found.items] == [newest], q
     assert (await s.list(bank, q="#999999", request_context=request_context)).items == []
+
+
+async def test_a_note_keeps_every_step_that_made_it_and_each_check_leaves_a_short_record(
+    memory, request_context, monkeypatch
+):
+    """Notes are few: each keeps how the server made it (what reflect was told, its searches and model
+    calls, the memories used, the gate's score). Every check, note or not, leaves a short record."""
+    gate = _Gate(0.8)
+    monkeypatch.setattr(memory, "_reflect_decision_model", lambda: gate)
+    note = "Before you change pay/rounding.py: half cents round down."
+    memory_id = str(uuid.uuid4())
+    monkeypatch.setattr(memory, "reflect_async", _reflect_stub([(note, [memory_id]), ("", [])], []))
+    bank, s = _bank(), memory.sessions
+    ask = {"id": "1", "role": "user", "text": "Fix the half cent rounding in pay/rounding.py"}
+    await s.append(bank, "s1", _req(ask, live=True, retain="off"), request_context=request_context)
+    edit, result = _edit("2", "def round_half(x):\n    return SECRET_CODE")
+    await s.append(bank, "s1", _req(edit, result), request_context=request_context)
+
+    detail = await s.get(bank, "s1", request_context=request_context)
+    (sent,) = detail.notes
+    assert (sent.moment, sent.gate) == ("Fix the half cent rounding in pay/rounding.py", 0.8)
+    trace = sent.trace
+    assert trace is not None and trace.question == "headsup" and trace.answer == note
+    assert "Fix the half cent rounding" in trace.context and trace.search_queries
+    assert [m.id for m in trace.memories] == [memory_id]
+    assert [(st.kind, st.detail) for st in trace.steps] == [("decision_pick", "none=0.90")]
+    # The edit's check stayed silent; its record names the file, never the code.
+    assert [(c.trigger, c.outcome, c.note_number) for c in detail.recent_checks] == [
+        ("task", "note", sent.number),
+        ("edit", "silent", None),
+    ]
+    assert detail.recent_checks[1].moment == "p" and "SECRET_CODE" not in detail.model_dump_json()
+    assert detail.recent_checks[0].gate == 0.8
+
+
+async def test_the_transcript_reads_the_document_then_the_unsaved_lines_newest_first(
+    memory, request_context, monkeypatch, api_client
+):
+    bank, s = _bank(), memory.sessions
+    saved = [
+        {"role": "system", "content": "REF-ID: session:s1", "timestamp": "2026-12-01T10:00:00+00:00"},
+        {"role": "user", "content": "Keep retries at 7", "timestamp": "2026-12-01T10:00:00+00:00"},
+        {"role": "action", "content": "Edit a.py", "timestamp": "2026-12-01T10:00:01+00:00"},
+    ]
+
+    async def get_document(document_id, bank_id, **kwargs):
+        assert document_id == "session:s1"
+        return {"original_text": "\n".join(json.dumps(x) for x in saved)}
+
+    monkeypatch.setattr(memory, "get_document", get_document)
+    await s.append(
+        bank, "s1", _req({"id": "9", "role": "assistant", "text": "Set to 7."}), request_context=request_context
+    )
+    page = await s.transcript(bank, "s1", request_context=request_context)
+    assert [(x.role, x.content, x.saved) for x in page.items] == [
+        ("assistant", "Set to 7.", False),
+        ("action", "Edit a.py", True),
+        ("user", "Keep retries at 7", True),
+    ]
+    assert page.total == 3
+    second = await s.transcript(bank, "s1", limit=1, offset=1, request_context=request_context)
+    assert [x.content for x in second.items] == ["Edit a.py"] and (second.limit, second.offset) == (1, 1)
+    r = await api_client.get(f"/v1/default/banks/{bank}/sessions/missing/transcript")
+    assert r.status_code == 404

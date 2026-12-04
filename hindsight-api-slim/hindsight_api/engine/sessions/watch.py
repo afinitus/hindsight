@@ -408,6 +408,15 @@ def read_files(state: WatchState, files: list[FileChange]) -> None:
     state.files = files[:FILES_KEPT]
 
 
+def moment_label(m: Moment) -> str:
+    """The moment in short, as the session's record of its checks keeps it: never an edit's code."""
+    if m.trigger == "edit":
+        return m.text.split("\n", 1)[0].removeprefix("Change to ").rstrip(": ")[:200]
+    if m.trigger == "failure":
+        return m.text.strip().splitlines()[-1][:200] if m.text.strip() else ""
+    return m.text.strip()[:200]
+
+
 def files_line(files: list[FileChange]) -> str:
     return ", ".join(f"{f.path} (+{f.added} -{f.removed})" for f in files[:40])
 

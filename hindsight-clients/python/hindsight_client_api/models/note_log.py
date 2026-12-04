@@ -18,9 +18,10 @@ import re  # noqa: F401
 import json
 
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
-from typing import Any, ClassVar, Dict, List, Optional
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr
+from typing import Any, ClassVar, Dict, List, Optional, Union
 from hindsight_client_api.models.note_feedback import NoteFeedback
+from hindsight_client_api.models.note_trace import NoteTrace
 from hindsight_client_api.models.session_note_source import SessionNoteSource
 from typing import Optional, Set
 from typing_extensions import Self
@@ -33,12 +34,15 @@ class NoteLog(BaseModel):
     number: StrictInt = Field(description="Its number in the bank.")
     text: StrictStr
     trigger: StrictStr = Field(description="What it answered: task, plan, command, edit or failure.")
+    moment: Optional[StrictStr] = Field(default='', description="The moment the check judged, in short (never code).")
+    gate: Optional[Union[StrictFloat, StrictInt]] = None
     memory_ids: List[StrictStr]
     source: Optional[SessionNoteSource] = None
+    trace: Optional[NoteTrace] = None
     created_at: datetime
     handed_at: Optional[datetime] = None
     feedback: Optional[NoteFeedback] = None
-    __properties: ClassVar[List[str]] = ["seq", "number", "text", "trigger", "memory_ids", "source", "created_at", "handed_at", "feedback"]
+    __properties: ClassVar[List[str]] = ["seq", "number", "text", "trigger", "moment", "gate", "memory_ids", "source", "trace", "created_at", "handed_at", "feedback"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -82,13 +86,26 @@ class NoteLog(BaseModel):
         # override the default output from pydantic by calling `to_dict()` of source
         if self.source:
             _dict['source'] = self.source.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of trace
+        if self.trace:
+            _dict['trace'] = self.trace.to_dict()
         # override the default output from pydantic by calling `to_dict()` of feedback
         if self.feedback:
             _dict['feedback'] = self.feedback.to_dict()
+        # set to None if gate (nullable) is None
+        # and model_fields_set contains the field
+        if self.gate is None and "gate" in self.model_fields_set:
+            _dict['gate'] = None
+
         # set to None if source (nullable) is None
         # and model_fields_set contains the field
         if self.source is None and "source" in self.model_fields_set:
             _dict['source'] = None
+
+        # set to None if trace (nullable) is None
+        # and model_fields_set contains the field
+        if self.trace is None and "trace" in self.model_fields_set:
+            _dict['trace'] = None
 
         # set to None if handed_at (nullable) is None
         # and model_fields_set contains the field
@@ -116,8 +133,11 @@ class NoteLog(BaseModel):
             "number": obj.get("number"),
             "text": obj.get("text"),
             "trigger": obj.get("trigger"),
+            "moment": obj.get("moment") if obj.get("moment") is not None else '',
+            "gate": obj.get("gate"),
             "memory_ids": obj.get("memory_ids"),
             "source": SessionNoteSource.from_dict(obj["source"]) if obj.get("source") is not None else None,
+            "trace": NoteTrace.from_dict(obj["trace"]) if obj.get("trace") is not None else None,
             "created_at": obj.get("created_at"),
             "handed_at": obj.get("handed_at"),
             "feedback": NoteFeedback.from_dict(obj["feedback"]) if obj.get("feedback") is not None else None

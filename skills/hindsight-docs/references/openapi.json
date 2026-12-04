@@ -6901,6 +6901,98 @@
         }
       }
     },
+    "/v1/default/banks/{bank_id}/sessions/{session_id}/transcript": {
+      "get": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Read a session's conversation",
+        "description": "The conversation as the session saves it, newest first: what the user and the agent said, and one line per tool call (the tool and its target, never its output). Read from the session's document plus the lines waiting for the next save.",
+        "operationId": "get_session_transcript",
+        "parameters": [
+          {
+            "name": "bank_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Bank Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Max lines to return. Values above 1000 are trimmed to 1000.",
+              "default": 200,
+              "title": "Limit"
+            },
+            "description": "Max lines to return. Values above 1000 are trimmed to 1000."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionTranscriptResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/default/banks/{bank_id}/documents/{document_id}/history": {
       "get": {
         "tags": [
@@ -13641,6 +13733,73 @@
           "operation_id": "550e8400-e29b-41d4-a716-446655440000",
           "success": true
         }
+      },
+      "CheckRecord": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "trigger": {
+            "type": "string",
+            "title": "Trigger"
+          },
+          "moment": {
+            "type": "string",
+            "title": "Moment",
+            "description": "The moment in short: the request or command, or the file an edit touched."
+          },
+          "outcome": {
+            "type": "string",
+            "title": "Outcome",
+            "description": "note, silent, repeat, dropped, error, or `skipped: <why>`."
+          },
+          "gate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gate",
+            "description": "The decision model's send probability, when it was asked."
+          },
+          "ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ms",
+            "description": "How long the check took."
+          },
+          "note_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "trigger",
+          "moment",
+          "outcome"
+        ],
+        "title": "CheckRecord",
+        "description": "One check, as the session keeps its latest ones (``recent_checks``): enough to see why a moment\ngot a note or not, never what memory said."
       },
       "ChildOperationStatus": {
         "properties": {
@@ -21815,6 +21974,24 @@
             "title": "Trigger",
             "description": "What it answered: task, plan, command, edit or failure."
           },
+          "moment": {
+            "type": "string",
+            "title": "Moment",
+            "description": "The moment the check judged, in short (never code).",
+            "default": ""
+          },
+          "gate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gate",
+            "description": "The decision model's probability that the note was worth sending."
+          },
           "memory_ids": {
             "items": {
               "type": "string"
@@ -21826,6 +22003,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/SessionNoteSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoteTrace"
               },
               {
                 "type": "null"
@@ -21872,6 +22059,87 @@
         ],
         "title": "NoteLog",
         "description": "A note as the session keeps it (the ``notes`` column)."
+      },
+      "NoteTrace": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "title": "Question",
+            "description": "headsup (a new request) or conflict (a step of the work)."
+          },
+          "context": {
+            "type": "string",
+            "title": "Context",
+            "description": "What reflect was told about the work, as sent (cut at 4000 characters)."
+          },
+          "search_queries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Search Queries"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/TraceStep"
+            },
+            "type": "array",
+            "title": "Steps",
+            "description": "Reflect's searches and model calls, in order."
+          },
+          "memories": {
+            "items": {
+              "$ref": "#/components/schemas/TraceMemory"
+            },
+            "type": "array",
+            "title": "Memories",
+            "description": "The memories the note was written from."
+          },
+          "answer": {
+            "type": "string",
+            "title": "Answer",
+            "description": "What reflect wrote, before the note went out."
+          },
+          "quote_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote Score",
+            "description": "How well the source sentence matches the note."
+          },
+          "reflect_ms": {
+            "type": "integer",
+            "title": "Reflect Ms"
+          },
+          "gate_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gate Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question",
+          "context",
+          "search_queries",
+          "steps",
+          "memories",
+          "answer",
+          "reflect_ms"
+        ],
+        "title": "NoteTrace",
+        "description": "How the server made a note, step by step. Kept for notes only: they are few."
       },
       "ObservationIdSample": {
         "properties": {
@@ -25187,6 +25455,24 @@
             "type": "array",
             "title": "Notes",
             "description": "Oldest first."
+          },
+          "recent_checks": {
+            "items": {
+              "$ref": "#/components/schemas/CheckRecord"
+            },
+            "type": "array",
+            "title": "Recent Checks",
+            "description": "The latest checks, oldest first."
+          },
+          "turns_since_save": {
+            "type": "integer",
+            "title": "Turns Since Save",
+            "description": "Turns ended since the last save."
+          },
+          "save_every_turns": {
+            "type": "integer",
+            "title": "Save Every Turns",
+            "description": "The save comes once this many turns have ended (`retain: turns`)."
           }
         },
         "type": "object",
@@ -25205,7 +25491,10 @@
           "acked_note",
           "checking",
           "created_at",
-          "notes"
+          "notes",
+          "recent_checks",
+          "turns_since_save",
+          "save_every_turns"
         ],
         "title": "SessionDetail",
         "description": "One session: its summary, what the agent is working on, and every note with the agent's verdict."
@@ -25646,6 +25935,39 @@
           "created_at"
         ],
         "title": "SessionSummary"
+      },
+      "SessionTranscriptResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TranscriptLine"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Newest first."
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "SessionTranscriptResponse",
+        "description": "The conversation as the session saves it: what was said, and one line per tool call (never its\noutput). Read from the session's document plus the lines not saved yet."
       },
       "SetBankAliasPrimaryRequest": {
         "properties": {
@@ -26316,6 +26638,81 @@
         "type": "object",
         "title": "ToolCallsIncludeOptions",
         "description": "Options for including tool calls in reflect results."
+      },
+      "TraceMemory": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "TraceMemory"
+      },
+      "TraceStep": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "search, or the model call's scope (e.g. decision_pick, final)."
+          },
+          "ms": {
+            "type": "integer",
+            "title": "Ms"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "The search's query and how many memories it found, or the decision.",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "ms"
+        ],
+        "title": "TraceStep",
+        "description": "One step reflect took for the check: a search it ran, or a model call and what it decided."
+      },
+      "TranscriptLine": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "description": "user, assistant, or action (one line per tool call: the tool and its target)."
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          },
+          "saved": {
+            "type": "boolean",
+            "title": "Saved",
+            "description": "Already in the session's document; false while it waits for the next save."
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "content",
+          "timestamp",
+          "saved"
+        ],
+        "title": "TranscriptLine"
       },
       "UpdateDirectiveRequest": {
         "properties": {

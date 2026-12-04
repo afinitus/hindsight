@@ -20,6 +20,7 @@ import json
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from typing import Any, ClassVar, Dict, List, Optional
+from hindsight_client_api.models.check_record import CheckRecord
 from hindsight_client_api.models.file_change import FileChange
 from hindsight_client_api.models.note_log import NoteLog
 from typing import Optional, Set
@@ -49,7 +50,10 @@ class SessionDetail(BaseModel):
     files: Optional[List[FileChange]] = Field(default=None, description="The files the work changed so far.")
     checks: Optional[Dict[str, StrictInt]] = Field(default=None, description="How the checks ended, by outcome: `note`, `silent` (memory had nothing), `dropped` (the decision model held the note back), `repeat`, `error`, and `skipped: <why>`.")
     notes: List[NoteLog] = Field(description="Oldest first.")
-    __properties: ClassVar[List[str]] = ["session_id", "document_id", "live", "retain", "message_count", "check_count", "note_count", "credit_count", "dismissed_count", "saved_turns", "unsaved_turns", "acked_note", "checking", "created_at", "last_event_at", "metadata", "request", "files", "checks", "notes"]
+    recent_checks: List[CheckRecord] = Field(description="The latest checks, oldest first.")
+    turns_since_save: StrictInt = Field(description="Turns ended since the last save.")
+    save_every_turns: StrictInt = Field(description="The save comes once this many turns have ended (`retain: turns`).")
+    __properties: ClassVar[List[str]] = ["session_id", "document_id", "live", "retain", "message_count", "check_count", "note_count", "credit_count", "dismissed_count", "saved_turns", "unsaved_turns", "acked_note", "checking", "created_at", "last_event_at", "metadata", "request", "files", "checks", "notes", "recent_checks", "turns_since_save", "save_every_turns"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -104,6 +108,13 @@ class SessionDetail(BaseModel):
                 if _item_notes:
                     _items.append(_item_notes.to_dict())
             _dict['notes'] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in recent_checks (list)
+        _items = []
+        if self.recent_checks:
+            for _item_recent_checks in self.recent_checks:
+                if _item_recent_checks:
+                    _items.append(_item_recent_checks.to_dict())
+            _dict['recent_checks'] = _items
         # set to None if last_event_at (nullable) is None
         # and model_fields_set contains the field
         if self.last_event_at is None and "last_event_at" in self.model_fields_set:
@@ -140,7 +151,10 @@ class SessionDetail(BaseModel):
             "request": obj.get("request") if obj.get("request") is not None else '',
             "files": [FileChange.from_dict(_item) for _item in obj["files"]] if obj.get("files") is not None else None,
             "checks": obj.get("checks"),
-            "notes": [NoteLog.from_dict(_item) for _item in obj["notes"]] if obj.get("notes") is not None else None
+            "notes": [NoteLog.from_dict(_item) for _item in obj["notes"]] if obj.get("notes") is not None else None,
+            "recent_checks": [CheckRecord.from_dict(_item) for _item in obj["recent_checks"]] if obj.get("recent_checks") is not None else None,
+            "turns_since_save": obj.get("turns_since_save"),
+            "save_every_turns": obj.get("save_every_turns")
         })
         return _obj
 
