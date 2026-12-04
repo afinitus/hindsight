@@ -25,10 +25,10 @@ from typing_extensions import Self
 
 class SessionNote(BaseModel):
     """
-    A note for the agent. What Hindsight checked and the memories it used are in the session's event log (the note's `note` entry and its `check`).
+    A note for the agent.
     """ # noqa: E501
-    seq: StrictInt = Field(description="Its position in the log: acknowledge it by sending it back as `ack`.")
-    number: StrictInt = Field(description="Its number in the bank: what the agent is shown and names in its reply, and what finds the session again. Notes written before numbering have their seq.")
+    seq: StrictInt = Field(description="Its position among the session's notes: acknowledge it by sending it back as `ack`.")
+    number: StrictInt = Field(description="Its number in the bank: what the agent is shown and names in its reply, and what finds the session again.")
     text: StrictStr
     source: Optional[SessionNoteSource] = None
     __properties: ClassVar[List[str]] = ["seq", "number", "text", "source"]

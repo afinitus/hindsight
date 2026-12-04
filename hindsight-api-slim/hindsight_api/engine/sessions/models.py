@@ -74,9 +74,9 @@ class SessionOptions(BaseModel):
     )
     retain: Literal["turns", "idle", "off"] | None = Field(
         default=None,
-        description="When the conversation is saved into its document: at the end of each turn and when the "
-        "session goes idle (`turns`, the default), only when the session goes idle (`idle`: one extraction for "
-        "the whole session), or never (`off`).",
+        description="When the conversation is saved into its document: every few turns (the server's "
+        "`HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS`, 10 by default) and when the session goes idle (`turns`, the "
+        "default), only when the session goes idle (`idle`: one extraction for the whole session), or never (`off`).",
     )
     tags: list[str] | None = Field(default=None, description="Tags the saved document gets.")
     context: str | None = Field(
@@ -98,11 +98,21 @@ class SessionOptions(BaseModel):
     )
 
 
+class FileChange(BaseModel):
+    """One file the work changed, by name and size of change: never its code."""
+
+    path: str = Field(min_length=1, max_length=1024)
+    added: int = Field(default=0, ge=0, description="Lines added.")
+    removed: int = Field(default=0, ge=0, description="Lines removed.")
+
+
 class SessionState(BaseModel):
-    diff: str | None = Field(
+    files: list[FileChange] | None = Field(
         default=None,
-        description="For a coding agent: the `git diff` of everything it changed so far. An edit is checked "
-        "against it.",
+        max_length=500,
+        description="For a coding agent: the files it changed so far, with lines added and removed (as "
+        "`git diff --numstat` prints them). Names and counts only, no code: a check reads which files the "
+        "work touches.",
     )
 
 
@@ -110,7 +120,7 @@ class SessionAppendRequest(BaseModel):
     messages: list[SessionMessage] = Field(default_factory=list, max_length=MAX_MESSAGES_PER_APPEND)
     state: SessionState | None = Field(
         default=None,
-        description="A snapshot of the work after these messages, said by no one. Never saved into memory.",
+        description="What the work looks like after these messages, said by no one. Never saved into memory.",
     )
     turn_end: bool = Field(
         default=False,
@@ -135,13 +145,12 @@ class SessionNoteSource(BaseModel):
 
 
 class SessionNote(BaseModel):
-    """A note for the agent. What Hindsight checked and the memories it used are in the session's
-    event log (the note's `note` entry and its `check`)."""
+    """A note for the agent."""
 
-    seq: int = Field(description="Its position in the log: acknowledge it by sending it back as `ack`.")
+    seq: int = Field(description="Its position among the session's notes: acknowledge it by sending it back as `ack`.")
     number: int = Field(
         description="Its number in the bank: what the agent is shown and names in its reply, and what "
-        "finds the session again. Notes written before numbering have their seq."
+        "finds the session again."
     )
     text: str
     source: SessionNoteSource | None = None
@@ -152,45 +161,28 @@ class SessionAppendResponse(BaseModel):
     checking: bool = Field(description="A check is queued or running: another note may still come.")
 
 
-class SessionEvent(BaseModel):
-    seq: int
-    event_id: str
-    source: Literal["client", "hindsight"] = Field(
-        description="`client`: an event the client sent. `hindsight`: Hindsight's own entry: a "
-        "`check`, a `note`, or a `save` of the conversation into its document."
-    )
-    kind: str
-    created_at: datetime
-    payload: dict[str, Any]
-
-
-class SessionEventsResponse(BaseModel):
-    items: list[SessionEvent] = Field(description="Oldest first: poll again with `after` set to the last `seq`.")
-    checking: bool
-
-
 class SessionSummary(BaseModel):
     session_id: str
     document_id: str
     live: bool
     retain: str
-    event_count: int
-    check_count: int
+    message_count: int = Field(description="Messages the client sent.")
+    check_count: int = Field(description="Moments the watcher checked against memory.")
     note_count: int
     credit_count: int = Field(
         description="Notes the agent told the user it used, each counted once: assistant lines carrying "
-        "`From Hindsight memory (live session #<note seq>)` or `**Thanks to Hindsight thought #<note seq>**`."
+        "`**Thanks to Hindsight thought #<note number>**`."
     )
     dismissed_count: int = Field(
-        description="Notes the agent told the user it did not need, each counted once: assistant lines carrying "
-        "`Hindsight note (live session #<note seq>)` or `Hindsight thought #<note seq>, set aside` / `, already done`."
+        description="Notes the agent told the user it did not need or found wrong, each counted once: "
+        "assistant lines carrying `🧠 Hindsight thought #<note number> — ...`."
     )
-    last_seq: int
-    saved_seq: int
-    acked_seq: int
+    saved_turns: int = Field(description="Lines of the conversation saved into its document so far.")
+    unsaved_turns: int = Field(description="Lines waiting for the next save.")
+    acked_note: int = Field(description="The `seq` of the last note the client delivered.")
     checking: bool
     created_at: datetime
-    last_event_at: datetime | None = Field(default=None, description="When the client last sent an event.")
+    last_event_at: datetime | None = Field(default=None, description="When the client last sent something.")
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -221,27 +213,6 @@ class SavedTurn(BaseModel):
     timestamp: str
 
 
-class CheckLog(BaseModel):
-    """A check's entry in the session log: the moment judged and what came of it."""
-
-    trigger: str
-    moment_seq: int
-    moment: str
-    outcome: str
-    reason: str | None = None
-    error: str | None = None
-    ms: int | None = None
-    question: str | None = None
-    context: str | None = None
-    search_queries: list[str] | None = None
-    answer: str | None = None
-    abstained: bool | None = None
-    memory_ids: list[str] | None = None
-    # The reflect's token usage and its LLM call traces, as the engine reports them.
-    usage: dict[str, Any] | None = None
-    llm_calls: list[dict[str, Any]] | None = None
-
-
 NoteVerdict = Literal["used", "not_needed", "wrong"]
 
 
@@ -256,14 +227,28 @@ class NoteFeedback(BaseModel):
 
 
 class NoteLog(BaseModel):
-    """A note's entry in the session log."""
+    """A note as the session keeps it (the ``notes`` column)."""
 
+    seq: int = Field(description="Its position among the session's notes, from 1.")
+    number: int = Field(description="Its number in the bank.")
     text: str
-    trigger: str
-    check_seq: int
+    trigger: str = Field(description="What it answered: task, plan, command, edit or failure.")
     memory_ids: list[str]
     source: SessionNoteSource | None = None
-    # The note's number in the bank (also its row's note_number column).
-    number: int | None = None
+    created_at: datetime
+    handed_at: datetime | None = Field(default=None, description="When it first went back to the client.")
     # Set once the agent writes its line about the note (see sessions.service.note_feedback).
     feedback: NoteFeedback | None = None
+
+
+class SessionDetail(SessionSummary):
+    """One session: its summary, what the agent is working on, and every note with the agent's verdict."""
+
+    request: str = Field(default="", description="The user's latest request, as the watcher reads it.")
+    files: list[FileChange] = Field(default_factory=list, description="The files the work changed so far.")
+    checks: dict[str, int] = Field(
+        default_factory=dict,
+        description="How the checks ended, by outcome: `note`, `silent` (memory had nothing), `dropped` (the "
+        "decision model held the note back), `repeat`, `error`, and `skipped: <why>`.",
+    )
+    notes: list[NoteLog] = Field(description="Oldest first.")

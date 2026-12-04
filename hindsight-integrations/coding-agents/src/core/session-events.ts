@@ -33,11 +33,18 @@ export interface SessionOptions {
   observation_scopes?: unknown;
 }
 
+/** One file the agent changed, by name and size of change (`git diff --numstat`): no code. */
+export interface FileChange {
+  path: string;
+  added: number;
+  removed: number;
+}
+
 /** The body of one append. `state` is the working tree's latest snapshot, `ack` the last note
  *  this client handed over. */
 export interface SessionAppend {
   messages: SessionMessage[];
-  state?: { diff?: string };
+  state?: { files?: FileChange[] };
   turn_end?: boolean;
   ack: number;
   session?: SessionOptions;

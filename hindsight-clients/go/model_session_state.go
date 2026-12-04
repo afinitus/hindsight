@@ -19,7 +19,7 @@ var _ MappedNullable = &SessionState{}
 
 // SessionState struct for SessionState
 type SessionState struct {
-	Diff NullableString `json:"diff,omitempty"`
+	Files []FileChange `json:"files,omitempty"`
 }
 
 // NewSessionState instantiates a new SessionState object
@@ -39,46 +39,37 @@ func NewSessionStateWithDefaults() *SessionState {
 	return &this
 }
 
-// GetDiff returns the Diff field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *SessionState) GetDiff() string {
-	if o == nil || IsNil(o.Diff.Get()) {
-		var ret string
+// GetFiles returns the Files field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *SessionState) GetFiles() []FileChange {
+	if o == nil {
+		var ret []FileChange
 		return ret
 	}
-	return *o.Diff.Get()
+	return o.Files
 }
 
-// GetDiffOk returns a tuple with the Diff field value if set, nil otherwise
+// GetFilesOk returns a tuple with the Files field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 // NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *SessionState) GetDiffOk() (*string, bool) {
-	if o == nil {
+func (o *SessionState) GetFilesOk() ([]FileChange, bool) {
+	if o == nil || IsNil(o.Files) {
 		return nil, false
 	}
-	return o.Diff.Get(), o.Diff.IsSet()
+	return o.Files, true
 }
 
-// HasDiff returns a boolean if a field has been set.
-func (o *SessionState) HasDiff() bool {
-	if o != nil && o.Diff.IsSet() {
+// HasFiles returns a boolean if a field has been set.
+func (o *SessionState) HasFiles() bool {
+	if o != nil && !IsNil(o.Files) {
 		return true
 	}
 
 	return false
 }
 
-// SetDiff gets a reference to the given NullableString and assigns it to the Diff field.
-func (o *SessionState) SetDiff(v string) {
-	o.Diff.Set(&v)
-}
-// SetDiffNil sets the value for Diff to be an explicit nil
-func (o *SessionState) SetDiffNil() {
-	o.Diff.Set(nil)
-}
-
-// UnsetDiff ensures that no value is present for Diff, not even an explicit nil
-func (o *SessionState) UnsetDiff() {
-	o.Diff.Unset()
+// SetFiles gets a reference to the given []FileChange and assigns it to the Files field.
+func (o *SessionState) SetFiles(v []FileChange) {
+	o.Files = v
 }
 
 func (o SessionState) MarshalJSON() ([]byte, error) {
@@ -91,8 +82,8 @@ func (o SessionState) MarshalJSON() ([]byte, error) {
 
 func (o SessionState) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
-	if o.Diff.IsSet() {
-		toSerialize["diff"] = o.Diff.Get()
+	if o.Files != nil {
+		toSerialize["files"] = o.Files
 	}
 	return toSerialize, nil
 }

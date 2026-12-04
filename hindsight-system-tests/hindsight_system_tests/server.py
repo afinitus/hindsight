@@ -211,6 +211,9 @@ def stub_environment(stub_url: str) -> dict[str, str]:
         # private still fails, which is what keeps the guard under test.
         "HINDSIGHT_API_WEBHOOK_ALLOWED_HOSTS": "127.0.0.1",
         "HINDSIGHT_API_CONSOLIDATION_RECONCILE_INTERVAL_SECONDS": "5",
+        # A live session saves its conversation every 10 turn ends by default; a story is one or two
+        # turns, so it would only be saved when idle, ten minutes later.
+        "HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS": "1",
         # The knowledge banks' embedder reuses the memory banks' (the stub's lexical embeddings), so it
         # embeds text only: texts, and PDFs through their text layer.
         "HINDSIGHT_API_KB_EMBEDDINGS_PROVIDER": "text",

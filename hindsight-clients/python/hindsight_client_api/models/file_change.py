@@ -17,19 +17,20 @@ import pprint
 import re  # noqa: F401
 import json
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
-from typing import Any, ClassVar, Dict, List
-from hindsight_client_api.models.session_event import SessionEvent
+from pydantic import BaseModel, ConfigDict, Field
+from typing import Any, ClassVar, Dict, List, Optional
+from typing_extensions import Annotated
 from typing import Optional, Set
 from typing_extensions import Self
 
-class SessionEventsResponse(BaseModel):
+class FileChange(BaseModel):
     """
-    SessionEventsResponse
+    One file the work changed, by name and size of change: never its code.
     """ # noqa: E501
-    items: List[SessionEvent] = Field(description="Oldest first: poll again with `after` set to the last `seq`.")
-    checking: StrictBool
-    __properties: ClassVar[List[str]] = ["items", "checking"]
+    path: Annotated[str, Field(min_length=1, strict=True, max_length=1024)]
+    added: Optional[Annotated[int, Field(strict=True, ge=0)]] = Field(default=0, description="Lines added.")
+    removed: Optional[Annotated[int, Field(strict=True, ge=0)]] = Field(default=0, description="Lines removed.")
+    __properties: ClassVar[List[str]] = ["path", "added", "removed"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -49,7 +50,7 @@ class SessionEventsResponse(BaseModel):
 
     @classmethod
     def from_json(cls, json_str: str) -> Optional[Self]:
-        """Create an instance of SessionEventsResponse from a JSON string"""
+        """Create an instance of FileChange from a JSON string"""
         return cls.from_dict(json.loads(json_str))
 
     def to_dict(self) -> Dict[str, Any]:
@@ -70,18 +71,11 @@ class SessionEventsResponse(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
-        # override the default output from pydantic by calling `to_dict()` of each item in items (list)
-        _items = []
-        if self.items:
-            for _item_items in self.items:
-                if _item_items:
-                    _items.append(_item_items.to_dict())
-            _dict['items'] = _items
         return _dict
 
     @classmethod
     def from_dict(cls, obj: Optional[Dict[str, Any]]) -> Optional[Self]:
-        """Create an instance of SessionEventsResponse from a dict"""
+        """Create an instance of FileChange from a dict"""
         if obj is None:
             return None
 
@@ -89,8 +83,9 @@ class SessionEventsResponse(BaseModel):
             return cls.model_validate(obj)
 
         _obj = cls.model_validate({
-            "items": [SessionEvent.from_dict(_item) for _item in obj["items"]] if obj.get("items") is not None else None,
-            "checking": obj.get("checking")
+            "path": obj.get("path"),
+            "added": obj.get("added") if obj.get("added") is not None else 0,
+            "removed": obj.get("removed") if obj.get("removed") is not None else 0
         })
         return _obj
 

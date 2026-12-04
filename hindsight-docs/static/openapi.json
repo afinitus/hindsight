@@ -6592,7 +6592,7 @@
           "Sessions"
         ],
         "summary": "Append to a live session",
-        "description": "Send the messages of a live session since the last append, and get back Hindsight's notes. The session is created on its first append.\n\nSafe to retry: each message carries the client's own `id`, and a message already stored is skipped. Messages are stored in the order sent, after the session's earlier ones.\n\nWith `live` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append, or from `GET .../events`. `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.",
+        "description": "Send the messages of a live session since the last append, and get back Hindsight's notes. The session is created on its first append.\n\nSafe to retry: each message carries the client's own `id`, and a message already stored is skipped. Messages are stored in the order sent, after the session's earlier ones.\n\nWith `live` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append (one with no messages only fetches notes). `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.",
         "operationId": "append_session_events",
         "parameters": [
           {
@@ -6649,98 +6649,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SessionAppendResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "Sessions"
-        ],
-        "summary": "Read a session's log",
-        "description": "The session's log after position `after`, oldest first: the client's messages and Hindsight's checks, notes, handoffs and saves, in one order. Poll with `after` set to the last `seq` you saw to follow the session live.",
-        "operationId": "list_session_events",
-        "parameters": [
-          {
-            "name": "bank_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Bank Id"
-            }
-          },
-          {
-            "name": "session_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Session Id"
-            }
-          },
-          {
-            "name": "after",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "Return entries with a seq above this",
-              "default": 0,
-              "title": "After"
-            },
-            "description": "Return entries with a seq above this"
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "description": "Max entries to return. Values above 1000 are trimmed to 1000.",
-              "default": 200,
-              "title": "Limit"
-            },
-            "description": "Max entries to return. Values above 1000 are trimmed to 1000."
-          },
-          {
-            "name": "authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionEventsResponse"
                 }
               }
             }
@@ -6865,6 +6773,7 @@
           "Sessions"
         ],
         "summary": "Get a session",
+        "description": "The session's summary, the request the agent is working on, and its notes with what the agent made of each.",
         "operationId": "get_session",
         "parameters": [
           {
@@ -6908,7 +6817,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SessionSummary"
+                  "$ref": "#/components/schemas/SessionDetail"
                 }
               }
             }
@@ -6930,7 +6839,7 @@
           "Sessions"
         ],
         "summary": "Delete a session",
-        "description": "Delete the session and its log. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.",
+        "description": "Delete the session, with its notes and the turns not saved yet. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.",
         "operationId": "delete_session",
         "parameters": [
           {
@@ -12804,18 +12713,6 @@
             "title": "Mcp Server Instructions",
             "description": "Instructions sent to MCP clients in the initialize response when they connect to this bank"
           },
-          "session_learn_rules": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Session Learn Rules",
-            "description": "Learn rules (mental models) from the verdicts on a session's notes"
-          },
           "knowledge_banks": {
             "anyOf": [
               {
@@ -16432,6 +16329,36 @@
         ],
         "title": "FeaturesInfo",
         "description": "Feature flags indicating which capabilities are enabled."
+      },
+      "FileChange": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Path"
+          },
+          "added": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Added",
+            "description": "Lines added.",
+            "default": 0
+          },
+          "removed": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Removed",
+            "description": "Lines removed.",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "FileChange",
+        "description": "One file the work changed, by name and size of change: never its code."
       },
       "FileContentBlock": {
         "properties": {
@@ -21841,6 +21768,111 @@
         "title": "MinScores",
         "description": "Optional per-stage score floors for recall. Every floor is inclusive (``>=``).\n\nThe four floors act at two different levels, and the distinction decides what a\nreturned result is guaranteed to satisfy.\n\n``semantic`` and ``keyword`` are **retrieval-level** cutoffs pushed into their own\nSQL arm (overriding the global ``semantic_min_similarity`` / ``bm25_min_score``\nconfig for this request), so they prune weak matches before fusion. Each one\nconstrains **only the arm it names**. Recall fuses four arms \u2014 semantic, keyword,\ngraph and temporal \u2014 and a result reaches the response if *any* arm surfaced it,\nso a returned result may legitimately carry ``null`` for a stage it was not\nsurfaced by, and results reached through the graph or temporal arm carry neither\n``semantic`` nor ``keyword``. A *non-null* score always clears its floor \u2014 the\ngap is only ever a ``null``. Setting both does **not** restrict the response to\nresults that clear both: they are not a predicate over each fused result. This is\ndeliberate \u2014 an intersection would discard the strong single-arm matches that\nhybrid retrieval exists to find (a paraphrase with no lexical overlap, an exact\nidentifier the embedding scores poorly).\n\n``reranker`` and ``final`` are **post-query** filters applied to every scored\nresult after fusion and reranking, so these *are* per-result predicates: a\nreturned result always clears them. Use them, not the retrieval floors, to make\nrecall abstain on low-confidence queries.\n\nAny field left None imposes no floor; all-None (the default) means no score\nfiltering."
       },
+      "NoteFeedback": {
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "used",
+              "not_needed",
+              "wrong"
+            ],
+            "title": "Verdict",
+            "description": "used: it changed the work; not_needed: the agent already did it or it does not apply; wrong: its source does not say it, or it is outdated"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "description": "The agent's own words: what it did, or why not",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "verdict"
+        ],
+        "title": "NoteFeedback",
+        "description": "What the agent said a note did for its work, read from the line it writes about the note."
+      },
+      "NoteLog": {
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "title": "Seq",
+            "description": "Its position among the session's notes, from 1."
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number",
+            "description": "Its number in the bank."
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "trigger": {
+            "type": "string",
+            "title": "Trigger",
+            "description": "What it answered: task, plan, command, edit or failure."
+          },
+          "memory_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Memory Ids"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionNoteSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "handed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handed At",
+            "description": "When it first went back to the client."
+          },
+          "feedback": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoteFeedback"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "seq",
+          "number",
+          "text",
+          "trigger",
+          "memory_ids",
+          "created_at"
+        ],
+        "title": "NoteLog",
+        "description": "A note as the session keeps it (the ``notes`` column)."
+      },
       "ObservationIdSample": {
         "properties": {
           "count": {
@@ -24984,7 +25016,7 @@
                 "type": "null"
               }
             ],
-            "description": "A snapshot of the work after these messages, said by no one. Never saved into memory."
+            "description": "What the work looks like after these messages, said by no one. Never saved into memory."
           },
           "turn_end": {
             "type": "boolean",
@@ -25042,72 +25074,141 @@
         ],
         "title": "SessionAppendResponse"
       },
-      "SessionEvent": {
+      "SessionDetail": {
         "properties": {
-          "seq": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "live": {
+            "type": "boolean",
+            "title": "Live"
+          },
+          "retain": {
+            "type": "string",
+            "title": "Retain"
+          },
+          "message_count": {
             "type": "integer",
-            "title": "Seq"
+            "title": "Message Count",
+            "description": "Messages the client sent."
           },
-          "event_id": {
-            "type": "string",
-            "title": "Event Id"
+          "check_count": {
+            "type": "integer",
+            "title": "Check Count",
+            "description": "Moments the watcher checked against memory."
           },
-          "source": {
-            "type": "string",
-            "enum": [
-              "client",
-              "hindsight"
-            ],
-            "title": "Source",
-            "description": "`client`: an event the client sent. `hindsight`: Hindsight's own entry: a `check`, a `note`, or a `save` of the conversation into its document."
+          "note_count": {
+            "type": "integer",
+            "title": "Note Count"
           },
-          "kind": {
-            "type": "string",
-            "title": "Kind"
+          "credit_count": {
+            "type": "integer",
+            "title": "Credit Count",
+            "description": "Notes the agent told the user it used, each counted once: assistant lines carrying `**Thanks to Hindsight thought #<note number>**`."
+          },
+          "dismissed_count": {
+            "type": "integer",
+            "title": "Dismissed Count",
+            "description": "Notes the agent told the user it did not need or found wrong, each counted once: assistant lines carrying `\ud83e\udde0 Hindsight thought #<note number> \u2014 ...`."
+          },
+          "saved_turns": {
+            "type": "integer",
+            "title": "Saved Turns",
+            "description": "Lines of the conversation saved into its document so far."
+          },
+          "unsaved_turns": {
+            "type": "integer",
+            "title": "Unsaved Turns",
+            "description": "Lines waiting for the next save."
+          },
+          "acked_note": {
+            "type": "integer",
+            "title": "Acked Note",
+            "description": "The `seq` of the last note the client delivered."
+          },
+          "checking": {
+            "type": "boolean",
+            "title": "Checking"
           },
           "created_at": {
             "type": "string",
             "format": "date-time",
             "title": "Created At"
           },
-          "payload": {
+          "last_event_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Event At",
+            "description": "When the client last sent something."
+          },
+          "metadata": {
             "additionalProperties": true,
             "type": "object",
-            "title": "Payload"
-          }
-        },
-        "type": "object",
-        "required": [
-          "seq",
-          "event_id",
-          "source",
-          "kind",
-          "created_at",
-          "payload"
-        ],
-        "title": "SessionEvent"
-      },
-      "SessionEventsResponse": {
-        "properties": {
-          "items": {
+            "title": "Metadata"
+          },
+          "request": {
+            "type": "string",
+            "title": "Request",
+            "description": "The user's latest request, as the watcher reads it.",
+            "default": ""
+          },
+          "files": {
             "items": {
-              "$ref": "#/components/schemas/SessionEvent"
+              "$ref": "#/components/schemas/FileChange"
             },
             "type": "array",
-            "title": "Items",
-            "description": "Oldest first: poll again with `after` set to the last `seq`."
+            "title": "Files",
+            "description": "The files the work changed so far."
           },
-          "checking": {
-            "type": "boolean",
-            "title": "Checking"
+          "checks": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Checks",
+            "description": "How the checks ended, by outcome: `note`, `silent` (memory had nothing), `dropped` (the decision model held the note back), `repeat`, `error`, and `skipped: <why>`."
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/NoteLog"
+            },
+            "type": "array",
+            "title": "Notes",
+            "description": "Oldest first."
           }
         },
         "type": "object",
         "required": [
-          "items",
-          "checking"
+          "session_id",
+          "document_id",
+          "live",
+          "retain",
+          "message_count",
+          "check_count",
+          "note_count",
+          "credit_count",
+          "dismissed_count",
+          "saved_turns",
+          "unsaved_turns",
+          "acked_note",
+          "checking",
+          "created_at",
+          "notes"
         ],
-        "title": "SessionEventsResponse"
+        "title": "SessionDetail",
+        "description": "One session: its summary, what the agent is working on, and every note with the agent's verdict."
       },
       "SessionListResponse": {
         "properties": {
@@ -25225,12 +25326,12 @@
           "seq": {
             "type": "integer",
             "title": "Seq",
-            "description": "Its position in the log: acknowledge it by sending it back as `ack`."
+            "description": "Its position among the session's notes: acknowledge it by sending it back as `ack`."
           },
           "number": {
             "type": "integer",
             "title": "Number",
-            "description": "Its number in the bank: what the agent is shown and names in its reply, and what finds the session again. Notes written before numbering have their seq."
+            "description": "Its number in the bank: what the agent is shown and names in its reply, and what finds the session again."
           },
           "text": {
             "type": "string",
@@ -25254,7 +25355,7 @@
           "text"
         ],
         "title": "SessionNote",
-        "description": "A note for the agent. What Hindsight checked and the memories it used are in the session's\nevent log (the note's `note` entry and its `check`)."
+        "description": "A note for the agent."
       },
       "SessionNoteSource": {
         "properties": {
@@ -25330,7 +25431,7 @@
               }
             ],
             "title": "Retain",
-            "description": "When the conversation is saved into its document: at the end of each turn and when the session goes idle (`turns`, the default), only when the session goes idle (`idle`: one extraction for the whole session), or never (`off`)."
+            "description": "When the conversation is saved into its document: every few turns (the server's `HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS`, 10 by default) and when the session goes idle (`turns`, the default), only when the session goes idle (`idle`: one extraction for the whole session), or never (`off`)."
           },
           "tags": {
             "anyOf": [
@@ -25422,17 +25523,21 @@
       },
       "SessionState": {
         "properties": {
-          "diff": {
+          "files": {
             "anyOf": [
               {
-                "type": "string"
+                "items": {
+                  "$ref": "#/components/schemas/FileChange"
+                },
+                "type": "array",
+                "maxItems": 500
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Diff",
-            "description": "For a coding agent: the `git diff` of everything it changed so far. An edit is checked against it."
+            "title": "Files",
+            "description": "For a coding agent: the files it changed so far, with lines added and removed (as `git diff --numstat` prints them). Names and counts only, no code: a check reads which files the work touches."
           }
         },
         "type": "object",
@@ -25456,13 +25561,15 @@
             "type": "string",
             "title": "Retain"
           },
-          "event_count": {
+          "message_count": {
             "type": "integer",
-            "title": "Event Count"
+            "title": "Message Count",
+            "description": "Messages the client sent."
           },
           "check_count": {
             "type": "integer",
-            "title": "Check Count"
+            "title": "Check Count",
+            "description": "Moments the watcher checked against memory."
           },
           "note_count": {
             "type": "integer",
@@ -25471,24 +25578,27 @@
           "credit_count": {
             "type": "integer",
             "title": "Credit Count",
-            "description": "Notes the agent told the user it used, each counted once: assistant lines carrying `From Hindsight memory (live session #<note seq>)` or `**Thanks to Hindsight thought #<note seq>**`."
+            "description": "Notes the agent told the user it used, each counted once: assistant lines carrying `**Thanks to Hindsight thought #<note number>**`."
           },
           "dismissed_count": {
             "type": "integer",
             "title": "Dismissed Count",
-            "description": "Notes the agent told the user it did not need, each counted once: assistant lines carrying `Hindsight note (live session #<note seq>)` or `Hindsight thought #<note seq>, set aside` / `, already done`."
+            "description": "Notes the agent told the user it did not need or found wrong, each counted once: assistant lines carrying `\ud83e\udde0 Hindsight thought #<note number> \u2014 ...`."
           },
-          "last_seq": {
+          "saved_turns": {
             "type": "integer",
-            "title": "Last Seq"
+            "title": "Saved Turns",
+            "description": "Lines of the conversation saved into its document so far."
           },
-          "saved_seq": {
+          "unsaved_turns": {
             "type": "integer",
-            "title": "Saved Seq"
+            "title": "Unsaved Turns",
+            "description": "Lines waiting for the next save."
           },
-          "acked_seq": {
+          "acked_note": {
             "type": "integer",
-            "title": "Acked Seq"
+            "title": "Acked Note",
+            "description": "The `seq` of the last note the client delivered."
           },
           "checking": {
             "type": "boolean",
@@ -25510,7 +25620,7 @@
               }
             ],
             "title": "Last Event At",
-            "description": "When the client last sent an event."
+            "description": "When the client last sent something."
           },
           "metadata": {
             "additionalProperties": true,
@@ -25524,14 +25634,14 @@
           "document_id",
           "live",
           "retain",
-          "event_count",
+          "message_count",
           "check_count",
           "note_count",
           "credit_count",
           "dismissed_count",
-          "last_seq",
-          "saved_seq",
-          "acked_seq",
+          "saved_turns",
+          "unsaved_turns",
+          "acked_note",
           "checking",
           "created_at"
         ],

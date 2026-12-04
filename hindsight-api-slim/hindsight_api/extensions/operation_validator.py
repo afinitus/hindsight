@@ -516,7 +516,6 @@ class BankReadOperation(StrEnum):
     LIST_MENTAL_MODELS = "list_mental_models"
     LIST_OBSERVATION_SCOPES = "list_observation_scopes"
     LIST_OPERATIONS = "list_operations"
-    LIST_SESSION_EVENTS = "list_session_events"
     LIST_SESSIONS = "list_sessions"
     LIST_TAGS = "list_tags"
     LIST_WEBHOOK_DELIVERIES = "list_webhook_deliveries"

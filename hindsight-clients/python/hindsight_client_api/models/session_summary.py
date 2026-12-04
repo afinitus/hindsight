@@ -31,19 +31,19 @@ class SessionSummary(BaseModel):
     document_id: StrictStr
     live: StrictBool
     retain: StrictStr
-    event_count: StrictInt
-    check_count: StrictInt
+    message_count: StrictInt = Field(description="Messages the client sent.")
+    check_count: StrictInt = Field(description="Moments the watcher checked against memory.")
     note_count: StrictInt
-    credit_count: StrictInt = Field(description="Notes the agent told the user it used, each counted once: assistant lines carrying `From Hindsight memory (live session #<note seq>)` or `**Thanks to Hindsight thought #<note seq>**`.")
-    dismissed_count: StrictInt = Field(description="Notes the agent told the user it did not need, each counted once: assistant lines carrying `Hindsight note (live session #<note seq>)` or `Hindsight thought #<note seq>, set aside` / `, already done`.")
-    last_seq: StrictInt
-    saved_seq: StrictInt
-    acked_seq: StrictInt
+    credit_count: StrictInt = Field(description="Notes the agent told the user it used, each counted once: assistant lines carrying `**Thanks to Hindsight thought #<note number>**`.")
+    dismissed_count: StrictInt = Field(description="Notes the agent told the user it did not need or found wrong, each counted once: assistant lines carrying `🧠 Hindsight thought #<note number> — ...`.")
+    saved_turns: StrictInt = Field(description="Lines of the conversation saved into its document so far.")
+    unsaved_turns: StrictInt = Field(description="Lines waiting for the next save.")
+    acked_note: StrictInt = Field(description="The `seq` of the last note the client delivered.")
     checking: StrictBool
     created_at: datetime
     last_event_at: Optional[datetime] = None
     metadata: Optional[Dict[str, Any]] = None
-    __properties: ClassVar[List[str]] = ["session_id", "document_id", "live", "retain", "event_count", "check_count", "note_count", "credit_count", "dismissed_count", "last_seq", "saved_seq", "acked_seq", "checking", "created_at", "last_event_at", "metadata"]
+    __properties: ClassVar[List[str]] = ["session_id", "document_id", "live", "retain", "message_count", "check_count", "note_count", "credit_count", "dismissed_count", "saved_turns", "unsaved_turns", "acked_note", "checking", "created_at", "last_event_at", "metadata"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -105,14 +105,14 @@ class SessionSummary(BaseModel):
             "document_id": obj.get("document_id"),
             "live": obj.get("live"),
             "retain": obj.get("retain"),
-            "event_count": obj.get("event_count"),
+            "message_count": obj.get("message_count"),
             "check_count": obj.get("check_count"),
             "note_count": obj.get("note_count"),
             "credit_count": obj.get("credit_count"),
             "dismissed_count": obj.get("dismissed_count"),
-            "last_seq": obj.get("last_seq"),
-            "saved_seq": obj.get("saved_seq"),
-            "acked_seq": obj.get("acked_seq"),
+            "saved_turns": obj.get("saved_turns"),
+            "unsaved_turns": obj.get("unsaved_turns"),
+            "acked_note": obj.get("acked_note"),
             "checking": obj.get("checking"),
             "created_at": obj.get("created_at"),
             "last_event_at": obj.get("last_event_at"),

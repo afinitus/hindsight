@@ -111,6 +111,7 @@ hindsight_client_api/models/extracted_fact.py
 hindsight_client_api/models/extracted_fact_attachment.py
 hindsight_client_api/models/extraction_chunk.py
 hindsight_client_api/models/features_info.py
+hindsight_client_api/models/file_change.py
 hindsight_client_api/models/file_content_block.py
 hindsight_client_api/models/file_retain_response.py
 hindsight_client_api/models/graph_data_response.py
@@ -190,6 +191,8 @@ hindsight_client_api/models/mental_model_trigger_output.py
 hindsight_client_api/models/min_scores.py
 hindsight_client_api/models/model_not.py
 hindsight_client_api/models/not1.py
+hindsight_client_api/models/note_feedback.py
+hindsight_client_api/models/note_log.py
 hindsight_client_api/models/observation_id_sample.py
 hindsight_client_api/models/observation_scope.py
 hindsight_client_api/models/observation_scopes.py
@@ -240,8 +243,7 @@ hindsight_client_api/models/retry_operation_response.py
 hindsight_client_api/models/run_setting_model.py
 hindsight_client_api/models/session_append_request.py
 hindsight_client_api/models/session_append_response.py
-hindsight_client_api/models/session_event.py
-hindsight_client_api/models/session_events_response.py
+hindsight_client_api/models/session_detail.py
 hindsight_client_api/models/session_list_response.py
 hindsight_client_api/models/session_message.py
 hindsight_client_api/models/session_note.py

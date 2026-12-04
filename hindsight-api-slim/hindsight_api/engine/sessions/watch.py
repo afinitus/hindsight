@@ -11,10 +11,10 @@ last steps, the request it is working on, and the moment waiting to be checked. 
 - ``failure``: a command or tool that failed.
 
 Each checked moment is ONE reflect call with ``abstain``: the decision model settles most moments
-silently with no LLM call, and a note is written from the memory it picked otherwise. The rules
-around that call are the ones the sde-bench watcher measured (33 tasks x 3 runs, every task solved
-on the first try): never the same memory twice, at most ``MAX_NOTES`` per request, the same
-situation never judged twice, a heads-up does not use its memory up.
+silently with no LLM call, and a note is written from the memory it picked otherwise. A written note
+then goes to the decision model once more (``GATE_QUESTION``): is it worth interrupting the agent for?
+The fixed rules around those calls are exact ones, not judgement: never the same note or the same
+memory twice, at most ``MAX_NOTES`` per request, the same situation never judged twice, no credential.
 
 Pure functions over plain data: no I/O, so the same code runs in the append request (reading new
 events into the state) and in the worker (checking the moment). Ported from the coding-agents
@@ -31,6 +31,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from .models import FileChange
+
 Trigger = Literal["task", "plan", "command", "edit", "failure"]
 
 # A heads-up needs a request that says what it is about. "/ship-it", "obs cleanup?" or a bare issue link
@@ -44,9 +46,6 @@ _WORK_WORD = re.compile(r"[^\W_][\w'-]*")
 # reflect's own 0.9: in beta every irrelevant heads-up scored 0.5-0.89, every one that changed the
 # agent's work 0.41 or less. Conflict checks keep reflect's bar: there the two overlapped.
 HEADSUP_ABSTAIN_AT = 0.5
-# A note sharing this much of its words with one the agent set aside says the same rule again. Lower
-# than the repeat guard's 0.6: the beta rewordings of a set-aside rule measured 0.4-0.55.
-SET_ASIDE_OVERLAP = 0.4
 SET_ASIDE_KEPT = 20
 # Scheduled jobs: 8 of 37 bad notes in beta told a job what its own instruction file already said, or
 # what that file makes an exception to, because the check saw only "Read JOB.md and do what it says".
@@ -71,14 +70,6 @@ BUSY_RETRY_S = 10
 BUSY_HOST_RETRY_S = 30
 # ...for at most this long since the moment was made; then the check runs on the loaded host.
 BUSY_HOST_MAX_WAIT_S = 300
-# Words in a heads-up's "Before you change <X>" that name no code of their own.
-_GENERIC_TARGET_WORDS = frozenset(
-    "code handling change changes rule rules workflow workflows documentation installation deployment "
-    "procedure issue invoke plugin interaction native chat lookup organization admission cleanup side "
-    "serve test tests fixtures repair deletion routing development release default defaults".split()
-)
-# "default" joined after "enable it by default" matched "the dev-alpha multi-loop default" (beta: the
-# request meant memlake's indexer loops; the agent set the heads-up aside).
 # Per user request, not per session: a benchmark session is one task, but a real one runs for days
 # across many requests, and a per-session cap left a session silent for hours after three notes
 # (two of them wrong) — 49 checks an hour skipped as "note limit reached" (beta, 2026-10-22).
@@ -88,8 +79,8 @@ JUDGED_KEYS = 200
 # Tool calls waiting for their result. Bounded: a client that never sends results must not grow
 # the state without end.
 OPEN_TOOL_CALLS = 64
-# The change so far, as the client last sent it. Bounded the same way the situation cuts it.
-DIFF_CAP = 64_000
+# The files changed so far, as the client last sent them: names and line counts, never code.
+FILES_KEPT = 200
 
 # A moment's weight when several arrive before the watcher is free: the heaviest, latest one wins.
 PRIORITY: dict[str, int] = {"task": 0, "plan": 1, "failure": 2, "command": 3, "edit": 3}
@@ -210,21 +201,18 @@ class WatchState(BaseModel):
     # hid what the session was for. In beta a conflict check saw only "ok continue your work" and held
     # an old rule against the change the first request asked for.
     earlier_goals: list[str] = Field(default_factory=list)
-    diff: str = ""
+    files: list[FileChange] = Field(default_factory=list)
     sent: list[str] = Field(default_factory=list)
     evidence_sent: list[str] = Field(default_factory=list)
     judged: list[str] = Field(default_factory=list)
     # The notes (by seq) the agent told the user it used, and the ones it said it did not need.
-    # The conflicts already sent (text): the same rule comes back under new memory ids as the
-    # session's saves are consolidated, so the id guard alone let it through again.
-    conflicts: list[str] = Field(default_factory=list)
     credited: list[int] = Field(default_factory=list)
     dismissed: list[int] = Field(default_factory=list)
     # Notes sent since the user's latest request: what MAX_NOTES caps.
     request_notes: int = 0
-    # The notes the agent set aside (their text): the check is told not to raise them again, and a
-    # note mostly saying the same is dropped. In beta one rule the agent had set aside twice ("only my
-    # suggestion") came back a third time, reworded each time past the repeat guard.
+    # The notes the agent set aside (their text): the check and the gate are told not to raise them
+    # again. In beta one rule the agent had set aside twice ("only my suggestion") came back a third
+    # time, reworded each time.
     set_aside: list[str] = Field(default_factory=list)
     # The set-aside notes the agent called wrong. Those stay muted whatever comes; one it set aside
     # because it was already doing it does not mute a conflict, when the work later breaks that rule.
@@ -236,14 +224,10 @@ class WatchState(BaseModel):
     last_command_check: str = ""
     # Whether the notes earlier runs of the same request set aside were taken over (see the service).
     inherited: bool = False
-    # Notes (by seq) whose verdict has not been weighed for a rule yet (see sessions/learn.py).
-    learn_pending: list[int] = Field(default_factory=list)
-    # User replies (by seq) not weighed yet as a correction to learn from (see sessions/learn.py).
-    learn_corrections: list[int] = Field(default_factory=list)
 
 
 class Step(BaseModel):
-    kind: Literal["ask", "say", "tool", "result", "state", "end"]
+    kind: Literal["ask", "say", "tool", "result", "end"]
     text: str = ""
     id: str = ""
     tool: str = ""
@@ -255,7 +239,7 @@ class Moment(BaseModel):
     trigger: Trigger
     text: str
     recent: list[str]
-    diff: str
+    files: list[FileChange] = Field(default_factory=list)
     seq: int = 0
 
 
@@ -287,10 +271,6 @@ def step_of(kind: str, role: str, event: dict[str, Any]) -> Step | None:
             text=_clip(text, RESULT_CAP),
             error=bool(event.get("is_error")),
         )
-    if kind == "state":
-        data = event.get("data") or {}
-        if isinstance(data, dict) and isinstance(data.get("diff"), str):
-            return Step(kind="state", text=data["diff"])
     if kind == "turn_end":
         return Step(kind="end")
     return None
@@ -308,20 +288,6 @@ def tool_family(name: str) -> Literal["edit", "command", "other"]:
     return "other"
 
 
-def headsup_names_other_code(note: str, request: str) -> bool:
-    """Whether a heads-up ("Before you change X: ...") is about code the request never mentions. The
-    answer model guesses which code the request will change; in beta every heads-up whose X shared no
-    word with the request was irrelevant or only confirmed (10 of 10), while all 11 that changed the
-    agent's work named something the request did (a prefix is enough: "cataglog" for "catalog")."""
-    m = re.match(r"\s*Before you change (.+?):", note)
-    if not m:
-        return False
-    words = {w.lower() for w in re.findall(r"[A-Za-z][A-Za-z0-9]*", m.group(1))} - _GENERIC_TARGET_WORDS
-    words = {w for w in words if len(w) >= 4}
-    req = request.lower()
-    return bool(words) and not any(w[:5] in req for w in words)
-
-
 def _file_the_request_names(goal: str, target: str) -> str:
     """The file the request names that this tool call read, or ""."""
     for path in REQUEST_FILE.findall(goal):
@@ -335,7 +301,8 @@ def _target(inp: dict[str, Any]) -> str:
 
 
 def _edit_text(inp: dict[str, Any]) -> str:
-    """An edit in words when there is no diff: the file and its new text."""
+    """An edit in words: the file and its new text, as the edit call carries it. Judged in the moment
+    and never stored: the session keeps no code."""
     new = next((inp[k] for k in EDIT_TEXT_KEYS if isinstance(inp.get(k), str) and inp[k].strip()), "")
     return f"Change to {_target(inp)}:\n{new}"[:3000] if new else ""
 
@@ -349,9 +316,6 @@ def read_step(state: WatchState, step: Step, seq: int = 0) -> None:
     said = ""
     trigger: Trigger | None = None
     text = ""
-    if step.kind == "state":
-        state.diff = step.text[:DIFF_CAP]
-        return
     if step.kind == "end":
         # The turn is over, so the assistant's last words describe work it has finished ("All tests
         # pass. I changed..."): there is nothing left for a note to change before the next turn, and
@@ -406,7 +370,8 @@ def read_step(state: WatchState, step: Step, seq: int = 0) -> None:
             said = "the agent was given the watcher's note"
         elif tool_family(tool) == "edit":
             said = f"agent edited {_target(inp)}"
-            # Judged by the client's diff when it sends one (a `state`), else by the edit's own text.
+            # Judged by the edit's own text. A client's full `git diff` came first; it was 64% of the
+            # sessions' storage in beta and is no longer sent (the client sends file names and counts).
             trigger, text = "edit", _edit_text(inp)
         elif (step.error or FAILED.search(step.text)) and not ENV_TROUBLE.search(step.text):
             said = f"it failed: {step.text[-300:]}"
@@ -435,23 +400,16 @@ def take_moment(state: WatchState) -> Moment | None:
     if p is None:
         return None
     state.pending = None
-    return Moment(trigger=p.trigger, text=p.text, recent=list(state.recent), diff=state.diff, seq=p.seq)
+    return Moment(trigger=p.trigger, text=p.text, recent=list(state.recent), files=list(state.files), seq=p.seq)
 
 
-def query_from_diff(diff: str, cap: int = 1500) -> str:
-    """A diff as a search: the files and functions touched, then the changed lines."""
-    files: list[str] = []
-    funcs: list[str] = []
-    lines: list[str] = []
-    for line in diff.split("\n"):
-        if line.startswith("+++ b/"):
-            files.append(line[6:])
-        elif line.startswith("@@"):
-            funcs.append(line.split("@@")[-1].strip())
-        elif line[:1] in ("+", "-") and not line.startswith(("+++", "---")) and line[1:].strip():
-            lines.append(line.strip())
-    q = f"Change to {', '.join(files)} ({'; '.join(f for f in funcs if f)}):\n" + "\n".join(lines)
-    return q[:cap]
+def read_files(state: WatchState, files: list[FileChange]) -> None:
+    """The client's latest list of changed files replaces the last one."""
+    state.files = files[:FILES_KEPT]
+
+
+def files_line(files: list[FileChange]) -> str:
+    return ", ".join(f"{f.path} (+{f.added} -{f.removed})" for f in files[:40])
 
 
 # A command or plan is searched by its first 300 chars: the program and its target. At 1500 chars a
@@ -463,10 +421,10 @@ COMMAND_QUERY_CAP = 300
 def search_queries(m: Moment) -> list[str]:
     """What the moment searches. A request is searched by its sentences naming code, then its
     paragraphs: as one query, a harness's boilerplate (role, rules, "work efficiently") outweighed the
-    request and the heads-up never saw the decision. An edit is searched by its diff in words,
+    request and the heads-up never saw the decision. An edit is searched by its file and new text,
     anything else by its own text."""
-    if m.trigger == "edit" and m.diff.strip():
-        return [query_from_diff(m.diff)]
+    if m.trigger == "edit":
+        return [m.text[:1500]]
     if m.trigger != "task":
         return [m.text[:COMMAND_QUERY_CAP]]
     paras = [p.strip() for p in re.split(r"\n\s*\n", m.text) if len(p.strip()) >= 40]
@@ -480,17 +438,8 @@ def search_queries(m: Moment) -> list[str]:
     return queries or [m.text[:1500]]
 
 
-def _clip_diff(diff: str, cap: int) -> str:
-    return diff if len(diff) <= cap else f"{diff[:cap]}\n... (diff cut at {cap} chars)"
-
-
 def question(m: Moment) -> str:
     return HEADSUP_Q if m.trigger == "task" else CONFLICT_Q
-
-
-def _by_diff(m: Moment) -> bool:
-    """An edit is judged by the client's diff of the whole change when there is one."""
-    return m.trigger == "edit" and bool(m.diff.strip())
 
 
 def situation(
@@ -507,14 +456,14 @@ def situation(
         # Not for a heads-up: it is about the new request alone.
         if earlier_goals:
             parts.insert(0, "EARLIER IN THIS SESSION I ASKED (still part of my request):\n" + "\n".join(earlier_goals))
-        doing = _clip_diff(m.diff, 6000) if _by_diff(m) else m.text[:3000]
-        parts.append(f"WHAT I JUST DID ({m.trigger}):\n{doing}")
+        parts.append(f"WHAT I JUST DID ({m.trigger}):\n{m.text[:3000]}")
         if m.recent:
             parts.append("MY RECENT STEPS:\n" + "\n".join(m.recent[-8:]))
-        # The change so far is not shown for a command or a plan: each edit is judged by its own diff
-        # when it is made. Shown, every later command re-judged it, and one session got the same rule
-        # about one edited file, reworded, on 48 commands in an hour (beta); the repeat guard held them
-        # all back, but each cost an answer call.
+        # Which files the work changed, not how: an edit is judged by its own text when it is made.
+        # The whole change shown on every command re-judged it, and one session got the same rule
+        # about one edited file, reworded, on 48 commands in an hour (beta).
+        if m.files:
+            parts.append("FILES I CHANGED SO FAR: " + files_line(m.files))
     if request_file:
         # Current, so it wins: in beta a check holding a job's file ("5 GiB since the last run") still
         # cited an older memory of the same job ("10 GiB") against the run.
@@ -530,11 +479,8 @@ def situation(
 
 
 def moment_key(m: Moment) -> str:
-    """The same situation is never judged twice (an edit is its diff)."""
-    return hashlib.sha1(
-        json.dumps([m.trigger, "" if _by_diff(m) else m.text.strip(), m.diff.strip()]).encode(),
-        usedforsecurity=False,
-    ).hexdigest()
+    """The same situation is never judged twice."""
+    return hashlib.sha1(json.dumps([m.trigger, m.text.strip()]).encode(), usedforsecurity=False).hexdigest()
 
 
 # A check needs CPU for its search and rerank. On an overloaded host it times out anyway (beta: 75 of
@@ -561,60 +507,13 @@ def skip_reason(state: WatchState, m: Moment, *, busy_ok: bool = False) -> str |
         return "note limit reached"
     if m.trigger == "task" and len(_WORK_WORD.findall(_SLASH_OR_URL.sub(" ", m.text))) < MIN_REQUEST_WORDS:
         return "request names no work"
-    if not (m.diff if _by_diff(m) else m.text).strip():
+    if not m.text.strip():
         return "nothing to judge"
     key = moment_key(m)
     if key in state.judged:
         return "already judged"
     state.judged = [*state.judged, key][-JUDGED_KEYS:]
     return None
-
-
-# An answer that says there is nothing to say. Questions ask for an empty reply then, but after the
-# switch to Gemma 4 one came back as "No conflict. The user's log entry ... is consistent with ..." and
-# went out as a thought.
-# Also the long way of saying it ("Nothing in memory genuinely explains this symptom.", beta: two
-# delivered in one minute to the same memlake session).
-NOTHING_TO_SAY = re.compile(
-    r"^\W*(no conflicts?\b|no (relevant |applicable )?(decisions?|information|memory|memories|evidence|rules?)\b|(nothing|none)\W*$"
-    r"|(nothing|no memory|no memories|none of (the|these) memories)\b( \w+){0,4} (explains?|answers?|applies|appl(y|ies) to|is relevant|are relevant|matters?)\b)",
-    re.I,
-)
-# The same said in a whole sentence ("The user is not contradicting any decision; ... aligns with the
-# recorded rule", beta 03:15; "You are following your request to update the pricing ...", 13:36): judged
-# on the first sentence only, so "X is consistent, but Y breaks
-# the rule" in a later one still goes out.
-AGREES_WITH_RULE = re.compile(
-    r"\b(not|no|nothing|never) (a |an |any )?(contradict|conflict)\w*|\bnothing (in|about)( \w+){1,3} (contradicts?|conflicts?)\b|\b(is|are|stays?|remains?) consistent with\b|\b(aligns?|aligning) with\b|\b(implements|meets|satisfies|fulfils|fulfills) the (\w+ ){0,2}(requirement|rule|decision)s?\b"
-    # "your", "the" or a file name ("following JOB.md rule 47"); "you correctly ..." only praises.
-    r"|\b(are|is) (already )?following \S+( \S+){0,2} (request|decision|rule|instruction|design|plan|spec|standard|convention)s?\b"
-    r"|\b(this |it |which )?follows \S+( \S+){0,3} (request|decision|rule|instruction|design|standard|convention)s?\b|\byou correctly\b|\byou (have )?followed\b|\bmatch(es)? your (\w+ ){0,2}(request|instruction)s?\b"
-    # Our own rule said back ("the request ... is the newest decision, which supersedes ..."): agreement.
-    r"|\b(request|instruction)\b[^\n]{0,80}?\b(is the newest decision|supersedes|overrides)\b"
-    r"|\b(superseded|overridden|replaced) by your (\w+ ){0,2}(request|instruction)s?\b",
-    re.I,
-)
-
-
-MIN_NOTE_WORDS = 3  # "Retries stay at 7." is a whole rule
-# A plain word, not a literal: no "=", "/", "$", "_" or digits in it.
-_PROSE_WORD = re.compile(r"(?<![\w=/$.-])[A-Za-z][a-z']+(?![\w=/$.-])")
-
-# A conflict word the note itself negates claims nothing ("cannot contradict", "does not violate").
-NEGATED_CLAIM = re.compile(
-    r"\b(?:cannot|can't|does not|doesn't|do not|don't|did not|didn't|is not|isn't|not|never)\s+(?:\w+\s+){0,2}?"
-    r"(?:contradict|conflict|violat|break|require)\w*"
-    # "not a code or configuration change that violates project rules" negates the claim too (beta,
-    # 2026-11-08: its "violates" read as a conflict and "There is no conflict. ..." went out as a note).
-    r"|\bnot\s+(?:an?\s+)?(?:\w+\s+){0,5}?(?:that|which)\s+(?:\w+\s+)?(?:contradict|conflict|violat|break)\w*",
-    re.I,
-)
-CLAIMS_CONFLICT = re.compile(
-    # "did not require" claims nothing: only an unnegated "requires" does. "but" was a claim word
-    # too, until a praise note's own facts ("moves ~610 banks/hour, but 80% are small") kept it.
-    r"\b(contradicts?|conflicts? with|violat\w*|breaks?|must not|should not|instead of|(?<!not )requires?)\b",
-    re.I,
-)
 
 
 # The reflect prompt forbids memory ids, yet a small model still cites them ("(REF-ID:
@@ -636,110 +535,74 @@ _SECRET = re.compile(
 )
 
 
-# "Your code uses `X`", "the change sets `X`": a claim about what the work holds, with the code quoted.
-WORK_HAS = re.compile(
-    r"\b(?:your|my|the) (?:code|change|edit|fix|work|implementation|function)\s+"
-    r"(?:still |now )?(?:uses|has|keeps|sets|does|returns|calls|checks)\s+`([^`]{4,})`",
-    re.IGNORECASE,
-)
+def carries_secret(text: str) -> bool:
+    return bool(_SECRET.search(text))
 
 
-def _squash(s: str) -> str:
-    return re.sub(r"\s+", "", s)
-
-
-def defends_removed_code(m: Moment, quote: str) -> bool:
-    """Whether a conflict's only evidence is the code the edit takes out: its quote is a line a commit
-    added, and the edit's diff removes that same line. That says the code was there, not that anyone
-    decided it. On sdebench (2026-11-24) such notes held up the regression's own line as "the recorded
-    implementation" (dedupe-amended) and "the latest decision" (parseflag), against the fix."""
-    if m.trigger != "edit" or not quote.startswith("+") or len(_squash(quote[1:])) < 8:
-        return False
-    removed = {_squash(ln[1:]) for ln in m.diff.splitlines() if ln.startswith("-") and not ln.startswith("---")}
-    return _squash(quote[1:]) in removed
-
-
-def accept_note(state: WatchState, m: Moment, text: str, memory_ids: list[str]) -> bool:
-    """Whether a note reaches the agent, recording it when it does: never the same memory twice.
-    A heads-up does not use its memory up: going against it later is still worth saying."""
-    if _SECRET.search(text):
-        return False
-    # The agreement can come after a sentence that only narrates the step ("The user is adding scenarios
-    # to test_consolidation.py. This aligns with the rule ...", beta 11:22): look at the first two, and
-    # keep the note when it also claims a real conflict ("X is fine, but Y breaks the rule").
-    lead = " ".join(re.split(r"(?<=[.;!?])\s", text.strip(), maxsplit=2)[:2])
-    if not text.strip() or NOTHING_TO_SAY.match(text):
-        return False
-    # A bare literal is no note: "AMB_RECALL_MAX_CHUNK_TOKENS=0" or a lone shell loop came back with
-    # no word on what rule it stands for or why (beta), and the agent can't act on that.
-    if len(_PROSE_WORD.findall(re.sub(r"`[^`]*`", " ", text))) < MIN_NOTE_WORDS:
-        return False
-    # Code the note says the work has must be in the work: on sdebench dedupe-amended (2026-11-23)
-    # "Your code uses `(rec["email"], rec["updated"])`" quoted the regression commit's line, the
-    # agent's code no longer had it, and the agent called the note wrong.
-    work = _squash(" ".join([m.text, m.diff, *m.recent]))
-    if m.trigger != "task" and any(_squash(c) not in work for c in WORK_HAS.findall(text)):
-        return False
-    if AGREES_WITH_RULE.search(lead) and not CLAIMS_CONFLICT.search(
-        NEGATED_CLAIM.sub("", AGREES_WITH_RULE.sub("", text))
-    ):
-        return False
-    # The same words twice say nothing new, whatever the moment (a heads-up for a request the
-    # client sent twice wrote the same note again).
+def is_repeat(state: WatchState, m: Moment, text: str, memory_ids: list[str]) -> bool:
+    """Exact repeats only, never a guess: the same words already sent, or a conflict built only from
+    memories an earlier conflict used. A heads-up does not use its memory up: going against it later
+    is still worth saying. Whether a reworded note says the same thing is the gate's to judge."""
     if text.strip() in state.sent:
-        return False
-    if memory_ids and all(i in state.evidence_sent for i in memory_ids):
-        return False
-    # A conflict saying mostly what an earlier conflict said is the same rule again (beta: one
-    # article flagged three times within minutes, each from a rewritten memory). Mostly = 60% of the
-    # shorter note's words: repeats measured 0.6-0.92, a different rule at most 0.45. A heads-up is
-    # not compared: going against it later is worth saying.
-    if m.trigger != "task" and any(_overlap(text, c) >= 0.6 for c in state.conflicts):
-        return False
-    # The same rule quoted word for word is the same rule, whatever file the work moved to: in beta
-    # "scoped to pointwise ranking only" came back on a bench script, the code and its docs within
-    # 8 minutes, each from a rewritten memory and under 0.6 overlap with the others.
-    # Quoted now, plain before ("Terraform is the owner ..." came back 3.5 h later at 0.59): the
-    # quote found word for word in an earlier note is the same rule.
-    if m.trigger != "task" and any(q in c.lower() for q in _quoted(text) for c in state.conflicts):
-        return False
-    # A heads-up for a new request says nothing new when the session was already told the same rule:
-    # in beta a dashboards rule came back, reworded, for the session's next request. (A conflict
-    # after a heads-up still goes: that one says the work now breaks it.)
-    if m.trigger == "task" and any(_overlap(text, t) >= 0.6 for t in state.sent):
-        return False
+        return True
+    return m.trigger != "task" and bool(memory_ids) and all(i in state.evidence_sent for i in memory_ids)
 
-    # A conflict gets past what the agent set aside as already done: that verdict said the work
-    # followed the rule then, and a conflict says it breaks it now. sdebench under2camel (2026-11-20):
-    # "the acronym set is exactly HTTP, API, SKU, GDPR" was set aside as already done, the agent then
-    # added URL and JSON, and the check caught it 9 times, all muted, while the task took 2 nudges.
-    # A conflict the agent set aside ("does not apply") still mutes its rewordings, and so does any
-    # note it called wrong.
-    def claims(t: str) -> bool:
-        return bool(CLAIMS_CONFLICT.search(NEGATED_CLAIM.sub("", t)))
 
-    muting = state.set_aside
-    if m.trigger != "task" and claims(text):
-        muting = list(dict.fromkeys([*state.found_wrong, *(s for s in state.set_aside if claims(s))]))
-    if any(_overlap(text, s) >= SET_ASIDE_OVERLAP for s in muting):
-        return False
-    # The same path set aside is the same point, in other words: disk-guard set aside the memory-poc
-    # worktrees, and the next run was told about "~/dev/memory-poc/.claude/worktrees" again, reworded
-    # to 0.32-0.34 overlap (beta).
-    if _paths(text) & {p for a in muting for p in _paths(a)}:
-        return False
+def record_note(state: WatchState, m: Moment, text: str, memory_ids: list[str]) -> None:
     state.sent.append(text.strip())
     state.request_notes += 1
     if m.trigger != "task":
         state.evidence_sent = list(dict.fromkeys([*state.evidence_sent, *memory_ids]))
-        state.conflicts.append(text.strip())
-    return True
 
 
-def _overlap(a: str, b: str) -> float:
-    """Share of the shorter text's words that the other one has."""
-    wa, wb = _words(a), _words(b)
-    return len(wa & wb) / max(1, min(len(wa), len(wb)))
+# The decision model's last word on a written note: one choice, send or drop. It replaced a dozen
+# hand-written filters (phrase lists for "no conflict" and "this agrees with the rule", word-overlap
+# thresholds against earlier and set-aside notes, a minimum of prose words, path matching, whether the
+# quoted code was still in the diff, whether the note's memories came only from this session): each
+# was tuned on a few beta cases and missed the next wording.
+GATE_QUESTION = (
+    "A memory watcher wrote the NOTE below for a coding agent in the middle of its work. Should the agent "
+    "be interrupted with it now? Send it only when it states a project decision recorded in memory (a "
+    "value, a rule, an exception, a rejected option) that the agent's current step breaks, or that a new "
+    "request must respect and does not state itself, and its source backs it."
+)
+GATE_OPTIONS: dict[str, str | None] = {
+    "send": "Send: a recorded decision this work breaks or must respect, new to the agent, backed by its source",
+    "drop": "Drop: it agrees with the work, says nothing, is about other code than this step, repeats or "
+    "rewords a note the agent already got or set aside, comes only from this same session's own messages, "
+    "or its source does not say it",
+}
+# The decision model's probability for "send" a note needs to go out.
+GATE_SEND_AT = 0.5
+
+
+def gate_context(
+    goal: str,
+    m: Moment,
+    note: str,
+    quote: str,
+    own_source: bool,
+    sent: list[str],
+    set_aside: list[str],
+) -> str:
+    """What the gate reads: the work, the note, its source, and what the agent already had."""
+    parts = [f"THE AGENT'S REQUEST:\n{goal[:3000]}"]
+    if m.trigger != "task":
+        parts.append(f"WHAT IT JUST DID ({m.trigger}):\n{m.text[:3000]}")
+        if m.files:
+            parts.append("FILES IT CHANGED SO FAR: " + files_line(m.files))
+    else:
+        parts.append("MOMENT: a new request, before any work on it")
+    parts.append(f"NOTE:\n{note}")
+    source = f'"{quote}"' if quote else "(no sentence of the source states it)"
+    if own_source:
+        source += " (from this same session's own earlier messages)"
+    parts.append(f"ITS SOURCE: {source}")
+    if sent:
+        parts.append("NOTES ALREADY SENT:\n" + "\n".join(sent[-10:]))
+    if set_aside:
+        parts.append("NOTES THE AGENT SET ASIDE OR CALLED WRONG:\n" + "\n".join(set_aside[-10:]))
+    return "\n\n".join(parts)
 
 
 def readable(text: str) -> str:
@@ -762,20 +625,6 @@ def readable(text: str) -> str:
     return "\n".join(out)
 
 
-def _paths(s: str) -> set[str]:
-    """The file or folder paths a note names in backticks (with a "/", ten characters or more)."""
-    return {p.strip() for p in re.findall(r"`([^`\s]*/[^`\s]*)`", s) if len(p.strip()) >= 10}
-
-
-def _quoted(s: str) -> set[str]:
-    """The phrases of three words or more a note quotes ("...", curly or '...' quotes), lowercased.
-    Single quotes count only away from letters, so an apostrophe ("don't") opens nothing: in beta
-    one replica rule came back in the same session, quoted the same way in single quotes."""
-    double = re.findall(r'["\u201c]([^"\u201c\u201d]+)["\u201d]', s)
-    single = re.findall(r"(?<!\w)'([^'\n]+)'(?!\w)", s)
-    return {q.strip().lower() for q in double + single if len(q.split()) >= 3}
-
-
 def _words(s: str) -> set[str]:
     # Numbers of any length count: a changed value ("7", not "10") is often the whole story.
     return set(re.findall(r"[a-z_][a-z0-9_]{2,}|\d+(?:\.\d+)?", s.lower()))
@@ -794,11 +643,6 @@ def best_sentence(text: str, like: str) -> str:
         if score is not None and score >= best_score:
             best, best_score = s, score
     return best
-
-
-# A quote scoring under this shares too few of the note's words to show the reader the rule: on
-# sdebench (2026-11-24) the agent called 60% of such notes wrong, against 13% at 5 and above.
-STRONG_QUOTE = 5
 
 
 def quote_score(sentence: str, like: str) -> float | None:

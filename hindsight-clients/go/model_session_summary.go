@@ -26,16 +26,21 @@ type SessionSummary struct {
 	DocumentId string `json:"document_id"`
 	Live bool `json:"live"`
 	Retain string `json:"retain"`
-	EventCount int32 `json:"event_count"`
+	// Messages the client sent.
+	MessageCount int32 `json:"message_count"`
+	// Moments the watcher checked against memory.
 	CheckCount int32 `json:"check_count"`
 	NoteCount int32 `json:"note_count"`
-	// Notes the agent told the user it used, each counted once: assistant lines carrying `From Hindsight memory (live session #<note seq>)` or `**Thanks to Hindsight thought #<note seq>**`.
+	// Notes the agent told the user it used, each counted once: assistant lines carrying `**Thanks to Hindsight thought #<note number>**`.
 	CreditCount int32 `json:"credit_count"`
-	// Notes the agent told the user it did not need, each counted once: assistant lines carrying `Hindsight note (live session #<note seq>)` or `Hindsight thought #<note seq>, set aside` / `, already done`.
+	// Notes the agent told the user it did not need or found wrong, each counted once: assistant lines carrying `🧠 Hindsight thought #<note number> — ...`.
 	DismissedCount int32 `json:"dismissed_count"`
-	LastSeq int32 `json:"last_seq"`
-	SavedSeq int32 `json:"saved_seq"`
-	AckedSeq int32 `json:"acked_seq"`
+	// Lines of the conversation saved into its document so far.
+	SavedTurns int32 `json:"saved_turns"`
+	// Lines waiting for the next save.
+	UnsavedTurns int32 `json:"unsaved_turns"`
+	// The `seq` of the last note the client delivered.
+	AckedNote int32 `json:"acked_note"`
 	Checking bool `json:"checking"`
 	CreatedAt time.Time `json:"created_at"`
 	LastEventAt NullableTime `json:"last_event_at,omitempty"`
@@ -48,20 +53,20 @@ type _SessionSummary SessionSummary
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewSessionSummary(sessionId string, documentId string, live bool, retain string, eventCount int32, checkCount int32, noteCount int32, creditCount int32, dismissedCount int32, lastSeq int32, savedSeq int32, ackedSeq int32, checking bool, createdAt time.Time) *SessionSummary {
+func NewSessionSummary(sessionId string, documentId string, live bool, retain string, messageCount int32, checkCount int32, noteCount int32, creditCount int32, dismissedCount int32, savedTurns int32, unsavedTurns int32, ackedNote int32, checking bool, createdAt time.Time) *SessionSummary {
 	this := SessionSummary{}
 	this.SessionId = sessionId
 	this.DocumentId = documentId
 	this.Live = live
 	this.Retain = retain
-	this.EventCount = eventCount
+	this.MessageCount = messageCount
 	this.CheckCount = checkCount
 	this.NoteCount = noteCount
 	this.CreditCount = creditCount
 	this.DismissedCount = dismissedCount
-	this.LastSeq = lastSeq
-	this.SavedSeq = savedSeq
-	this.AckedSeq = ackedSeq
+	this.SavedTurns = savedTurns
+	this.UnsavedTurns = unsavedTurns
+	this.AckedNote = ackedNote
 	this.Checking = checking
 	this.CreatedAt = createdAt
 	return &this
@@ -171,28 +176,28 @@ func (o *SessionSummary) SetRetain(v string) {
 	o.Retain = v
 }
 
-// GetEventCount returns the EventCount field value
-func (o *SessionSummary) GetEventCount() int32 {
+// GetMessageCount returns the MessageCount field value
+func (o *SessionSummary) GetMessageCount() int32 {
 	if o == nil {
 		var ret int32
 		return ret
 	}
 
-	return o.EventCount
+	return o.MessageCount
 }
 
-// GetEventCountOk returns a tuple with the EventCount field value
+// GetMessageCountOk returns a tuple with the MessageCount field value
 // and a boolean to check if the value has been set.
-func (o *SessionSummary) GetEventCountOk() (*int32, bool) {
+func (o *SessionSummary) GetMessageCountOk() (*int32, bool) {
 	if o == nil {
 		return nil, false
 	}
-	return &o.EventCount, true
+	return &o.MessageCount, true
 }
 
-// SetEventCount sets field value
-func (o *SessionSummary) SetEventCount(v int32) {
-	o.EventCount = v
+// SetMessageCount sets field value
+func (o *SessionSummary) SetMessageCount(v int32) {
+	o.MessageCount = v
 }
 
 // GetCheckCount returns the CheckCount field value
@@ -291,76 +296,76 @@ func (o *SessionSummary) SetDismissedCount(v int32) {
 	o.DismissedCount = v
 }
 
-// GetLastSeq returns the LastSeq field value
-func (o *SessionSummary) GetLastSeq() int32 {
+// GetSavedTurns returns the SavedTurns field value
+func (o *SessionSummary) GetSavedTurns() int32 {
 	if o == nil {
 		var ret int32
 		return ret
 	}
 
-	return o.LastSeq
+	return o.SavedTurns
 }
 
-// GetLastSeqOk returns a tuple with the LastSeq field value
+// GetSavedTurnsOk returns a tuple with the SavedTurns field value
 // and a boolean to check if the value has been set.
-func (o *SessionSummary) GetLastSeqOk() (*int32, bool) {
+func (o *SessionSummary) GetSavedTurnsOk() (*int32, bool) {
 	if o == nil {
 		return nil, false
 	}
-	return &o.LastSeq, true
+	return &o.SavedTurns, true
 }
 
-// SetLastSeq sets field value
-func (o *SessionSummary) SetLastSeq(v int32) {
-	o.LastSeq = v
+// SetSavedTurns sets field value
+func (o *SessionSummary) SetSavedTurns(v int32) {
+	o.SavedTurns = v
 }
 
-// GetSavedSeq returns the SavedSeq field value
-func (o *SessionSummary) GetSavedSeq() int32 {
+// GetUnsavedTurns returns the UnsavedTurns field value
+func (o *SessionSummary) GetUnsavedTurns() int32 {
 	if o == nil {
 		var ret int32
 		return ret
 	}
 
-	return o.SavedSeq
+	return o.UnsavedTurns
 }
 
-// GetSavedSeqOk returns a tuple with the SavedSeq field value
+// GetUnsavedTurnsOk returns a tuple with the UnsavedTurns field value
 // and a boolean to check if the value has been set.
-func (o *SessionSummary) GetSavedSeqOk() (*int32, bool) {
+func (o *SessionSummary) GetUnsavedTurnsOk() (*int32, bool) {
 	if o == nil {
 		return nil, false
 	}
-	return &o.SavedSeq, true
+	return &o.UnsavedTurns, true
 }
 
-// SetSavedSeq sets field value
-func (o *SessionSummary) SetSavedSeq(v int32) {
-	o.SavedSeq = v
+// SetUnsavedTurns sets field value
+func (o *SessionSummary) SetUnsavedTurns(v int32) {
+	o.UnsavedTurns = v
 }
 
-// GetAckedSeq returns the AckedSeq field value
-func (o *SessionSummary) GetAckedSeq() int32 {
+// GetAckedNote returns the AckedNote field value
+func (o *SessionSummary) GetAckedNote() int32 {
 	if o == nil {
 		var ret int32
 		return ret
 	}
 
-	return o.AckedSeq
+	return o.AckedNote
 }
 
-// GetAckedSeqOk returns a tuple with the AckedSeq field value
+// GetAckedNoteOk returns a tuple with the AckedNote field value
 // and a boolean to check if the value has been set.
-func (o *SessionSummary) GetAckedSeqOk() (*int32, bool) {
+func (o *SessionSummary) GetAckedNoteOk() (*int32, bool) {
 	if o == nil {
 		return nil, false
 	}
-	return &o.AckedSeq, true
+	return &o.AckedNote, true
 }
 
-// SetAckedSeq sets field value
-func (o *SessionSummary) SetAckedSeq(v int32) {
-	o.AckedSeq = v
+// SetAckedNote sets field value
+func (o *SessionSummary) SetAckedNote(v int32) {
+	o.AckedNote = v
 }
 
 // GetChecking returns the Checking field value
@@ -499,14 +504,14 @@ func (o SessionSummary) ToMap() (map[string]interface{}, error) {
 	toSerialize["document_id"] = o.DocumentId
 	toSerialize["live"] = o.Live
 	toSerialize["retain"] = o.Retain
-	toSerialize["event_count"] = o.EventCount
+	toSerialize["message_count"] = o.MessageCount
 	toSerialize["check_count"] = o.CheckCount
 	toSerialize["note_count"] = o.NoteCount
 	toSerialize["credit_count"] = o.CreditCount
 	toSerialize["dismissed_count"] = o.DismissedCount
-	toSerialize["last_seq"] = o.LastSeq
-	toSerialize["saved_seq"] = o.SavedSeq
-	toSerialize["acked_seq"] = o.AckedSeq
+	toSerialize["saved_turns"] = o.SavedTurns
+	toSerialize["unsaved_turns"] = o.UnsavedTurns
+	toSerialize["acked_note"] = o.AckedNote
 	toSerialize["checking"] = o.Checking
 	toSerialize["created_at"] = o.CreatedAt
 	if o.LastEventAt.IsSet() {
@@ -527,14 +532,14 @@ func (o *SessionSummary) UnmarshalJSON(data []byte) (err error) {
 		"document_id",
 		"live",
 		"retain",
-		"event_count",
+		"message_count",
 		"check_count",
 		"note_count",
 		"credit_count",
 		"dismissed_count",
-		"last_seq",
-		"saved_seq",
-		"acked_seq",
+		"saved_turns",
+		"unsaved_turns",
+		"acked_note",
 		"checking",
 		"created_at",
 	}

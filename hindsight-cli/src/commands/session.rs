@@ -1,9 +1,7 @@
 //! Session commands: live sessions streamed into a bank, and what Hindsight did in them.
 //!
-//! `events --follow` tails a session as it happens: what the client sends, and Hindsight's checks,
-//! notes and saves, one line each.
-
-use std::time::Duration;
+//! `session get` shows one session: its counts, the request and files the watcher reads, and every
+//! note with what the agent said it did with it.
 
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
@@ -11,8 +9,6 @@ use serde_json::{json, Value};
 use crate::api::ApiClient;
 use crate::output::{self, OutputFormat};
 use crate::ui;
-
-const FOLLOW_EVERY: Duration = Duration::from_secs(1);
 
 fn clip(s: &str, n: usize) -> String {
     let one_line = s.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -28,82 +24,6 @@ fn text(p: &Value, key: &str) -> String {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string()
-}
-
-/// One log entry as one line: who, what, and the gist.
-pub(crate) fn entry_line(entry: &Value) -> String {
-    let seq = entry.get("seq").and_then(Value::as_i64).unwrap_or_default();
-    let kind = entry
-        .get("kind")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    let source = entry
-        .get("source")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    let p = entry.get("payload").cloned().unwrap_or(Value::Null);
-    let role = text(&p, "role");
-    let body = match (source, kind) {
-        ("client", "message") => format!("{}: {}", role, clip(&text(&p, "text"), 160)),
-        ("client", "tool_call") => {
-            let input = p.get("input").cloned().unwrap_or(Value::Null);
-            let target = ["file_path", "command", "path", "pattern", "query", "url"]
-                .iter()
-                .find_map(|k| input.get(*k).and_then(Value::as_str))
-                .unwrap_or_default();
-            format!("{} {}", text(&p, "tool"), clip(target, 120))
-        }
-        ("client", "tool_result") => {
-            let failed = p.get("is_error").and_then(Value::as_bool).unwrap_or(false);
-            format!(
-                "{}{}",
-                if failed { "failed: " } else { "→ " },
-                clip(&text(&p, "text"), 120)
-            )
-        }
-        ("client", "state") => "the work so far (state)".to_string(),
-        ("client", "turn_end") => "turn ended".to_string(),
-        ("hindsight", "check") => {
-            let outcome = text(&p, "outcome");
-            let ms = p.get("ms").and_then(Value::as_i64).unwrap_or_default();
-            let path = p
-                .get("llm_calls")
-                .and_then(Value::as_array)
-                .and_then(|calls| calls.first())
-                .and_then(|c| c.get("detail"))
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            let why = text(&p, "reason");
-            format!(
-                "checked the {}: {}{} {}",
-                text(&p, "trigger"),
-                outcome,
-                if ms > 0 {
-                    format!(" in {ms}ms")
-                } else {
-                    String::new()
-                },
-                clip(if why.is_empty() { path } else { &why }, 100)
-            )
-        }
-        ("hindsight", "note") => format!("NOTE: {}", text(&p, "text")),
-        ("hindsight", "save") => format!(
-            "saved #{}..#{} into {}",
-            p.get("from_seq")
-                .and_then(Value::as_i64)
-                .unwrap_or_default()
-                + 1,
-            p.get("to_seq").and_then(Value::as_i64).unwrap_or_default(),
-            text(&p, "document_id")
-        ),
-        _ => format!("{kind} {}", clip(&p.to_string(), 120)),
-    };
-    let who = if source == "hindsight" {
-        ui::gradient_text("hindsight")
-    } else {
-        ui::dim(source)
-    };
-    format!("{} {} {}", ui::dim(&format!("#{seq:<4}")), who, body)
 }
 
 pub fn list(
@@ -140,8 +60,8 @@ pub fn list(
         println!(
             "    {}",
             ui::dim(&format!(
-                "{} events · {} checks · {} notes · last active {}",
-                s["event_count"],
+                "{} messages · {} checks · {} notes · last active {}",
+                s["message_count"],
                 s["check_count"],
                 s["note_count"],
                 s["last_event_at"].as_str().unwrap_or("-")
@@ -153,6 +73,77 @@ pub fn list(
     Ok(())
 }
 
+/// One session as lines: counts, the request, the files, then each note with its verdict.
+pub(crate) fn detail_lines(s: &Value) -> Vec<String> {
+    let mut out = vec![format!(
+        "{} messages · {} checks · {} notes ({} used, {} dismissed) · {} turns saved, {} waiting{}",
+        s["message_count"],
+        s["check_count"],
+        s["note_count"],
+        s["credit_count"],
+        s["dismissed_count"],
+        s["saved_turns"],
+        s["unsaved_turns"],
+        if s["checking"].as_bool().unwrap_or(false) {
+            " · checking"
+        } else {
+            ""
+        }
+    )];
+    let request = text(s, "request");
+    if !request.is_empty() {
+        out.push(format!("request: {}", clip(&request, 200)));
+    }
+    for f in s["files"].as_array().into_iter().flatten() {
+        out.push(format!(
+            "file: {} +{} -{}",
+            text(f, "path"),
+            f["added"].as_i64().unwrap_or_default(),
+            f["removed"].as_i64().unwrap_or_default()
+        ));
+    }
+    if let Some(checks) = s["checks"].as_object().filter(|c| !c.is_empty()) {
+        let parts: Vec<String> = checks.iter().map(|(k, v)| format!("{k} {v}")).collect();
+        out.push(format!("checks: {}", parts.join(", ")));
+    }
+    for n in s["notes"].as_array().into_iter().flatten() {
+        let verdict = match n["feedback"]["verdict"].as_str() {
+            Some(v) => {
+                let reason = text(&n["feedback"], "reason");
+                if reason.is_empty() {
+                    v.to_string()
+                } else {
+                    format!("{v}: {}", clip(&reason, 120))
+                }
+            }
+            None if n["handed_at"].is_string() => "delivered, no verdict yet".to_string(),
+            None => "not delivered yet".to_string(),
+        };
+        out.push(format!(
+            "note #{} ({}): {} [{}]",
+            n["number"],
+            text(n, "trigger"),
+            text(n, "text"),
+            verdict
+        ));
+        if let Some(src) = n["source"].as_object() {
+            let quote = src.get("quote").and_then(Value::as_str).unwrap_or_default();
+            out.push(format!(
+                "  from {}{}",
+                src.get("document_id")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default(),
+                if quote.is_empty() {
+                    String::new()
+                } else {
+                    format!(": \"{}\"", clip(quote, 160))
+                }
+            ));
+        }
+    }
+    out
+}
+
 pub fn get(
     client: &ApiClient,
     bank_id: &str,
@@ -160,14 +151,19 @@ pub fn get(
     output_format: OutputFormat,
 ) -> Result<()> {
     let result = client.get_session(bank_id, session_id)?;
-    output::print_output(
-        &result,
-        if output_format == OutputFormat::Pretty {
-            OutputFormat::Yaml
-        } else {
-            output_format
-        },
-    )
+    if output_format != OutputFormat::Pretty {
+        return output::print_output(&result, output_format);
+    }
+    let v = serde_json::to_value(&result)?;
+    ui::print_section_header(&format!(
+        "Session: {} [{}]",
+        session_id,
+        v["metadata"]["harness"].as_str().unwrap_or("-")
+    ));
+    for line in detail_lines(&v) {
+        println!("  {line}");
+    }
+    Ok(())
 }
 
 /// The messages to send: from a JSON file (an array of OpenAI-style messages, each with an `id`),
@@ -256,44 +252,6 @@ pub fn append(
     Ok(())
 }
 
-pub fn events(
-    client: &ApiClient,
-    bank_id: &str,
-    session_id: &str,
-    after: u64,
-    limit: u64,
-    follow: bool,
-    output_format: OutputFormat,
-) -> Result<()> {
-    let mut after = after;
-    loop {
-        let result = client.list_session_events(bank_id, session_id, after, limit)?;
-        let v = serde_json::to_value(&result)?;
-        if output_format != OutputFormat::Pretty && !follow {
-            return output::print_output(&result, output_format);
-        }
-        let items = v["items"].as_array().cloned().unwrap_or_default();
-        for entry in &items {
-            if output_format == OutputFormat::Pretty {
-                println!("{}", entry_line(entry));
-            } else {
-                println!("{}", serde_json::to_string(entry)?); // one JSON object per line while following
-            }
-            after = entry["seq"].as_u64().unwrap_or(after);
-        }
-        let caught_up = (items.len() as u64) < limit;
-        if !follow {
-            if caught_up {
-                return Ok(());
-            }
-            continue;
-        }
-        if caught_up {
-            std::thread::sleep(FOLLOW_EVERY);
-        }
-    }
-}
-
 pub fn delete(
     client: &ApiClient,
     bank_id: &str,
@@ -311,35 +269,33 @@ pub fn delete(
 
 #[cfg(test)]
 mod tests {
-    use super::{entry_line, messages_of, MessageArgs};
+    use super::{detail_lines, messages_of, MessageArgs};
     use serde_json::json;
 
-    fn plain(s: String) -> String {
-        // Strip ANSI colours so the assertions read the words.
-        let mut out = String::new();
-        let mut esc = false;
-        for c in s.chars() {
-            match (esc, c) {
-                (false, '\u{1b}') => esc = true,
-                (true, 'm') => esc = false,
-                (true, _) => {}
-                (false, c) => out.push(c),
-            }
-        }
-        out
-    }
-
     #[test]
-    fn a_note_and_a_check_read_as_one_line_each() {
-        let note = json!({"seq": 7, "source": "hindsight", "kind": "note", "payload": {"text": "K is 1024."}});
-        assert!(plain(entry_line(&note)).ends_with("NOTE: K is 1024."));
-        let check = json!({"seq": 6, "source": "hindsight", "kind": "check", "payload": {
-            "trigger": "edit", "outcome": "silent", "ms": 1200,
-            "llm_calls": [{"scope": "decision_pick", "detail": "none=0.97"}]}});
-        assert!(plain(entry_line(&check)).contains("checked the edit: silent in 1200ms none=0.97"));
-        let call = json!({"seq": 2, "source": "client", "kind": "tool_call",
-            "payload": {"role": "assistant", "tool": "Edit", "input": {"file_path": "a.py"}}});
-        assert!(plain(entry_line(&call)).ends_with("Edit a.py"));
+    fn a_session_shows_its_request_files_and_notes_with_verdicts() {
+        let s = json!({
+            "message_count": 4, "check_count": 2, "note_count": 2, "credit_count": 1,
+            "dismissed_count": 0, "saved_turns": 3, "unsaved_turns": 1, "checking": false,
+            "request": "make K configurable",
+            "files": [{"path": "a.py", "added": 3, "removed": 1}],
+            "checks": {"note": 2},
+            "notes": [
+                {"seq": 1, "number": 7, "text": "K is 1024.", "trigger": "edit",
+                 "handed_at": "2026-01-01T00:00:00Z",
+                 "feedback": {"verdict": "used", "reason": "kept 1024"},
+                 "source": {"document_id": "doc-1", "quote": "We set K to 1024."}},
+                {"seq": 2, "number": 8, "text": "Run make test.", "trigger": "plan"}
+            ]
+        });
+        let lines = detail_lines(&s);
+        assert!(lines[0].starts_with("4 messages · 2 checks · 2 notes (1 used, 0 dismissed)"));
+        assert!(lines.contains(&"request: make K configurable".to_string()));
+        assert!(lines.contains(&"file: a.py +3 -1".to_string()));
+        assert!(lines.contains(&"checks: note 2".to_string()));
+        assert!(lines.contains(&"note #7 (edit): K is 1024. [used: kept 1024]".to_string()));
+        assert!(lines.contains(&"  from doc-1: \"We set K to 1024.\"".to_string()));
+        assert!(lines.contains(&"note #8 (plan): Run make test. [not delivered yet]".to_string()));
     }
 
     #[test]

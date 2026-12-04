@@ -4554,83 +4554,13 @@ paths:
       tags:
       - Documents
   /v1/default/banks/{bank_id}/sessions/{session_id}/events:
-    get:
-      description: "The session's log after position `after`, oldest first: the client's\
-        \ messages and Hindsight's checks, notes, handoffs and saves, in one order.\
-        \ Poll with `after` set to the last `seq` you saw to follow the session live."
-      operationId: list_session_events
-      parameters:
-      - explode: false
-        in: path
-        name: bank_id
-        required: true
-        schema:
-          title: Bank Id
-          type: string
-        style: simple
-      - explode: false
-        in: path
-        name: session_id
-        required: true
-        schema:
-          title: Session Id
-          type: string
-        style: simple
-      - description: Return entries with a seq above this
-        explode: true
-        in: query
-        name: after
-        required: false
-        schema:
-          default: 0
-          description: Return entries with a seq above this
-          minimum: 0
-          title: After
-          type: integer
-        style: form
-      - description: Max entries to return. Values above 1000 are trimmed to 1000.
-        explode: true
-        in: query
-        name: limit
-        required: false
-        schema:
-          default: 200
-          description: Max entries to return. Values above 1000 are trimmed to 1000.
-          minimum: 1
-          title: Limit
-          type: integer
-        style: form
-      - explode: false
-        in: header
-        name: authorization
-        required: false
-        schema:
-          nullable: true
-          type: string
-        style: simple
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SessionEventsResponse'
-          description: Successful Response
-        "422":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
-          description: Validation Error
-      summary: Read a session's log
-      tags:
-      - Sessions
     post:
       description: |-
         Send the messages of a live session since the last append, and get back Hindsight's notes. The session is created on its first append.
 
         Safe to retry: each message carries the client's own `id`, and a message already stored is skipped. Messages are stored in the order sent, after the session's earlier ones.
 
-        With `live` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append, or from `GET .../events`. `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
+        With `live` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append (one with no messages only fetches notes). `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
       operationId: append_session_events
       parameters:
       - explode: false
@@ -4752,8 +4682,9 @@ paths:
       - Sessions
   /v1/default/banks/{bank_id}/sessions/{session_id}:
     delete:
-      description: Delete the session and its log. The document it saved into the
-        bank stays (delete it as a document); memories extracted from it are not touched.
+      description: "Delete the session, with its notes and the turns not saved yet.\
+        \ The document it saved into the bank stays (delete it as a document); memories\
+        \ extracted from it are not touched."
       operationId: delete_session
       parameters:
       - explode: false
@@ -4797,6 +4728,8 @@ paths:
       tags:
       - Sessions
     get:
+      description: "The session's summary, the request the agent is working on, and\
+        \ its notes with what the agent made of each."
       operationId: get_session
       parameters:
       - explode: false
@@ -4828,7 +4761,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SessionSummary'
+                $ref: '#/components/schemas/SessionDetail'
           description: Successful Response
         "422":
           content:
@@ -8781,9 +8714,6 @@ components:
         mcp_server_instructions:
           nullable: true
           type: string
-        session_learn_rules:
-          nullable: true
-          type: boolean
         knowledge_banks:
           items:
             type: string
@@ -11241,6 +11171,34 @@ components:
       - store_document_text
       - worker
       title: FeaturesInfo
+    FileChange:
+      description: "One file the work changed, by name and size of change: never its\
+        \ code."
+      example:
+        path: path
+        removed: 0
+        added: 0
+      properties:
+        path:
+          maxLength: 1024
+          minLength: 1
+          title: Path
+          type: string
+        added:
+          default: 0
+          description: Lines added.
+          minimum: 0.0
+          title: Added
+          type: integer
+        removed:
+          default: 0
+          description: Lines removed.
+          minimum: 0.0
+          title: Removed
+          type: integer
+      required:
+      - path
+      title: FileChange
     FileContentBlock:
       description: |-
         A non-image attachment — a PDF, a spreadsheet — in its input position.
@@ -15289,6 +15247,90 @@ components:
           nullable: true
           type: number
       title: MinScores
+    NoteFeedback:
+      description: "What the agent said a note did for its work, read from the line\
+        \ it writes about the note."
+      example:
+        reason: ""
+        verdict: used
+      properties:
+        verdict:
+          description: "used: it changed the work; not_needed: the agent already did\
+            \ it or it does not apply; wrong: its source does not say it, or it is\
+            \ outdated"
+          enum:
+          - used
+          - not_needed
+          - wrong
+          title: Verdict
+          type: string
+        reason:
+          default: ""
+          description: "The agent's own words: what it did, or why not"
+          title: Reason
+          type: string
+      required:
+      - verdict
+      title: NoteFeedback
+    NoteLog:
+      description: A note as the session keeps it (the ``notes`` column).
+      example:
+        feedback:
+          reason: ""
+          verdict: used
+        number: 4
+        created_at: 2000-01-23T04:56:07.000+00:00
+        text: text
+        trigger: trigger
+        source:
+          quote: ""
+          mentioned_at: 2000-01-23T04:56:07.000+00:00
+          document_id: document_id
+        handed_at: 2000-01-23T04:56:07.000+00:00
+        memory_ids:
+        - memory_ids
+        - memory_ids
+        seq: 2
+      properties:
+        seq:
+          description: "Its position among the session's notes, from 1."
+          title: Seq
+          type: integer
+        number:
+          description: Its number in the bank.
+          title: Number
+          type: integer
+        text:
+          title: Text
+          type: string
+        trigger:
+          description: "What it answered: task, plan, command, edit or failure."
+          title: Trigger
+          type: string
+        memory_ids:
+          items:
+            type: string
+          type: array
+        source:
+          $ref: '#/components/schemas/SessionNoteSource'
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+        handed_at:
+          format: date-time
+          nullable: true
+          type: string
+        feedback:
+          $ref: '#/components/schemas/NoteFeedback'
+      required:
+      - created_at
+      - memory_ids
+      - number
+      - seq
+      - text
+      - trigger
+      title: NoteLog
     ObservationIdSample:
       description: "How many observations an event touched, and (up to ``MAX_IDS``)\
         \ which."
@@ -17477,7 +17519,22 @@ components:
           id: id
           content: Content_1
         state:
-          diff: diff
+          files:
+          - path: path
+            removed: 0
+            added: 0
+          - path: path
+            removed: 0
+            added: 0
+          - path: path
+            removed: 0
+            added: 0
+          - path: path
+            removed: 0
+            added: 0
+          - path: path
+            removed: 0
+            added: 0
         turn_end: false
       properties:
         messages:
@@ -17533,78 +17590,170 @@ components:
       - checking
       - notes
       title: SessionAppendResponse
-    SessionEvent:
+    SessionDetail:
+      description: "One session: its summary, what the agent is working on, and every\
+        \ note with the agent's verdict."
       example:
-        event_id: event_id
-        payload: "{}"
-        kind: kind
+        check_count: 6
+        checking: true
+        request: ""
+        metadata: "{}"
+        notes:
+        - feedback:
+            reason: ""
+            verdict: used
+          number: 4
+          created_at: 2000-01-23T04:56:07.000+00:00
+          text: text
+          trigger: trigger
+          source:
+            quote: ""
+            mentioned_at: 2000-01-23T04:56:07.000+00:00
+            document_id: document_id
+          handed_at: 2000-01-23T04:56:07.000+00:00
+          memory_ids:
+          - memory_ids
+          - memory_ids
+          seq: 2
+        - feedback:
+            reason: ""
+            verdict: used
+          number: 4
+          created_at: 2000-01-23T04:56:07.000+00:00
+          text: text
+          trigger: trigger
+          source:
+            quote: ""
+            mentioned_at: 2000-01-23T04:56:07.000+00:00
+            document_id: document_id
+          handed_at: 2000-01-23T04:56:07.000+00:00
+          memory_ids:
+          - memory_ids
+          - memory_ids
+          seq: 2
+        dismissed_count: 5
+        retain: retain
+        session_id: session_id
+        saved_turns: 2
         created_at: 2000-01-23T04:56:07.000+00:00
-        source: client
-        seq: 0
+        unsaved_turns: 7
+        document_id: document_id
+        message_count: 0
+        last_event_at: 2000-01-23T04:56:07.000+00:00
+        checks:
+          key: 3
+        credit_count: 5
+        acked_note: 9
+        files:
+        - path: path
+          removed: 0
+          added: 0
+        - path: path
+          removed: 0
+          added: 0
+        live: true
+        note_count: 1
       properties:
-        seq:
-          title: Seq
+        session_id:
+          title: Session Id
+          type: string
+        document_id:
+          title: Document Id
+          type: string
+        live:
+          title: Live
+          type: boolean
+        retain:
+          title: Retain
+          type: string
+        message_count:
+          description: Messages the client sent.
+          title: Message Count
           type: integer
-        event_id:
-          title: Event Id
-          type: string
-        source:
-          description: "`client`: an event the client sent. `hindsight`: Hindsight's\
-            \ own entry: a `check`, a `note`, or a `save` of the conversation into\
-            \ its document."
-          enum:
-          - client
-          - hindsight
-          title: Source
-          type: string
-        kind:
-          title: Kind
-          type: string
+        check_count:
+          description: Moments the watcher checked against memory.
+          title: Check Count
+          type: integer
+        note_count:
+          title: Note Count
+          type: integer
+        credit_count:
+          description: "Notes the agent told the user it used, each counted once:\
+            \ assistant lines carrying `**Thanks to Hindsight thought #<note number>**`."
+          title: Credit Count
+          type: integer
+        dismissed_count:
+          description: "Notes the agent told the user it did not need or found wrong,\
+            \ each counted once: assistant lines carrying `🧠 Hindsight thought #<note\
+            \ number> — ...`."
+          title: Dismissed Count
+          type: integer
+        saved_turns:
+          description: Lines of the conversation saved into its document so far.
+          title: Saved Turns
+          type: integer
+        unsaved_turns:
+          description: Lines waiting for the next save.
+          title: Unsaved Turns
+          type: integer
+        acked_note:
+          description: The `seq` of the last note the client delivered.
+          title: Acked Note
+          type: integer
+        checking:
+          title: Checking
+          type: boolean
         created_at:
           format: date-time
           title: Created At
           type: string
-        payload:
+        last_event_at:
+          format: date-time
+          nullable: true
+          type: string
+        metadata:
           additionalProperties: false
-          title: Payload
+          title: Metadata
           type: object
-      required:
-      - created_at
-      - event_id
-      - kind
-      - payload
-      - seq
-      - source
-      title: SessionEvent
-    SessionEventsResponse:
-      example:
-        checking: true
-        items:
-        - event_id: event_id
-          payload: "{}"
-          kind: kind
-          created_at: 2000-01-23T04:56:07.000+00:00
-          source: client
-          seq: 0
-        - event_id: event_id
-          payload: "{}"
-          kind: kind
-          created_at: 2000-01-23T04:56:07.000+00:00
-          source: client
-          seq: 0
-      properties:
-        items:
-          description: "Oldest first: poll again with `after` set to the last `seq`."
+        request:
+          default: ""
+          description: "The user's latest request, as the watcher reads it."
+          title: Request
+          type: string
+        files:
+          description: The files the work changed so far.
           items:
-            $ref: '#/components/schemas/SessionEvent'
+            $ref: '#/components/schemas/FileChange'
           type: array
-        checking:
-          title: Checking
-          type: boolean
+        checks:
+          additionalProperties:
+            type: integer
+          description: "How the checks ended, by outcome: `note`, `silent` (memory\
+            \ had nothing), `dropped` (the decision model held the note back), `repeat`,\
+            \ `error`, and `skipped: <why>`."
+          title: Checks
+        notes:
+          description: Oldest first.
+          items:
+            $ref: '#/components/schemas/NoteLog'
+          type: array
       required:
+      - acked_note
+      - check_count
       - checking
-      - items
-      title: SessionEventsResponse
+      - created_at
+      - credit_count
+      - dismissed_count
+      - document_id
+      - live
+      - message_count
+      - note_count
+      - notes
+      - retain
+      - saved_turns
+      - session_id
+      - unsaved_turns
+      title: SessionDetail
     SessionListResponse:
       example:
         total: 3
@@ -17614,35 +17763,35 @@ components:
         - check_count: 6
           checking: true
           metadata: "{}"
-          event_count: 0
           dismissed_count: 5
           retain: retain
           session_id: session_id
+          saved_turns: 2
           created_at: 2000-01-23T04:56:07.000+00:00
+          unsaved_turns: 7
           document_id: document_id
-          acked_seq: 9
-          saved_seq: 7
+          message_count: 0
           last_event_at: 2000-01-23T04:56:07.000+00:00
           credit_count: 5
+          acked_note: 9
           live: true
           note_count: 1
-          last_seq: 2
         - check_count: 6
           checking: true
           metadata: "{}"
-          event_count: 0
           dismissed_count: 5
           retain: retain
           session_id: session_id
+          saved_turns: 2
           created_at: 2000-01-23T04:56:07.000+00:00
+          unsaved_turns: 7
           document_id: document_id
-          acked_seq: 9
-          saved_seq: 7
+          message_count: 0
           last_event_at: 2000-01-23T04:56:07.000+00:00
           credit_count: 5
+          acked_note: 9
           live: true
           note_count: 1
-          last_seq: 2
       properties:
         items:
           items:
@@ -17723,9 +17872,7 @@ components:
       - role
       title: SessionMessage
     SessionNote:
-      description: |-
-        A note for the agent. What Hindsight checked and the memories it used are in the session's
-        event log (the note's `note` entry and its `check`).
+      description: A note for the agent.
       example:
         number: 6
         text: text
@@ -17736,14 +17883,13 @@ components:
         seq: 0
       properties:
         seq:
-          description: "Its position in the log: acknowledge it by sending it back\
-            \ as `ack`."
+          description: "Its position among the session's notes: acknowledge it by\
+            \ sending it back as `ack`."
           title: Seq
           type: integer
         number:
           description: "Its number in the bank: what the agent is shown and names\
-            \ in its reply, and what finds the session again. Notes written before\
-            \ numbering have their seq."
+            \ in its reply, and what finds the session again."
           title: Number
           type: integer
         text:
@@ -17832,30 +17978,48 @@ components:
       title: SessionOptions
     SessionState:
       example:
-        diff: diff
+        files:
+        - path: path
+          removed: 0
+          added: 0
+        - path: path
+          removed: 0
+          added: 0
+        - path: path
+          removed: 0
+          added: 0
+        - path: path
+          removed: 0
+          added: 0
+        - path: path
+          removed: 0
+          added: 0
       properties:
-        diff:
+        files:
+          items:
+            $ref: '#/components/schemas/FileChange'
+          maxItems: 500
           nullable: true
-          type: string
+          type: array
       title: SessionState
     SessionSummary:
       example:
         check_count: 6
         checking: true
         metadata: "{}"
-        event_count: 0
         dismissed_count: 5
         retain: retain
         session_id: session_id
+        saved_turns: 2
         created_at: 2000-01-23T04:56:07.000+00:00
+        unsaved_turns: 7
         document_id: document_id
-        acked_seq: 9
-        saved_seq: 7
+        message_count: 0
         last_event_at: 2000-01-23T04:56:07.000+00:00
         credit_count: 5
+        acked_note: 9
         live: true
         note_count: 1
-        last_seq: 2
       properties:
         session_id:
           title: Session Id
@@ -17869,10 +18033,12 @@ components:
         retain:
           title: Retain
           type: string
-        event_count:
-          title: Event Count
+        message_count:
+          description: Messages the client sent.
+          title: Message Count
           type: integer
         check_count:
+          description: Moments the watcher checked against memory.
           title: Check Count
           type: integer
         note_count:
@@ -17880,24 +18046,26 @@ components:
           type: integer
         credit_count:
           description: "Notes the agent told the user it used, each counted once:\
-            \ assistant lines carrying `From Hindsight memory (live session #<note\
-            \ seq>)` or `**Thanks to Hindsight thought #<note seq>**`."
+            \ assistant lines carrying `**Thanks to Hindsight thought #<note number>**`."
           title: Credit Count
           type: integer
         dismissed_count:
-          description: "Notes the agent told the user it did not need, each counted\
-            \ once: assistant lines carrying `Hindsight note (live session #<note\
-            \ seq>)` or `Hindsight thought #<note seq>, set aside` / `, already done`."
+          description: "Notes the agent told the user it did not need or found wrong,\
+            \ each counted once: assistant lines carrying `🧠 Hindsight thought #<note\
+            \ number> — ...`."
           title: Dismissed Count
           type: integer
-        last_seq:
-          title: Last Seq
+        saved_turns:
+          description: Lines of the conversation saved into its document so far.
+          title: Saved Turns
           type: integer
-        saved_seq:
-          title: Saved Seq
+        unsaved_turns:
+          description: Lines waiting for the next save.
+          title: Unsaved Turns
           type: integer
-        acked_seq:
-          title: Acked Seq
+        acked_note:
+          description: The `seq` of the last note the client delivered.
+          title: Acked Note
           type: integer
         checking:
           title: Checking
@@ -17915,20 +18083,20 @@ components:
           title: Metadata
           type: object
       required:
-      - acked_seq
+      - acked_note
       - check_count
       - checking
       - created_at
       - credit_count
       - dismissed_count
       - document_id
-      - event_count
-      - last_seq
       - live
+      - message_count
       - note_count
       - retain
-      - saved_seq
+      - saved_turns
       - session_id
+      - unsaved_turns
       title: SessionSummary
     SetBankAliasPrimaryRequest:
       description: Request model for showing (or no longer showing) an alias in place

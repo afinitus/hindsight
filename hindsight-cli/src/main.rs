@@ -100,7 +100,7 @@ enum Commands {
     #[command(subcommand)]
     Operation(OperationCommands),
 
-    /// Live sessions: list, follow, append, delete
+    /// Live sessions: list, show, append, delete
     #[command(subcommand)]
     Session(SessionCommands),
 
@@ -1184,27 +1184,7 @@ enum SessionCommands {
         ack: Option<u64>,
     },
 
-    /// Print a session's log; with --follow, keep printing as it happens
-    Events {
-        /// Bank ID
-        bank_id: String,
-        /// Session ID
-        session_id: String,
-
-        /// Start after this position
-        #[arg(long, default_value = "0")]
-        after: u64,
-
-        /// Entries per request
-        #[arg(short = 'l', long, default_value = "200")]
-        limit: u64,
-
-        /// Keep following the session live (Ctrl-C to stop)
-        #[arg(short = 'f', long)]
-        follow: bool,
-    },
-
-    /// Delete a session and its log (the document it saved stays)
+    /// Delete a session (the document it saved stays)
     Delete {
         /// Bank ID
         bank_id: String,
@@ -2468,21 +2448,6 @@ fn run() -> Result<()> {
                 },
                 commands::session::SessionArgs { live, retain },
                 ack,
-                output_format,
-            ),
-            SessionCommands::Events {
-                bank_id,
-                session_id,
-                after,
-                limit,
-                follow,
-            } => commands::session::events(
-                &client,
-                &bank_id,
-                &session_id,
-                after,
-                limit,
-                follow,
                 output_format,
             ),
             SessionCommands::Delete {

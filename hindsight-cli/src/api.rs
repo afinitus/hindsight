@@ -983,7 +983,7 @@ impl ApiClient {
         })
     }
 
-    pub fn get_session(&self, bank_id: &str, session_id: &str) -> Result<types::SessionSummary> {
+    pub fn get_session(&self, bank_id: &str, session_id: &str) -> Result<types::SessionDetail> {
         self.runtime.block_on(async {
             let response = self
                 .client
@@ -1009,29 +1009,6 @@ impl ApiClient {
             let response = self
                 .client
                 .append_session_events(bank_id, &session, None, &request)
-                .humanized()
-                .await?;
-            Ok(response.into_inner())
-        })
-    }
-
-    pub fn list_session_events(
-        &self,
-        bank_id: &str,
-        session_id: &str,
-        after: u64,
-        limit: u64,
-    ) -> Result<types::SessionEventsResponse> {
-        self.runtime.block_on(async {
-            let response = self
-                .client
-                .list_session_events(
-                    bank_id,
-                    session_id,
-                    Some(after),
-                    std::num::NonZeroU64::new(limit.max(1)),
-                    None,
-                )
                 .humanized()
                 .await?;
             Ok(response.into_inner())

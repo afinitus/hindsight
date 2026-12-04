@@ -5,7 +5,7 @@
  * told, the reflect question) all happen on the server.
  *
  * One sync reads the transcript's new complete lines, sends them as session messages (plus the
- * working tree's diff when a tool just ran and it changed), and returns the notes the server has
+ * files the work changed, when a tool that can change them just ran and they moved), and returns the notes the server has
  * not handed out yet. Every step is safe to repeat: messages carry ids from the transcript, so a
  * line sent twice is stored once, and the transcript offset only moves once the server took it.
  *
@@ -15,9 +15,11 @@
 import { createHash } from "node:crypto";
 import {
   closeSync,
+  fstatSync,
   mkdirSync,
   openSync,
   readFileSync,
+  readSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -27,9 +29,15 @@ import { conversationDocument } from "./chat";
 import { isLive, type Config } from "./config";
 import { resolveRetainScopes, type HindsightClient } from "./hindsight";
 import { buildRetainStamp } from "./retain-stamp";
-import type { EventsOf, SessionMessage, SessionNote, SessionOptions } from "./session-events";
+import type {
+  EventsOf,
+  FileChange,
+  SessionMessage,
+  SessionNote,
+  SessionOptions,
+} from "./session-events";
 import { sleep } from "./util";
-import { renderNote, sourceDiff } from "./live";
+import { renderNote, sourceFiles, toolFamily } from "./live";
 
 /** A crashed or killed holder leaves its lock behind; past this age anyone may take it. */
 const STALE_LOCK_MS = 60_000;
@@ -48,8 +56,8 @@ export interface SessionSyncState {
   offset: number;
   /** The last note handed to the hooks to deliver; sent back as `ack`. */
   ack: number;
-  /** The working tree's diff last sent, by hash. */
-  diffHash: string;
+  /** The changed files last sent, by hash. */
+  filesHash: string;
   /** Whether the session's options were sent (the first append creates the session). */
   opened: boolean;
   /** The bank the session was opened in. A session that moves into another repo continues in that
@@ -67,7 +75,7 @@ export interface SessionSyncState {
 export const emptySyncState = (): SessionSyncState => ({
   offset: 0,
   ack: 0,
-  diffHash: "",
+  filesHash: "",
   opened: false,
   unsupported: false,
   prompts: [],
@@ -123,16 +131,29 @@ function readNew(
   eventsOf: EventsOf
 ): { messages: SessionMessage[]; offset: number } {
   if (!transcript) return { messages: [], offset: state.offset };
-  let buf: Buffer;
+  let chunk: Buffer;
+  let from: number;
   try {
-    buf = readFileSync(transcript);
+    const fd = openSync(transcript, "r");
+    try {
+      const size = fstatSync(fd).size;
+      // A transcript shorter than what was sent was replaced (a new file under the same path): start
+      // over; ids from the lines themselves keep the server from storing what it already has.
+      from = size < state.offset ? 0 : state.offset;
+      chunk = Buffer.alloc(size - from);
+      let got = 0;
+      while (got < chunk.length) {
+        const n = readSync(fd, chunk, got, chunk.length - got, from + got);
+        if (n === 0) break;
+        got += n;
+      }
+      chunk = chunk.subarray(0, got);
+    } finally {
+      closeSync(fd);
+    }
   } catch {
     return { messages: [], offset: state.offset };
   }
-  // A transcript shorter than what was sent was replaced (a new file under the same path): start over;
-  // ids from the lines themselves keep the server from storing what it already has.
-  const from = buf.length < state.offset ? 0 : state.offset;
-  const chunk = buf.subarray(from);
   const end = chunk.lastIndexOf(0x0a);
   if (end < 0) return { messages: [], offset: from };
   const messages: SessionMessage[] = [];
@@ -198,7 +219,7 @@ export async function syncSession(args: {
   /** The turn's final reply, from the Stop hook: the transcript may not hold it yet when the turn
    *  ends (Claude Code writes it after Stop runs), and it is the message that credits memory. */
   reply?: string;
-  diff?: (cwd: string) => string;
+  files?: (cwd: string) => FileChange[];
 }): Promise<SyncResult> {
   const none: SyncResult = { notes: [], unsupported: false };
   mkdirSync(args.dir, { recursive: true });
@@ -225,15 +246,15 @@ export async function syncSession(args: {
         content: args.prompt.text,
       });
     }
-    // The change so far rides along whenever a tool just ran and it moved: the server checks
-    // an edit against the latest one.
-    let diffState: { diff: string } | undefined;
-    if (messages.some((m) => m.role === "tool")) {
-      const diff = (args.diff ?? sourceDiff)(args.cwd);
-      const h = hash(diff);
-      if (h !== state.diffHash) {
-        diffState = { diff };
-        state.diffHash = h;
+    // The files changed so far ride along whenever a tool that can change them (an edit, a shell
+    // command; not a read or a search) just ran and they moved: the server checks an edit against them.
+    let filesState: { files: FileChange[] } | undefined;
+    if (messages.some((m) => m.tool_calls?.some((c) => toolFamily(c.function.name) !== "other"))) {
+      const files = (args.files ?? sourceFiles)(args.cwd);
+      const h = hash(JSON.stringify(files));
+      if (h !== state.filesHash) {
+        filesState = { files };
+        state.filesHash = h;
       }
     }
     const reply = args.turnEnd ? args.reply?.trim() : undefined;
@@ -251,14 +272,14 @@ export async function syncSession(args: {
     const notes: SessionNote[] = [];
     let checking = false;
     // At least one append, even with nothing new: it is also how notes written since are fetched.
-    // The diff and the turn end go with the last one, after every message they follow.
+    // The files and the turn end go with the last one, after every message they follow.
     for (let i = 0; i === 0 || i < messages.length; i += BATCH) {
       const last = i + BATCH >= messages.length;
       const r = await args.client.appendSession(
         args.sessionId,
         {
           messages: messages.slice(i, i + BATCH),
-          ...(last && diffState ? { state: diffState } : {}),
+          ...(last && filesState ? { state: filesState } : {}),
           ...(last && args.turnEnd ? { turn_end: true } : {}),
           ack: state.ack,
           ...(state.opened ? {} : { session: args.options() }),

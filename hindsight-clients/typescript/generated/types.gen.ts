@@ -727,12 +727,6 @@ export type BankTemplateConfig = {
    */
   mcp_server_instructions?: string | null;
   /**
-   * Session Learn Rules
-   *
-   * Learn rules (mental models) from the verdicts on a session's notes
-   */
-  session_learn_rules?: boolean | null;
-  /**
    * Knowledge Banks
    *
    * Knowledge banks whose passages this bank's reflect reads
@@ -3063,6 +3057,30 @@ export type FeaturesInfo = {
    * Whether raw source text is persisted. When false, document/chunk source text is not stored.
    */
   store_document_text: boolean;
+};
+
+/**
+ * FileChange
+ *
+ * One file the work changed, by name and size of change: never its code.
+ */
+export type FileChange = {
+  /**
+   * Path
+   */
+  path: string;
+  /**
+   * Added
+   *
+   * Lines added.
+   */
+  added?: number;
+  /**
+   * Removed
+   *
+   * Lines removed.
+   */
+  removed?: number;
 };
 
 /**
@@ -6348,6 +6366,72 @@ export type MinScores = {
 };
 
 /**
+ * NoteFeedback
+ *
+ * What the agent said a note did for its work, read from the line it writes about the note.
+ */
+export type NoteFeedback = {
+  /**
+   * Verdict
+   *
+   * used: it changed the work; not_needed: the agent already did it or it does not apply; wrong: its source does not say it, or it is outdated
+   */
+  verdict: "used" | "not_needed" | "wrong";
+  /**
+   * Reason
+   *
+   * The agent's own words: what it did, or why not
+   */
+  reason?: string;
+};
+
+/**
+ * NoteLog
+ *
+ * A note as the session keeps it (the ``notes`` column).
+ */
+export type NoteLog = {
+  /**
+   * Seq
+   *
+   * Its position among the session's notes, from 1.
+   */
+  seq: number;
+  /**
+   * Number
+   *
+   * Its number in the bank.
+   */
+  number: number;
+  /**
+   * Text
+   */
+  text: string;
+  /**
+   * Trigger
+   *
+   * What it answered: task, plan, command, edit or failure.
+   */
+  trigger: string;
+  /**
+   * Memory Ids
+   */
+  memory_ids: Array<string>;
+  source?: SessionNoteSource | null;
+  /**
+   * Created At
+   */
+  created_at: string;
+  /**
+   * Handed At
+   *
+   * When it first went back to the client.
+   */
+  handed_at?: string | null;
+  feedback?: NoteFeedback | null;
+};
+
+/**
  * ObservationIdSample
  *
  * How many observations an event touched, and (up to ``MAX_IDS``) which.
@@ -8135,7 +8219,7 @@ export type SessionAppendRequest = {
    */
   messages?: Array<SessionMessage>;
   /**
-   * A snapshot of the work after these messages, said by no one. Never saved into memory.
+   * What the work looks like after these messages, said by no one. Never saved into memory.
    */
   state?: SessionState | null;
   /**
@@ -8172,53 +8256,119 @@ export type SessionAppendResponse = {
 };
 
 /**
- * SessionEvent
+ * SessionDetail
+ *
+ * One session: its summary, what the agent is working on, and every note with the agent's verdict.
  */
-export type SessionEvent = {
+export type SessionDetail = {
   /**
-   * Seq
+   * Session Id
    */
-  seq: number;
+  session_id: string;
   /**
-   * Event Id
+   * Document Id
    */
-  event_id: string;
+  document_id: string;
   /**
-   * Source
+   * Live
+   */
+  live: boolean;
+  /**
+   * Retain
+   */
+  retain: string;
+  /**
+   * Message Count
    *
-   * `client`: an event the client sent. `hindsight`: Hindsight's own entry: a `check`, a `note`, or a `save` of the conversation into its document.
+   * Messages the client sent.
    */
-  source: "client" | "hindsight";
+  message_count: number;
   /**
-   * Kind
+   * Check Count
+   *
+   * Moments the watcher checked against memory.
    */
-  kind: string;
+  check_count: number;
+  /**
+   * Note Count
+   */
+  note_count: number;
+  /**
+   * Credit Count
+   *
+   * Notes the agent told the user it used, each counted once: assistant lines carrying `**Thanks to Hindsight thought #<note number>**`.
+   */
+  credit_count: number;
+  /**
+   * Dismissed Count
+   *
+   * Notes the agent told the user it did not need or found wrong, each counted once: assistant lines carrying `🧠 Hindsight thought #<note number> — ...`.
+   */
+  dismissed_count: number;
+  /**
+   * Saved Turns
+   *
+   * Lines of the conversation saved into its document so far.
+   */
+  saved_turns: number;
+  /**
+   * Unsaved Turns
+   *
+   * Lines waiting for the next save.
+   */
+  unsaved_turns: number;
+  /**
+   * Acked Note
+   *
+   * The `seq` of the last note the client delivered.
+   */
+  acked_note: number;
+  /**
+   * Checking
+   */
+  checking: boolean;
   /**
    * Created At
    */
   created_at: string;
   /**
-   * Payload
+   * Last Event At
+   *
+   * When the client last sent something.
    */
-  payload: {
+  last_event_at?: string | null;
+  /**
+   * Metadata
+   */
+  metadata?: {
     [key: string]: unknown;
   };
-};
-
-/**
- * SessionEventsResponse
- */
-export type SessionEventsResponse = {
   /**
-   * Items
+   * Request
    *
-   * Oldest first: poll again with `after` set to the last `seq`.
+   * The user's latest request, as the watcher reads it.
    */
-  items: Array<SessionEvent>;
+  request?: string;
   /**
-   * Checking
+   * Files
+   *
+   * The files the work changed so far.
    */
-  checking: boolean;
+  files?: Array<FileChange>;
+  /**
+   * Checks
+   *
+   * How the checks ended, by outcome: `note`, `silent` (memory had nothing), `dropped` (the decision model held the note back), `repeat`, `error`, and `skipped: <why>`.
+   */
+  checks?: {
+    [key: string]: number;
+  };
+  /**
+   * Notes
+   *
+   * Oldest first.
+   */
+  notes: Array<NoteLog>;
 };
 
 /**
@@ -8290,20 +8440,19 @@ export type SessionMessage = {
 /**
  * SessionNote
  *
- * A note for the agent. What Hindsight checked and the memories it used are in the session's
- * event log (the note's `note` entry and its `check`).
+ * A note for the agent.
  */
 export type SessionNote = {
   /**
    * Seq
    *
-   * Its position in the log: acknowledge it by sending it back as `ack`.
+   * Its position among the session's notes: acknowledge it by sending it back as `ack`.
    */
   seq: number;
   /**
    * Number
    *
-   * Its number in the bank: what the agent is shown and names in its reply, and what finds the session again. Notes written before numbering have their seq.
+   * Its number in the bank: what the agent is shown and names in its reply, and what finds the session again.
    */
   number: number;
   /**
@@ -8357,7 +8506,7 @@ export type SessionOptions = {
   /**
    * Retain
    *
-   * When the conversation is saved into its document: at the end of each turn and when the session goes idle (`turns`, the default), only when the session goes idle (`idle`: one extraction for the whole session), or never (`off`).
+   * When the conversation is saved into its document: every few turns (the server's `HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS`, 10 by default) and when the session goes idle (`turns`, the default), only when the session goes idle (`idle`: one extraction for the whole session), or never (`off`).
    */
   retain?: "turns" | "idle" | "off" | null;
   /**
@@ -8405,11 +8554,11 @@ export type SessionOptions = {
  */
 export type SessionState = {
   /**
-   * Diff
+   * Files
    *
-   * For a coding agent: the `git diff` of everything it changed so far. An edit is checked against it.
+   * For a coding agent: the files it changed so far, with lines added and removed (as `git diff --numstat` prints them). Names and counts only, no code: a check reads which files the work touches.
    */
-  diff?: string | null;
+  files?: Array<FileChange> | null;
 };
 
 /**
@@ -8433,11 +8582,15 @@ export type SessionSummary = {
    */
   retain: string;
   /**
-   * Event Count
+   * Message Count
+   *
+   * Messages the client sent.
    */
-  event_count: number;
+  message_count: number;
   /**
    * Check Count
+   *
+   * Moments the watcher checked against memory.
    */
   check_count: number;
   /**
@@ -8447,27 +8600,33 @@ export type SessionSummary = {
   /**
    * Credit Count
    *
-   * Notes the agent told the user it used, each counted once: assistant lines carrying `From Hindsight memory (live session #<note seq>)` or `**Thanks to Hindsight thought #<note seq>**`.
+   * Notes the agent told the user it used, each counted once: assistant lines carrying `**Thanks to Hindsight thought #<note number>**`.
    */
   credit_count: number;
   /**
    * Dismissed Count
    *
-   * Notes the agent told the user it did not need, each counted once: assistant lines carrying `Hindsight note (live session #<note seq>)` or `Hindsight thought #<note seq>, set aside` / `, already done`.
+   * Notes the agent told the user it did not need or found wrong, each counted once: assistant lines carrying `🧠 Hindsight thought #<note number> — ...`.
    */
   dismissed_count: number;
   /**
-   * Last Seq
+   * Saved Turns
+   *
+   * Lines of the conversation saved into its document so far.
    */
-  last_seq: number;
+  saved_turns: number;
   /**
-   * Saved Seq
+   * Unsaved Turns
+   *
+   * Lines waiting for the next save.
    */
-  saved_seq: number;
+  unsaved_turns: number;
   /**
-   * Acked Seq
+   * Acked Note
+   *
+   * The `seq` of the last note the client delivered.
    */
-  acked_seq: number;
+  acked_note: number;
   /**
    * Checking
    */
@@ -8479,7 +8638,7 @@ export type SessionSummary = {
   /**
    * Last Event At
    *
-   * When the client last sent an event.
+   * When the client last sent something.
    */
   last_event_at?: string | null;
   /**
@@ -13008,60 +13167,6 @@ export type ListDocumentChunksResponses = {
 export type ListDocumentChunksResponse =
   ListDocumentChunksResponses[keyof ListDocumentChunksResponses];
 
-export type ListSessionEventsData = {
-  body?: never;
-  headers?: {
-    /**
-     * Authorization
-     */
-    authorization?: string | null;
-  };
-  path: {
-    /**
-     * Bank Id
-     */
-    bank_id: string;
-    /**
-     * Session Id
-     */
-    session_id: string;
-  };
-  query?: {
-    /**
-     * After
-     *
-     * Return entries with a seq above this
-     */
-    after?: number;
-    /**
-     * Limit
-     *
-     * Max entries to return. Values above 1000 are trimmed to 1000.
-     */
-    limit?: number;
-  };
-  url: "/v1/default/banks/{bank_id}/sessions/{session_id}/events";
-};
-
-export type ListSessionEventsErrors = {
-  /**
-   * Validation Error
-   */
-  422: HttpValidationError;
-};
-
-export type ListSessionEventsError = ListSessionEventsErrors[keyof ListSessionEventsErrors];
-
-export type ListSessionEventsResponses = {
-  /**
-   * Successful Response
-   */
-  200: SessionEventsResponse;
-};
-
-export type ListSessionEventsResponse =
-  ListSessionEventsResponses[keyof ListSessionEventsResponses];
-
 export type AppendSessionEventsData = {
   body: SessionAppendRequest;
   headers?: {
@@ -13231,7 +13336,7 @@ export type GetSessionResponses = {
   /**
    * Successful Response
    */
-  200: SessionSummary;
+  200: SessionDetail;
 };
 
 export type GetSessionResponse = GetSessionResponses[keyof GetSessionResponses];

@@ -52,9 +52,8 @@ from hindsight_api.engine.sessions import SessionNotFoundError
 from hindsight_api.engine.sessions.models import (
     SessionAppendRequest,
     SessionAppendResponse,
-    SessionEventsResponse,
+    SessionDetail,
     SessionListResponse,
-    SessionSummary,
 )
 from hindsight_api.extensions import AuthenticationError, PrecheckContext, PrecheckOperation
 from hindsight_api.pagination import TRIM_TO_GRAPH, TRIM_TO_PAGE, trim_to
@@ -7836,7 +7835,7 @@ def _register_routes(app: FastAPI):
             "skipped. Messages are stored in the order sent, after the session's earlier ones.\n\n"
             "With `live` on, each moment worth a check (a request, a plan, a command that changes "
             "things, an edit, a failure) queues one reflect in the background. The append never waits "
-            "for it: its note comes back with a later append, or from `GET .../events`. `ack` is the "
+            "for it: its note comes back with a later append (one with no messages only fetches notes). `ack` is the "
             "`seq` of the last note this client delivered; the response carries the notes after it."
         ),
         operation_id="append_session_events",
@@ -7850,40 +7849,6 @@ def _register_routes(app: FastAPI):
     ):
         try:
             return await app.state.memory.sessions.append(bank_id, session_id, request, request_context=request_context)
-        except OperationValidationError as e:
-            raise HTTPException(status_code=e.status_code, detail=e.reason)
-        except (AuthenticationError, HTTPException):
-            raise
-        except Exception as e:
-            raise _internal_error(e, f"/v1/default/banks/{bank_id}/sessions/{session_id}/events")
-
-    @app.get(
-        "/v1/default/banks/{bank_id}/sessions/{session_id}/events",
-        response_model=SessionEventsResponse,
-        summary="Read a session's log",
-        description=(
-            "The session's log after position `after`, oldest first: the client's messages and "
-            "Hindsight's checks, notes, handoffs and saves, in one order. Poll with `after` set to the last `seq` you saw "
-            "to follow the session live."
-        ),
-        operation_id="list_session_events",
-        tags=["Sessions"],
-    )
-    async def api_list_session_events(
-        bank_id: str,
-        session_id: str,
-        after: int = Query(default=0, ge=0, description="Return entries with a seq above this"),
-        limit: Annotated[
-            int, Query(ge=1, description="Max entries to return. Values above 1000 are trimmed to 1000."), TRIM_TO_PAGE
-        ] = 200,
-        request_context: RequestContext = Depends(get_request_context),
-    ):
-        try:
-            return await app.state.memory.sessions.events(
-                bank_id, session_id, after=after, limit=limit, request_context=request_context
-            )
-        except SessionNotFoundError:
-            raise HTTPException(status_code=404, detail="Session not found")
         except OperationValidationError as e:
             raise HTTPException(status_code=e.status_code, detail=e.reason)
         except (AuthenticationError, HTTPException):
@@ -7925,8 +7890,10 @@ def _register_routes(app: FastAPI):
 
     @app.get(
         "/v1/default/banks/{bank_id}/sessions/{session_id}",
-        response_model=SessionSummary,
+        response_model=SessionDetail,
         summary="Get a session",
+        description="The session's summary, the request the agent is working on, and its notes with what the "
+        "agent made of each.",
         operation_id="get_session",
         tags=["Sessions"],
     )
@@ -7950,8 +7917,8 @@ def _register_routes(app: FastAPI):
         "/v1/default/banks/{bank_id}/sessions/{session_id}",
         response_model=DeleteResponse,
         summary="Delete a session",
-        description="Delete the session and its log. The document it saved into the bank stays (delete it as a "
-        "document); memories extracted from it are not touched.",
+        description="Delete the session, with its notes and the turns not saved yet. The document it saved into "
+        "the bank stays (delete it as a document); memories extracted from it are not touched.",
         operation_id="delete_session",
         tags=["Sessions"],
     )

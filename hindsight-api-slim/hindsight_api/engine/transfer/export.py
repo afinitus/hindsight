@@ -474,30 +474,6 @@ async def _iter_bank_row_pages(conn_or_backend: Any, table: str, bank_id: str) -
         yield [{k: v for k, v in dict(row).items() if k not in _DERIVED_COLUMNS} for row in rows]
 
 
-async def _iter_session_event_pages(conn_or_backend: Any, bank_id: str) -> AsyncIterator[list[dict]]:
-    """Every session's log, session by session in id order, each one paged by ``seq``.
-
-    The key is ``(session_id, seq)``, which a single-column keyset can't page, so the sessions are
-    paged by id and each one's events by ``seq`` within it; neither list is held whole.
-    """
-    async for sessions in iter_keyset_pages(
-        conn_or_backend,
-        f"SELECT session_id FROM {fq_table('sessions')} WHERE bank_id = $1",
-        [bank_id],
-        key="session_id",
-        page_size=_ROW_PAGE,
-    ):
-        for session in sessions:
-            async for rows in iter_keyset_pages(
-                conn_or_backend,
-                f"SELECT * FROM {fq_table('session_events')} WHERE bank_id = $1 AND session_id = $2",
-                [bank_id, session["session_id"]],
-                key="seq",
-                page_size=_ROW_PAGE,
-            ):
-                yield [dict(row) for row in rows]
-
-
 async def _load_pages(conn: Any, bank_id: str) -> list[TransferPage]:
     """Load the page tree (folders + pages) as typed rows.
 
@@ -673,7 +649,6 @@ async def stream_export_bank(
             ),
             "data/invalidated_memory_units.json": _iter_invalidated_units(conn_or_backend, bank_id, memories),
             "data/sessions.json": _iter_bank_row_pages(conn_or_backend, "sessions", bank_id),
-            "data/session_events.json": _iter_session_event_pages(conn_or_backend, bank_id),
         }
         for entry, row_pages in data_sections.items():
             async for chunk in write_row_pages(entry, row_pages):

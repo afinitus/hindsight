@@ -2,9 +2,10 @@
 
 Retain, reflect and the worker meet here for the first time as one conversation. The client only
 appends what happens; the server decides what is worth a check, runs the check in the background,
-writes the note into the session's log, hands it back on a later append until the client
-acknowledges it, and at the end of the turn saves the conversation into the session's document,
-where extraction finds it like any retained document.
+keeps the note on the session, hands it back on a later append until the client acknowledges it,
+records what the agent said it did with it, and at the end of the turn saves the conversation into
+the session's document, where extraction finds it like any retained document. (The suite's server
+saves every turn: ``HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS=1``.)
 """
 
 from __future__ import annotations
@@ -15,7 +16,14 @@ import time
 import uuid
 
 import pytest
-from hindsight_client_api.models import SessionAppendRequest, SessionMessage, SessionOptions
+from hindsight_client_api.models import (
+    FileChange,
+    SessionAppendRequest,
+    SessionDetail,
+    SessionMessage,
+    SessionOptions,
+    SessionState,
+)
 
 from hindsight_system_tests.payloads import extracted, fact, observes
 from hindsight_system_tests.reflect import reflect_loop
@@ -38,19 +46,20 @@ async def decided_bank(client, llm, bank_id, settled) -> str:
     return bank_id
 
 
-async def _log(client, bank: str, session: str, *, kind: str, timeout: float = 30.0):
-    """The session's log once it holds an entry of ``kind``: the check runs in the background."""
+async def _session_once(client, bank: str, session: str, ready, what: str, timeout: float = 30.0) -> SessionDetail:
+    """The session once ``ready(session)`` holds: checks and saves run in the background."""
     deadline = time.monotonic() + timeout
     while True:
-        log = await client.sessions.list_session_events(bank, session)
-        if any(e.kind == kind for e in log.items):
-            return log.items
-        assert time.monotonic() < deadline, f"no {kind} in the session log: {[(e.kind, e.payload) for e in log.items]}"
+        s = await client.sessions.get_session(bank, session)
+        if ready(s):
+            return s
+        assert time.monotonic() < deadline, f"no {what} on the session: {s.to_dict()}"
         await asyncio.sleep(0.25)
 
 
 async def test_a_watched_session_hears_the_decision_once_and_its_turn_is_saved(client, llm, decided_bank, settled):
-    # This server has no decision model: the check is reflect's agent loop, which finds the decision.
+    # This server has no decision model: the check is reflect's agent loop, which finds the decision,
+    # and no gate holds the written note back.
     reflect_loop(llm, answer=NOTE, query="parse_quantity")
     session = f"live-{uuid.uuid4().hex[:8]}"
 
@@ -64,10 +73,10 @@ async def test_a_watched_session_hears_the_decision_once_and_its_turn_is_saved(c
     )
     assert r.notes == [], "the append never waits for the check"
 
-    log = await _log(client, decided_bank, session, kind="note")
-    check = next(e for e in log if e.kind == "check")
-    assert check.source == "hindsight" and check.payload["trigger"] == "task"
-    assert check.payload["outcome"] == "note" and check.payload["moment_seq"] == 1
+    s = await _session_once(client, decided_bank, session, lambda s: s.notes, "note")
+    assert [(n.seq, n.trigger, n.text) for n in s.notes] == [(1, "task", NOTE)]
+    assert s.request == REQUEST and s.checks.get("note") == 1
+    assert s.notes[0].handed_at is None and s.notes[0].feedback is None
 
     # Handed back on the next append, until acknowledged.
     r = await client.sessions.append_session_events(decided_bank, session, SessionAppendRequest())
@@ -90,13 +99,14 @@ async def test_a_watched_session_hears_the_decision_once_and_its_turn_is_saved(c
                 SessionMessage.from_dict({"id": "1", "role": "user", "content": REQUEST}),  # a retry: stored once
                 SessionMessage.from_dict({"id": "2", "role": "assistant", "content": reply}),
             ],
+            state=SessionState(files=[FileChange(path="pkg/quantity.py", added=3, removed=1)]),
             turn_end=True,
             ack=note.seq,
         ),
     )
-    log = await _log(client, decided_bank, session, kind="save")
+    s = await _session_once(client, decided_bank, session, lambda s: s.saved_turns and not s.unsaved_turns, "save")
     await settled(decided_bank)
-    assert [e.event_id for e in log if e.source == "client"] == ["1", "2", "turn_end:2"]
+    assert s.message_count == 2, "the retried message is stored once"
 
     doc = await client.documents.get_document(decided_bank, f"session:{session}")
     lines = [json.loads(line) for line in doc.original_text.splitlines()]
@@ -107,8 +117,13 @@ async def test_a_watched_session_hears_the_decision_once_and_its_turn_is_saved(c
         # memory as a "past decision" of its own.
         ("assistant", "Reading parse_quantity as binary."),
     ]
-    summary = await client.sessions.get_session(decided_bank, session)
-    assert summary.note_count == 1 and summary.acked_seq == note.seq
-    # The agent told the user it used the note: counted once, though the turn was sent again.
-    assert (summary.credit_count, summary.dismissed_count) == (1, 0)
-    assert summary.saved_seq >= 3
+    s = await client.sessions.get_session(decided_bank, session)
+    assert s.note_count == 1 and s.acked_note == note.seq
+    # The agent told the user it used the note: counted once, though the turn was sent again, and
+    # its own words are kept as the note's verdict.
+    assert (s.credit_count, s.dismissed_count) == (1, 0)
+    [logged] = s.notes
+    assert logged.handed_at is not None
+    assert logged.feedback.verdict == "used" and logged.feedback.reason == "I read K as binary."
+    # The files the work changed, by name and size only.
+    assert [(f.path, f.added, f.removed) for f in s.files] == [("pkg/quantity.py", 3, 1)]

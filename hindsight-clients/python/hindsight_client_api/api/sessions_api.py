@@ -22,9 +22,8 @@ from typing_extensions import Annotated
 from hindsight_client_api.models.delete_response import DeleteResponse
 from hindsight_client_api.models.session_append_request import SessionAppendRequest
 from hindsight_client_api.models.session_append_response import SessionAppendResponse
-from hindsight_client_api.models.session_events_response import SessionEventsResponse
+from hindsight_client_api.models.session_detail import SessionDetail
 from hindsight_client_api.models.session_list_response import SessionListResponse
-from hindsight_client_api.models.session_summary import SessionSummary
 
 from hindsight_client_api.api_client import ApiClient, RequestSerialized
 from hindsight_client_api.api_response import ApiResponse
@@ -66,7 +65,7 @@ class SessionsApi:
     ) -> SessionAppendResponse:
         """Append to a live session
 
-        Send the messages of a live session since the last append, and get back Hindsight's notes. The session is created on its first append.  Safe to retry: each message carries the client's own `id`, and a message already stored is skipped. Messages are stored in the order sent, after the session's earlier ones.  With `live` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append, or from `GET .../events`. `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
+        Send the messages of a live session since the last append, and get back Hindsight's notes. The session is created on its first append.  Safe to retry: each message carries the client's own `id`, and a message already stored is skipped. Messages are stored in the order sent, after the session's earlier ones.  With `live` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append (one with no messages only fetches notes). `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
 
         :param bank_id: (required)
         :type bank_id: str
@@ -146,7 +145,7 @@ class SessionsApi:
     ) -> ApiResponse[SessionAppendResponse]:
         """Append to a live session
 
-        Send the messages of a live session since the last append, and get back Hindsight's notes. The session is created on its first append.  Safe to retry: each message carries the client's own `id`, and a message already stored is skipped. Messages are stored in the order sent, after the session's earlier ones.  With `live` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append, or from `GET .../events`. `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
+        Send the messages of a live session since the last append, and get back Hindsight's notes. The session is created on its first append.  Safe to retry: each message carries the client's own `id`, and a message already stored is skipped. Messages are stored in the order sent, after the session's earlier ones.  With `live` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append (one with no messages only fetches notes). `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
 
         :param bank_id: (required)
         :type bank_id: str
@@ -226,7 +225,7 @@ class SessionsApi:
     ) -> RESTResponseType:
         """Append to a live session
 
-        Send the messages of a live session since the last append, and get back Hindsight's notes. The session is created on its first append.  Safe to retry: each message carries the client's own `id`, and a message already stored is skipped. Messages are stored in the order sent, after the session's earlier ones.  With `live` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append, or from `GET .../events`. `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
+        Send the messages of a live session since the last append, and get back Hindsight's notes. The session is created on its first append.  Safe to retry: each message carries the client's own `id`, and a message already stored is skipped. Messages are stored in the order sent, after the session's earlier ones.  With `live` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append (one with no messages only fetches notes). `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
 
         :param bank_id: (required)
         :type bank_id: str
@@ -386,7 +385,7 @@ class SessionsApi:
     ) -> DeleteResponse:
         """Delete a session
 
-        Delete the session and its log. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.
+        Delete the session, with its notes and the turns not saved yet. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.
 
         :param bank_id: (required)
         :type bank_id: str
@@ -462,7 +461,7 @@ class SessionsApi:
     ) -> ApiResponse[DeleteResponse]:
         """Delete a session
 
-        Delete the session and its log. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.
+        Delete the session, with its notes and the turns not saved yet. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.
 
         :param bank_id: (required)
         :type bank_id: str
@@ -538,7 +537,7 @@ class SessionsApi:
     ) -> RESTResponseType:
         """Delete a session
 
-        Delete the session and its log. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.
+        Delete the session, with its notes and the turns not saved yet. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.
 
         :param bank_id: (required)
         :type bank_id: str
@@ -676,9 +675,10 @@ class SessionsApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> SessionSummary:
+    ) -> SessionDetail:
         """Get a session
 
+        The session's summary, the request the agent is working on, and its notes with what the agent made of each.
 
         :param bank_id: (required)
         :type bank_id: str
@@ -719,7 +719,7 @@ class SessionsApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "SessionSummary",
+            '200': "SessionDetail",
             '422': "HTTPValidationError",
         }
         response_data = await self.api_client.call_api(
@@ -751,9 +751,10 @@ class SessionsApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[SessionSummary]:
+    ) -> ApiResponse[SessionDetail]:
         """Get a session
 
+        The session's summary, the request the agent is working on, and its notes with what the agent made of each.
 
         :param bank_id: (required)
         :type bank_id: str
@@ -794,7 +795,7 @@ class SessionsApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "SessionSummary",
+            '200': "SessionDetail",
             '422': "HTTPValidationError",
         }
         response_data = await self.api_client.call_api(
@@ -829,6 +830,7 @@ class SessionsApi:
     ) -> RESTResponseType:
         """Get a session
 
+        The session's summary, the request the agent is working on, and its notes with what the agent made of each.
 
         :param bank_id: (required)
         :type bank_id: str
@@ -869,7 +871,7 @@ class SessionsApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "SessionSummary",
+            '200': "SessionDetail",
             '422': "HTTPValidationError",
         }
         response_data = await self.api_client.call_api(
@@ -933,333 +935,6 @@ class SessionsApi:
         return self.api_client.param_serialize(
             method='GET',
             resource_path='/v1/default/banks/{bank_id}/sessions/{session_id}',
-            path_params=_path_params,
-            query_params=_query_params,
-            header_params=_header_params,
-            body=_body_params,
-            post_params=_form_params,
-            files=_files,
-            auth_settings=_auth_settings,
-            collection_formats=_collection_formats,
-            _host=_host,
-            _request_auth=_request_auth
-        )
-
-
-
-
-    @validate_call
-    async def list_session_events(
-        self,
-        bank_id: StrictStr,
-        session_id: StrictStr,
-        after: Annotated[Optional[Annotated[int, Field(strict=True, ge=0)]], Field(description="Return entries with a seq above this")] = None,
-        limit: Annotated[Optional[Annotated[int, Field(strict=True, ge=1)]], Field(description="Max entries to return. Values above 1000 are trimmed to 1000.")] = None,
-        authorization: Optional[StrictStr] = None,
-        _request_timeout: Union[
-            None,
-            Annotated[StrictFloat, Field(gt=0)],
-            Tuple[
-                Annotated[StrictFloat, Field(gt=0)],
-                Annotated[StrictFloat, Field(gt=0)]
-            ]
-        ] = None,
-        _request_auth: Optional[Dict[StrictStr, Any]] = None,
-        _content_type: Optional[StrictStr] = None,
-        _headers: Optional[Dict[StrictStr, Any]] = None,
-        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> SessionEventsResponse:
-        """Read a session's log
-
-        The session's log after position `after`, oldest first: the client's messages and Hindsight's checks, notes, handoffs and saves, in one order. Poll with `after` set to the last `seq` you saw to follow the session live.
-
-        :param bank_id: (required)
-        :type bank_id: str
-        :param session_id: (required)
-        :type session_id: str
-        :param after: Return entries with a seq above this
-        :type after: int
-        :param limit: Max entries to return. Values above 1000 are trimmed to 1000.
-        :type limit: int
-        :param authorization:
-        :type authorization: str
-        :param _request_timeout: timeout setting for this request. If one
-                                 number provided, it will be total request
-                                 timeout. It can also be a pair (tuple) of
-                                 (connection, read) timeouts.
-        :type _request_timeout: int, tuple(int, int), optional
-        :param _request_auth: set to override the auth_settings for an a single
-                              request; this effectively ignores the
-                              authentication in the spec for a single request.
-        :type _request_auth: dict, optional
-        :param _content_type: force content-type for the request.
-        :type _content_type: str, Optional
-        :param _headers: set to override the headers for a single
-                         request; this effectively ignores the headers
-                         in the spec for a single request.
-        :type _headers: dict, optional
-        :param _host_index: set to override the host_index for a single
-                            request; this effectively ignores the host_index
-                            in the spec for a single request.
-        :type _host_index: int, optional
-        :return: Returns the result object.
-        """ # noqa: E501
-
-        _param = self._list_session_events_serialize(
-            bank_id=bank_id,
-            session_id=session_id,
-            after=after,
-            limit=limit,
-            authorization=authorization,
-            _request_auth=_request_auth,
-            _content_type=_content_type,
-            _headers=_headers,
-            _host_index=_host_index
-        )
-
-        _response_types_map: Dict[str, Optional[str]] = {
-            '200': "SessionEventsResponse",
-            '422': "HTTPValidationError",
-        }
-        response_data = await self.api_client.call_api(
-            *_param,
-            _request_timeout=_request_timeout
-        )
-        await response_data.read()
-        return self.api_client.response_deserialize(
-            response_data=response_data,
-            response_types_map=_response_types_map,
-        ).data
-
-
-    @validate_call
-    async def list_session_events_with_http_info(
-        self,
-        bank_id: StrictStr,
-        session_id: StrictStr,
-        after: Annotated[Optional[Annotated[int, Field(strict=True, ge=0)]], Field(description="Return entries with a seq above this")] = None,
-        limit: Annotated[Optional[Annotated[int, Field(strict=True, ge=1)]], Field(description="Max entries to return. Values above 1000 are trimmed to 1000.")] = None,
-        authorization: Optional[StrictStr] = None,
-        _request_timeout: Union[
-            None,
-            Annotated[StrictFloat, Field(gt=0)],
-            Tuple[
-                Annotated[StrictFloat, Field(gt=0)],
-                Annotated[StrictFloat, Field(gt=0)]
-            ]
-        ] = None,
-        _request_auth: Optional[Dict[StrictStr, Any]] = None,
-        _content_type: Optional[StrictStr] = None,
-        _headers: Optional[Dict[StrictStr, Any]] = None,
-        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[SessionEventsResponse]:
-        """Read a session's log
-
-        The session's log after position `after`, oldest first: the client's messages and Hindsight's checks, notes, handoffs and saves, in one order. Poll with `after` set to the last `seq` you saw to follow the session live.
-
-        :param bank_id: (required)
-        :type bank_id: str
-        :param session_id: (required)
-        :type session_id: str
-        :param after: Return entries with a seq above this
-        :type after: int
-        :param limit: Max entries to return. Values above 1000 are trimmed to 1000.
-        :type limit: int
-        :param authorization:
-        :type authorization: str
-        :param _request_timeout: timeout setting for this request. If one
-                                 number provided, it will be total request
-                                 timeout. It can also be a pair (tuple) of
-                                 (connection, read) timeouts.
-        :type _request_timeout: int, tuple(int, int), optional
-        :param _request_auth: set to override the auth_settings for an a single
-                              request; this effectively ignores the
-                              authentication in the spec for a single request.
-        :type _request_auth: dict, optional
-        :param _content_type: force content-type for the request.
-        :type _content_type: str, Optional
-        :param _headers: set to override the headers for a single
-                         request; this effectively ignores the headers
-                         in the spec for a single request.
-        :type _headers: dict, optional
-        :param _host_index: set to override the host_index for a single
-                            request; this effectively ignores the host_index
-                            in the spec for a single request.
-        :type _host_index: int, optional
-        :return: Returns the result object.
-        """ # noqa: E501
-
-        _param = self._list_session_events_serialize(
-            bank_id=bank_id,
-            session_id=session_id,
-            after=after,
-            limit=limit,
-            authorization=authorization,
-            _request_auth=_request_auth,
-            _content_type=_content_type,
-            _headers=_headers,
-            _host_index=_host_index
-        )
-
-        _response_types_map: Dict[str, Optional[str]] = {
-            '200': "SessionEventsResponse",
-            '422': "HTTPValidationError",
-        }
-        response_data = await self.api_client.call_api(
-            *_param,
-            _request_timeout=_request_timeout
-        )
-        await response_data.read()
-        return self.api_client.response_deserialize(
-            response_data=response_data,
-            response_types_map=_response_types_map,
-        )
-
-
-    @validate_call
-    async def list_session_events_without_preload_content(
-        self,
-        bank_id: StrictStr,
-        session_id: StrictStr,
-        after: Annotated[Optional[Annotated[int, Field(strict=True, ge=0)]], Field(description="Return entries with a seq above this")] = None,
-        limit: Annotated[Optional[Annotated[int, Field(strict=True, ge=1)]], Field(description="Max entries to return. Values above 1000 are trimmed to 1000.")] = None,
-        authorization: Optional[StrictStr] = None,
-        _request_timeout: Union[
-            None,
-            Annotated[StrictFloat, Field(gt=0)],
-            Tuple[
-                Annotated[StrictFloat, Field(gt=0)],
-                Annotated[StrictFloat, Field(gt=0)]
-            ]
-        ] = None,
-        _request_auth: Optional[Dict[StrictStr, Any]] = None,
-        _content_type: Optional[StrictStr] = None,
-        _headers: Optional[Dict[StrictStr, Any]] = None,
-        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> RESTResponseType:
-        """Read a session's log
-
-        The session's log after position `after`, oldest first: the client's messages and Hindsight's checks, notes, handoffs and saves, in one order. Poll with `after` set to the last `seq` you saw to follow the session live.
-
-        :param bank_id: (required)
-        :type bank_id: str
-        :param session_id: (required)
-        :type session_id: str
-        :param after: Return entries with a seq above this
-        :type after: int
-        :param limit: Max entries to return. Values above 1000 are trimmed to 1000.
-        :type limit: int
-        :param authorization:
-        :type authorization: str
-        :param _request_timeout: timeout setting for this request. If one
-                                 number provided, it will be total request
-                                 timeout. It can also be a pair (tuple) of
-                                 (connection, read) timeouts.
-        :type _request_timeout: int, tuple(int, int), optional
-        :param _request_auth: set to override the auth_settings for an a single
-                              request; this effectively ignores the
-                              authentication in the spec for a single request.
-        :type _request_auth: dict, optional
-        :param _content_type: force content-type for the request.
-        :type _content_type: str, Optional
-        :param _headers: set to override the headers for a single
-                         request; this effectively ignores the headers
-                         in the spec for a single request.
-        :type _headers: dict, optional
-        :param _host_index: set to override the host_index for a single
-                            request; this effectively ignores the host_index
-                            in the spec for a single request.
-        :type _host_index: int, optional
-        :return: Returns the result object.
-        """ # noqa: E501
-
-        _param = self._list_session_events_serialize(
-            bank_id=bank_id,
-            session_id=session_id,
-            after=after,
-            limit=limit,
-            authorization=authorization,
-            _request_auth=_request_auth,
-            _content_type=_content_type,
-            _headers=_headers,
-            _host_index=_host_index
-        )
-
-        _response_types_map: Dict[str, Optional[str]] = {
-            '200': "SessionEventsResponse",
-            '422': "HTTPValidationError",
-        }
-        response_data = await self.api_client.call_api(
-            *_param,
-            _request_timeout=_request_timeout
-        )
-        return response_data.response
-
-
-    def _list_session_events_serialize(
-        self,
-        bank_id,
-        session_id,
-        after,
-        limit,
-        authorization,
-        _request_auth,
-        _content_type,
-        _headers,
-        _host_index,
-    ) -> RequestSerialized:
-
-        _host = None
-
-        _collection_formats: Dict[str, str] = {
-        }
-
-        _path_params: Dict[str, str] = {}
-        _query_params: List[Tuple[str, str]] = []
-        _header_params: Dict[str, Optional[str]] = _headers or {}
-        _form_params: List[Tuple[str, str]] = []
-        _files: Dict[
-            str, Union[str, bytes, List[str], List[bytes], List[Tuple[str, bytes]]]
-        ] = {}
-        _body_params: Optional[bytes] = None
-
-        # process the path parameters
-        if bank_id is not None:
-            _path_params['bank_id'] = bank_id
-        if session_id is not None:
-            _path_params['session_id'] = session_id
-        # process the query parameters
-        if after is not None:
-            
-            _query_params.append(('after', after))
-            
-        if limit is not None:
-            
-            _query_params.append(('limit', limit))
-            
-        # process the header parameters
-        if authorization is not None:
-            _header_params['authorization'] = authorization
-        # process the form parameters
-        # process the body parameter
-
-
-        # set the HTTP header `Accept`
-        if 'Accept' not in _header_params:
-            _header_params['Accept'] = self.api_client.select_header_accept(
-                [
-                    'application/json'
-                ]
-            )
-
-
-        # authentication setting
-        _auth_settings: List[str] = [
-        ]
-
-        return self.api_client.param_serialize(
-            method='GET',
-            resource_path='/v1/default/banks/{bank_id}/sessions/{session_id}/events',
             path_params=_path_params,
             query_params=_query_params,
             header_params=_header_params,

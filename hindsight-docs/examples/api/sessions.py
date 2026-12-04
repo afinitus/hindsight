@@ -69,14 +69,14 @@ async def main() -> None:
     )
     # [/docs:sessions-turn-end]
 
-    # [docs:sessions-follow]
-    # Follow the session's log: your events and Hindsight's checks, notes and saves, in one order.
-    after = 0
-    log = await client.sessions.list_session_events("my-bank", session_id, after=after)
-    for entry in log.items:
-        print(entry.seq, entry.source, entry.kind)
-    after = log.items[-1].seq if log.items else after  # poll again from the last entry you saw
-    # [/docs:sessions-follow]
+    # [docs:sessions-get]
+    # One session: its counts, what the agent is working on, and every note with what the agent
+    # said it did with it (used, not needed, or wrong).
+    s = await client.sessions.get_session("my-bank", session_id)
+    print(s.request, [f"{f.path} +{f.added} -{f.removed}" for f in s.files], s.checks)
+    for note in s.notes:
+        print(f"#{note.number} [{note.trigger}] {note.text}", note.feedback.verdict if note.feedback else "-")
+    # [/docs:sessions-get]
 
     # [docs:sessions-list]
     sessions = await client.sessions.list_sessions("my-bank", limit=20)
@@ -86,7 +86,7 @@ async def main() -> None:
 
 
     # [docs:sessions-delete]
-    # Deletes the session and its log. The document it saved stays: that is memory now.
+    # Deletes the session. The document it saved stays: that is memory now.
     await client.sessions.delete_session("my-bank", session_id)
     # [/docs:sessions-delete]
 

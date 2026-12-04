@@ -65,8 +65,6 @@ TABLE_VOLUME: dict[str, VolumeTier] = {
     "observation_history": HIGH_VOLUME,
     "llm_requests": HIGH_VOLUME,
     "audit_log": HIGH_VOLUME,
-    # A live session logs every message, tool call and check it runs.
-    "session_events": HIGH_VOLUME,
     # Grows with documents, operations and consolidated knowledge.
     "documents": MEDIUM_VOLUME,
     "mental_models": MEDIUM_VOLUME,

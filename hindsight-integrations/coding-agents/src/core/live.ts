@@ -2,10 +2,12 @@
  * The live session's client half (`autoInject: "live"`): Hindsight beside the coding agent,
  * speaking only when memory holds something the agent must hear. The session itself runs in
  * Hindsight (core/session-sync.ts); this module is what the plugin adds around it — how a
- * note reads to the agent, where its source is, and the change the session checks edits against.
+ * note reads to the agent, where its source is, and the files the session checks edits against.
  */
+import { readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { gitWithTimeout } from "./git";
-import type { SessionNote } from "./session-events";
+import type { FileChange, SessionNote } from "./session-events";
 
 /**
  * How the agent hears a note. Notes read as Hindsight's thoughts — memory as a stream of
@@ -67,7 +69,7 @@ const git = (cwd: string, ...args: string[]): string => {
   try {
     return gitWithTimeout(cwd, 5000, ...args);
   } catch (e) {
-    // `git diff --no-index` exits 1 when the files differ, which is every new file: keep its output.
+    // A failing git (no HEAD yet, a timeout) still hands back what it printed.
     const out = (e as { stdout?: unknown }).stdout;
     return typeof out === "string" ? out : "";
   }
@@ -107,17 +109,69 @@ export function renderNote(n: SessionNote, cwd?: string): string {
   );
 }
 
-/** The agent's change to the source: tracked edits plus new files (`git diff` alone skips those). */
-export function sourceDiff(cwd: string): string {
+/** Bigger new files are listed without counting their lines. */
+const COUNT_CAP = 1_000_000;
+
+/**
+ * The agent's change to the source, as `git diff --numstat` counts it: tracked edits plus new
+ * files (`git diff` alone skips those). A binary file counts 0.
+ */
+export function sourceFiles(cwd: string): FileChange[] {
   const spec = ["--", ".", ":(exclude)tests/**", ":(exclude)test/**", ":(exclude)**/*.test.*"];
-  let out = git(cwd, "diff", "HEAD", ...spec);
-  for (const f of git(cwd, "ls-files", "--others", "--exclude-standard", ...spec)
-    .split("\n")
+  const files: FileChange[] = [];
+  for (const rec of git(cwd, "diff", "--numstat", "--no-renames", "-z", "HEAD", ...spec).split(
+    "\0"
+  )) {
+    const [a, r, path] = rec.split("\t");
+    if (path) files.push({ path, added: Number(a) || 0, removed: Number(r) || 0 });
+  }
+  for (const path of git(cwd, "ls-files", "--others", "--exclude-standard", "-z", ...spec)
+    .split("\0")
     .filter(Boolean)
-    .slice(0, 20))
-    out += git(cwd, "diff", "--no-index", "/dev/null", f);
-  return out;
+    .slice(0, 20)) {
+    let added = 0;
+    try {
+      const full = join(cwd, path);
+      if (statSync(full).size <= COUNT_CAP) {
+        const buf = readFileSync(full);
+        if (!buf.includes(0)) {
+          added = buf.toString("utf8").split("\n").length;
+          if (buf[buf.length - 1] === 0x0a) added--;
+        }
+      }
+    } catch {
+      // gone or unreadable: listed with no count
+    }
+    files.push({ path, added, removed: 0 });
+  }
+  return files.slice(0, 500);
 }
+
+/** A tool's kind by the whole words of its name, as the server reads it (sessions/watch.py
+ *  `tool_family`): `str_replace_editor` and `apply_patch` edit, `Bash` runs a command. */
+export function toolFamily(name: string): "edit" | "command" | "other" {
+  const words =
+    name
+      .replace(/([a-z])([A-Z])/g, "$1_$2")
+      .toLowerCase()
+      .match(/[a-z]+/g) ?? ([] as string[]);
+  if (words.includes("todo")) return "other";
+  if (words.some((w) => EDIT_WORDS.some((e) => w.startsWith(e)))) return "edit";
+  if (words.some((w) => COMMAND_WORDS.has(w))) return "command";
+  return "other";
+}
+const EDIT_WORDS = ["edit", "write", "patch", "replace", "insert", "multiedit", "notebookedit"];
+const COMMAND_WORDS = new Set([
+  "bash",
+  "shell",
+  "sh",
+  "terminal",
+  "exec",
+  "execute",
+  "run",
+  "command",
+  "cmd",
+]);
 
 /**
  * Late notes as the user reads them at the end of a turn: what each note says, without the

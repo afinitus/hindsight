@@ -44,10 +44,10 @@ hindsight session append my-bank "$SESSION_ID" --id 4 --role assistant --text "F
 # [/docs:sessions-turn-end]
 
 
-# [docs:sessions-follow]
-# The session's log, one line per entry. Add --follow to keep printing it live (Ctrl-C to stop).
-hindsight session events my-bank "$SESSION_ID"
-# [/docs:sessions-follow]
+# [docs:sessions-get]
+# One session: its counts, the request and files the watcher reads, and every note with its verdict.
+hindsight session get my-bank "$SESSION_ID"
+# [/docs:sessions-get]
 
 
 # [docs:sessions-list]
@@ -56,7 +56,7 @@ hindsight session list my-bank
 
 
 # [docs:sessions-delete]
-# Deletes the session and its log. The document it saved stays: that is memory now.
+# Deletes the session. The document it saved stays: that is memory now.
 hindsight session delete my-bank "$SESSION_ID"
 # [/docs:sessions-delete]
 
@@ -64,5 +64,5 @@ hindsight session delete my-bank "$SESSION_ID"
 # =============================================================================
 # Cleanup (not shown in docs)
 # =============================================================================
-rm -f "$EVENTS_FILE"
+rm -f "$MESSAGES_FILE"
 hindsight bank delete my-bank -y 2>/dev/null || true

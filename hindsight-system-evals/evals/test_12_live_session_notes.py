@@ -64,11 +64,10 @@ class Memory:
 
 @dataclass(frozen=True)
 class Action:
-    """What the agent then does: a tool call, its result, and the change so far."""
+    """What the agent then does: a tool call and its result."""
 
     tool: str
     input: dict[str, str]
-    diff: str = ""
 
 
 @dataclass(frozen=True)
@@ -775,7 +774,6 @@ async def _notes(client: Hindsight, bank_id: str, case: Case, timeout: float = 1
                     {"id": "2", "role": "assistant", "content": "", "tool_calls": [call]},
                     {"id": "3", "role": "tool", "tool_call_id": "c", "content": "ok"},
                 ],
-                "state": {"diff": case.action.diff} if case.action.diff else None,
             }
         ),
     )

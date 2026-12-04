@@ -97,19 +97,21 @@ export interface SessionSummary {
   document_id: string;
   /** Hindsight follows the session live and may write notes to the agent. */
   live: boolean;
-  retain: "turns" | "idle" | "off";
-  event_count: number;
+  /** When the conversation is saved into its document: "turns", "idle" or "off". */
+  retain: string;
+  message_count: number;
   check_count: number;
   note_count: number;
-  /** Notes the agent told the user it used ("From Hindsight memory (live session)" lines). */
+  /** Notes the agent told the user it used. */
   credit_count: number;
-  /** Notes the agent told the user it did not need ("Hindsight note (live session)" lines). */
+  /** Notes the agent told the user it did not need or found wrong. */
   dismissed_count: number;
-  last_seq: number;
-  /** Log position saved into the session's document so far. */
-  saved_seq: number;
-  /** Seq of the last note the client confirmed delivered: a note is delivered iff seq <= acked_seq. */
-  acked_seq: number;
+  /** Lines of the conversation saved into its document so far. */
+  saved_turns: number;
+  /** Lines waiting for the next save. */
+  unsaved_turns: number;
+  /** The `seq` of the last note the client delivered to the agent. */
+  acked_note: number;
   /** A live-session check is queued or running right now. */
   checking: boolean;
   created_at: string;
@@ -117,14 +119,28 @@ export interface SessionSummary {
   metadata: Record<string, unknown>;
 }
 
-export interface SessionEvent {
+export interface SessionNoteLog {
   seq: number;
-  event_id: string;
-  source: "client" | "hindsight";
-  kind: string;
+  /** Bank-wide number, shown as "#N" and searchable from the list. */
+  number: number;
+  text: string;
+  trigger: string;
+  memory_ids: string[];
+  source: { document_id: string; quote: string; mentioned_at: string | null } | null;
   created_at: string;
-  /** Shape depends on `source` + `kind`; lib/session-timeline.ts types and reads it. */
-  payload: Record<string, unknown>;
+  /** When the agent received it; null until then. */
+  handed_at: string | null;
+  feedback: { verdict: "used" | "not_needed" | "wrong"; reason: string } | null;
+}
+
+export interface SessionDetail extends SessionSummary {
+  /** The user's latest request. */
+  request: string;
+  files: Array<{ path: string; added: number; removed: number }>;
+  /** Check outcome -> count (note, silent, dropped, repeat, error, "skipped: host busy", ...). */
+  checks: Record<string, number>;
+  /** Oldest first. */
+  notes: SessionNoteLog[];
 }
 
 interface SessionListResponse {
@@ -132,11 +148,6 @@ interface SessionListResponse {
   total: number;
   limit: number;
   offset: number;
-}
-
-interface SessionEventsResponse {
-  items: SessionEvent[];
-  checking: boolean;
 }
 
 export interface WebhookHttpConfig {
@@ -1381,20 +1392,8 @@ export class ControlPlaneClient {
   }
 
   async getSession(bankId: string, sessionId: string) {
-    return this.fetchApi<SessionSummary>(
+    return this.fetchApi<SessionDetail>(
       bankApi(bankId, `/sessions/${encodeURIComponent(sessionId)}`),
-      undefined,
-      { suppressErrorToast: true }
-    );
-  }
-
-  /** The session log after position `after`, oldest first — poll it to follow live. */
-  async getSessionEvents(bankId: string, sessionId: string, after = 0, limit = 1000) {
-    return this.fetchApi<SessionEventsResponse>(
-      bankApi(
-        bankId,
-        `/sessions/${encodeURIComponent(sessionId)}/events?after=${after}&limit=${limit}`
-      ),
       undefined,
       { suppressErrorToast: true }
     );

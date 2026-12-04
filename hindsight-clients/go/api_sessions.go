@@ -53,7 +53,7 @@ Send the messages of a live session since the last append, and get back Hindsigh
 
 Safe to retry: each message carries the client's own `id`, and a message already stored is skipped. Messages are stored in the order sent, after the session's earlier ones.
 
-With `live` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append, or from `GET .../events`. `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
+With `live` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append (one with no messages only fetches notes). `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
 
  @param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
  @param bankId
@@ -190,7 +190,7 @@ func (r ApiDeleteSessionRequest) Execute() (*DeleteResponse, *http.Response, err
 /*
 DeleteSession Delete a session
 
-Delete the session and its log. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.
+Delete the session, with its notes and the turns not saved yet. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.
 
  @param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
  @param bankId
@@ -309,12 +309,14 @@ func (r ApiGetSessionRequest) Authorization(authorization string) ApiGetSessionR
 	return r
 }
 
-func (r ApiGetSessionRequest) Execute() (*SessionSummary, *http.Response, error) {
+func (r ApiGetSessionRequest) Execute() (*SessionDetail, *http.Response, error) {
 	return r.ApiService.GetSessionExecute(r)
 }
 
 /*
 GetSession Get a session
+
+The session's summary, the request the agent is working on, and its notes with what the agent made of each.
 
  @param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
  @param bankId
@@ -331,13 +333,13 @@ func (a *SessionsAPIService) GetSession(ctx context.Context, bankId string, sess
 }
 
 // Execute executes the request
-//  @return SessionSummary
-func (a *SessionsAPIService) GetSessionExecute(r ApiGetSessionRequest) (*SessionSummary, *http.Response, error) {
+//  @return SessionDetail
+func (a *SessionsAPIService) GetSessionExecute(r ApiGetSessionRequest) (*SessionDetail, *http.Response, error) {
 	var (
 		localVarHTTPMethod   = http.MethodGet
 		localVarPostBody     interface{}
 		formFiles            []formFile
-		localVarReturnValue  *SessionSummary
+		localVarReturnValue  *SessionDetail
 	)
 
 	localBasePath, err := a.client.cfg.ServerURLWithContext(r.ctx, "SessionsAPIService.GetSession")
@@ -353,158 +355,6 @@ func (a *SessionsAPIService) GetSessionExecute(r ApiGetSessionRequest) (*Session
 	localVarQueryParams := url.Values{}
 	localVarFormParams := url.Values{}
 
-	// to determine the Content-Type header
-	localVarHTTPContentTypes := []string{}
-
-	// set Content-Type header
-	localVarHTTPContentType := selectHeaderContentType(localVarHTTPContentTypes)
-	if localVarHTTPContentType != "" {
-		localVarHeaderParams["Content-Type"] = localVarHTTPContentType
-	}
-
-	// to determine the Accept header
-	localVarHTTPHeaderAccepts := []string{"application/json"}
-
-	// set Accept header
-	localVarHTTPHeaderAccept := selectHeaderAccept(localVarHTTPHeaderAccepts)
-	if localVarHTTPHeaderAccept != "" {
-		localVarHeaderParams["Accept"] = localVarHTTPHeaderAccept
-	}
-	if r.authorization != nil {
-		parameterAddToHeaderOrQuery(localVarHeaderParams, "authorization", r.authorization, "simple", "")
-	}
-	req, err := a.client.prepareRequest(r.ctx, localVarPath, localVarHTTPMethod, localVarPostBody, localVarHeaderParams, localVarQueryParams, localVarFormParams, formFiles)
-	if err != nil {
-		return localVarReturnValue, nil, err
-	}
-
-	localVarHTTPResponse, err := a.client.callAPI(req)
-	if err != nil || localVarHTTPResponse == nil {
-		return localVarReturnValue, localVarHTTPResponse, err
-	}
-
-	localVarBody, err := io.ReadAll(localVarHTTPResponse.Body)
-	localVarHTTPResponse.Body.Close()
-	localVarHTTPResponse.Body = io.NopCloser(bytes.NewBuffer(localVarBody))
-	if err != nil {
-		return localVarReturnValue, localVarHTTPResponse, err
-	}
-
-	if localVarHTTPResponse.StatusCode >= 300 {
-		newErr := &GenericOpenAPIError{
-			body:  localVarBody,
-			error: localVarHTTPResponse.Status,
-		}
-		if localVarHTTPResponse.StatusCode == 422 {
-			var v HTTPValidationError
-			err = a.client.decode(&v, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
-			if err != nil {
-				newErr.error = err.Error()
-				return localVarReturnValue, localVarHTTPResponse, newErr
-			}
-					newErr.error = formatErrorMessage(localVarHTTPResponse.Status, &v)
-					newErr.model = v
-		}
-		return localVarReturnValue, localVarHTTPResponse, newErr
-	}
-
-	err = a.client.decode(&localVarReturnValue, localVarBody, localVarHTTPResponse.Header.Get("Content-Type"))
-	if err != nil {
-		newErr := &GenericOpenAPIError{
-			body:  localVarBody,
-			error: err.Error(),
-		}
-		return localVarReturnValue, localVarHTTPResponse, newErr
-	}
-
-	return localVarReturnValue, localVarHTTPResponse, nil
-}
-
-type ApiListSessionEventsRequest struct {
-	ctx context.Context
-	ApiService *SessionsAPIService
-	bankId string
-	sessionId string
-	after *int32
-	limit *int32
-	authorization *string
-}
-
-// Return entries with a seq above this
-func (r ApiListSessionEventsRequest) After(after int32) ApiListSessionEventsRequest {
-	r.after = &after
-	return r
-}
-
-// Max entries to return. Values above 1000 are trimmed to 1000.
-func (r ApiListSessionEventsRequest) Limit(limit int32) ApiListSessionEventsRequest {
-	r.limit = &limit
-	return r
-}
-
-func (r ApiListSessionEventsRequest) Authorization(authorization string) ApiListSessionEventsRequest {
-	r.authorization = &authorization
-	return r
-}
-
-func (r ApiListSessionEventsRequest) Execute() (*SessionEventsResponse, *http.Response, error) {
-	return r.ApiService.ListSessionEventsExecute(r)
-}
-
-/*
-ListSessionEvents Read a session's log
-
-The session's log after position `after`, oldest first: the client's messages and Hindsight's checks, notes, handoffs and saves, in one order. Poll with `after` set to the last `seq` you saw to follow the session live.
-
- @param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
- @param bankId
- @param sessionId
- @return ApiListSessionEventsRequest
-*/
-func (a *SessionsAPIService) ListSessionEvents(ctx context.Context, bankId string, sessionId string) ApiListSessionEventsRequest {
-	return ApiListSessionEventsRequest{
-		ApiService: a,
-		ctx: ctx,
-		bankId: bankId,
-		sessionId: sessionId,
-	}
-}
-
-// Execute executes the request
-//  @return SessionEventsResponse
-func (a *SessionsAPIService) ListSessionEventsExecute(r ApiListSessionEventsRequest) (*SessionEventsResponse, *http.Response, error) {
-	var (
-		localVarHTTPMethod   = http.MethodGet
-		localVarPostBody     interface{}
-		formFiles            []formFile
-		localVarReturnValue  *SessionEventsResponse
-	)
-
-	localBasePath, err := a.client.cfg.ServerURLWithContext(r.ctx, "SessionsAPIService.ListSessionEvents")
-	if err != nil {
-		return localVarReturnValue, nil, &GenericOpenAPIError{error: err.Error()}
-	}
-
-	localVarPath := localBasePath + "/v1/default/banks/{bank_id}/sessions/{session_id}/events"
-	localVarPath = strings.Replace(localVarPath, "{"+"bank_id"+"}", url.PathEscape(parameterValueToString(r.bankId, "bankId")), -1)
-	localVarPath = strings.Replace(localVarPath, "{"+"session_id"+"}", url.PathEscape(parameterValueToString(r.sessionId, "sessionId")), -1)
-
-	localVarHeaderParams := make(map[string]string)
-	localVarQueryParams := url.Values{}
-	localVarFormParams := url.Values{}
-
-	if r.after != nil {
-		parameterAddToHeaderOrQuery(localVarQueryParams, "after", r.after, "form", "")
-	} else {
-		var defaultValue int32 = 0
-		r.after = &defaultValue
-	}
-	if r.limit != nil {
-		parameterAddToHeaderOrQuery(localVarQueryParams, "limit", r.limit, "form", "")
-	} else {
-		var defaultValue int32 = 200
-		r.limit = &defaultValue
-	}
 	// to determine the Content-Type header
 	localVarHTTPContentTypes := []string{}
 

@@ -84,17 +84,22 @@ func main() {
 	}
 	// [/docs:sessions-turn-end]
 
-	// [docs:sessions-follow]
-	// Follow the session's log: your events and Hindsight's checks, notes and saves, in one order.
-	entries, _, err := client.SessionsAPI.ListSessionEvents(ctx, "my-bank", sessionID).After(0).Execute()
+	// [docs:sessions-get]
+	// One session: its counts, what the agent is working on, and every note with what the agent
+	// said it did with it (used, not needed, or wrong).
+	s, _, err := client.SessionsAPI.GetSession(ctx, "my-bank", sessionID).Execute()
 	if err != nil {
-		log.Fatalf("events: %v", err)
+		log.Fatalf("get: %v", err)
 	}
-	for _, entry := range entries.Items {
-		fmt.Println(entry.Seq, entry.Source, entry.Kind)
+	fmt.Println(s.GetRequest(), s.GetFiles(), s.GetChecks())
+	for _, note := range s.Notes {
+		verdict := "-"
+		if fb, ok := note.GetFeedbackOk(); ok && fb != nil {
+			verdict = fb.Verdict
+		}
+		fmt.Printf("#%d [%s] %s %s\n", note.Number, note.Trigger, note.Text, verdict)
 	}
-	// poll again with After(<the last entry's Seq>) to get only what is new
-	// [/docs:sessions-follow]
+	// [/docs:sessions-get]
 
 	// [docs:sessions-list]
 	sessions, _, err := client.SessionsAPI.ListSessions(ctx, "my-bank").Limit(20).Execute()
@@ -108,7 +113,7 @@ func main() {
 
 
 	// [docs:sessions-delete]
-	// Deletes the session and its log. The document it saved stays: that is memory now.
+	// Deletes the session. The document it saved stays: that is memory now.
 	if _, _, err := client.SessionsAPI.DeleteSession(ctx, "my-bank", sessionID).Execute(); err != nil {
 		log.Fatalf("delete: %v", err)
 	}

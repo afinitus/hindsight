@@ -17,8 +17,10 @@ import pprint
 import re  # noqa: F401
 import json
 
-from pydantic import BaseModel, ConfigDict, StrictStr
+from pydantic import BaseModel, ConfigDict, Field
 from typing import Any, ClassVar, Dict, List, Optional
+from typing_extensions import Annotated
+from hindsight_client_api.models.file_change import FileChange
 from typing import Optional, Set
 from typing_extensions import Self
 
@@ -26,8 +28,8 @@ class SessionState(BaseModel):
     """
     SessionState
     """ # noqa: E501
-    diff: Optional[StrictStr] = None
-    __properties: ClassVar[List[str]] = ["diff"]
+    files: Optional[Annotated[List[FileChange], Field(max_length=500)]] = None
+    __properties: ClassVar[List[str]] = ["files"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -68,10 +70,17 @@ class SessionState(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
-        # set to None if diff (nullable) is None
+        # override the default output from pydantic by calling `to_dict()` of each item in files (list)
+        _items = []
+        if self.files:
+            for _item_files in self.files:
+                if _item_files:
+                    _items.append(_item_files.to_dict())
+            _dict['files'] = _items
+        # set to None if files (nullable) is None
         # and model_fields_set contains the field
-        if self.diff is None and "diff" in self.model_fields_set:
-            _dict['diff'] = None
+        if self.files is None and "files" in self.model_fields_set:
+            _dict['files'] = None
 
         return _dict
 
@@ -85,7 +94,7 @@ class SessionState(BaseModel):
             return cls.model_validate(obj)
 
         _obj = cls.model_validate({
-            "diff": obj.get("diff")
+            "files": [FileChange.from_dict(_item) for _item in obj["files"]] if obj.get("files") is not None else None
         })
         return _obj
 

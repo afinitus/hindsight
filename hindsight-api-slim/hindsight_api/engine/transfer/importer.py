@@ -579,7 +579,6 @@ class BankImportResult:
     maintenance_queue_rows_imported: int = 0
     invalidated_memories_imported: int = 0
     sessions_imported: int = 0
-    session_events_imported: int = 0
     #: Source document id -> new unit id per fact ordinal, for the post-retain hook (as on ImportResult).
     fact_unit_ids: dict[str, list[str | None]] = field(default_factory=dict)
 
@@ -1042,7 +1041,7 @@ def _imported_sessions(rows: Iterable[dict], document_id_map: dict[str, str]) ->
     A planned save (``save_plan``) names a retain operation of the source bank, and a running check
     or a settle timer (``checking_since``, ``pending_since``) is the source worker's — like the
     in-flight operations in :func:`_finished_operations`, that work belongs to the bank that was
-    exported. The copy plans its next save from ``saved_seq`` afresh.
+    exported. The copy plans its next save from its buffer afresh.
     """
     for row in rows:
         row["document_id"] = _remapped_document_id(row, document_id_map)
@@ -1509,17 +1508,11 @@ async def _restore_bank(
             document_id_map=document_id_map,
             bank_rows_json_encoding=bank_rows_json_encoding,
         )
-        # After the documents they save into; the log after its session (FK).
+        # After the documents they save into.
         result.sessions_imported = await _restore_rows(
             backend,
             "sessions",
             _imported_sessions(_iter_data_rows(zf, "sessions", bank_id), document_id_map),
-            bank_rows_json_encoding=bank_rows_json_encoding,
-        )
-        result.session_events_imported = await _restore_rows(
-            backend,
-            "session_events",
-            _iter_data_rows(zf, "session_events", bank_id),
             bank_rows_json_encoding=bank_rows_json_encoding,
         )
 

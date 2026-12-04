@@ -306,9 +306,6 @@ import type {
   ListOperationsData,
   ListOperationsErrors,
   ListOperationsResponses,
-  ListSessionEventsData,
-  ListSessionEventsErrors,
-  ListSessionEventsResponses,
   ListSessionsData,
   ListSessionsErrors,
   ListSessionsResponses,
@@ -1614,25 +1611,13 @@ export const listDocumentChunks = <ThrowOnError extends boolean = false>(
   >({ url: "/v1/default/banks/{bank_id}/documents/{document_id}/chunks", ...options });
 
 /**
- * Read a session's log
- *
- * The session's log after position `after`, oldest first: the client's messages and Hindsight's checks, notes, handoffs and saves, in one order. Poll with `after` set to the last `seq` you saw to follow the session live.
- */
-export const listSessionEvents = <ThrowOnError extends boolean = false>(
-  options: Options<ListSessionEventsData, ThrowOnError>
-) =>
-  (options.client ?? client).get<ListSessionEventsResponses, ListSessionEventsErrors, ThrowOnError>(
-    { url: "/v1/default/banks/{bank_id}/sessions/{session_id}/events", ...options }
-  );
-
-/**
  * Append to a live session
  *
  * Send the messages of a live session since the last append, and get back Hindsight's notes. The session is created on its first append.
  *
  * Safe to retry: each message carries the client's own `id`, and a message already stored is skipped. Messages are stored in the order sent, after the session's earlier ones.
  *
- * With `live` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append, or from `GET .../events`. `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
+ * With `live` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append (one with no messages only fetches notes). `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
  */
 export const appendSessionEvents = <ThrowOnError extends boolean = false>(
   options: Options<AppendSessionEventsData, ThrowOnError>
@@ -1666,7 +1651,7 @@ export const listSessions = <ThrowOnError extends boolean = false>(
 /**
  * Delete a session
  *
- * Delete the session and its log. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.
+ * Delete the session, with its notes and the turns not saved yet. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.
  */
 export const deleteSession = <ThrowOnError extends boolean = false>(
   options: Options<DeleteSessionData, ThrowOnError>
@@ -1678,6 +1663,8 @@ export const deleteSession = <ThrowOnError extends boolean = false>(
 
 /**
  * Get a session
+ *
+ * The session's summary, the request the agent is working on, and its notes with what the agent made of each.
  */
 export const getSession = <ThrowOnError extends boolean = false>(
   options: Options<GetSessionData, ThrowOnError>

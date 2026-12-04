@@ -5,13 +5,12 @@ import { useLocale, useTranslations } from "next-intl";
 import { Eye, EyeOff, MessagesSquare, Search, CheckCheck } from "lucide-react";
 import { client, type SessionSummary } from "@/lib/api";
 import { useBank } from "@/lib/bank-context";
-import { isActive, relativeTime } from "@/lib/session-timeline";
+import { isActive, relativeTime } from "@/lib/sessions";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { Spinner } from "@/components/ui/spinner";
 import { HarnessLogo } from "@/components/ui/harness-logo";
-import { resolveHarnessLogo } from "@/lib/harness-logo";
-import { documentHarness } from "@/lib/harness-logo";
+import { documentHarness, resolveHarnessLogo } from "@/lib/harness-logo";
 import {
   Table,
   TableBody,
@@ -206,7 +205,7 @@ function SessionsList({ onOpenSession }: { onOpenSession: (id: string) => void }
               <TableRow>
                 <TableHead>{t("colSession")}</TableHead>
                 <TableHead className="w-[11rem]">{t("colActivity")}</TableHead>
-                <TableHead className="w-[8rem]">{t("colNotes")}</TableHead>
+                <TableHead className="w-[12rem]">{t("colNotes")}</TableHead>
                 <TableHead className="w-[9rem]">{t("colLastActivity")}</TableHead>
                 <TableHead className="w-[6rem]">{t("colLive")}</TableHead>
               </TableRow>
@@ -241,7 +240,7 @@ function SessionsList({ onOpenSession }: { onOpenSession: (id: string) => void }
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
                     {t("counts", {
-                      events: s.event_count,
+                      messages: s.message_count,
                       checks: s.check_count,
                     })}
                   </TableCell>
@@ -249,27 +248,20 @@ function SessionsList({ onOpenSession }: { onOpenSession: (id: string) => void }
                     {s.note_count > 0 ? (
                       <span
                         className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
-                        title={
-                          s.acked_seq > 0
-                            ? t("deliveredUpTo", { seq: s.acked_seq })
-                            : t("noneDelivered")
-                        }
+                        title={t("deliveredCount", { count: s.acked_note })}
                       >
                         {t("noteCount", { count: s.note_count })}
-                        {s.acked_seq > 0 && <CheckCheck className="h-3 w-3" />}
+                        {s.acked_note > 0 && <CheckCheck className="h-3 w-3" />}
                       </span>
                     ) : (
                       <span className="text-xs text-muted-foreground">—</span>
                     )}
                     {s.note_count > 0 && s.credit_count + s.dismissed_count > 0 && (
-                      <span
-                        className="ml-1.5 text-[11px] text-muted-foreground"
-                        title={t("noteMentions", {
+                      <span className="ml-1.5 text-[11px] text-muted-foreground">
+                        {t("noteMentions", {
                           used: s.credit_count,
                           skipped: s.dismissed_count,
                         })}
-                      >
-                        {t("usedCount", { count: s.credit_count })}
                       </span>
                     )}
                   </TableCell>

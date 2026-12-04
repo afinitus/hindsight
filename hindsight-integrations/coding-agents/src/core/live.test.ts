@@ -9,7 +9,8 @@ import {
   NOTE_LEAD,
   LIVE_DECLARATION,
   renderNote,
-  sourceDiff,
+  sourceFiles,
+  toolFamily,
   noteCredit,
   noteDismiss,
 } from "./live";
@@ -58,12 +59,38 @@ describe("the note's source", () => {
   });
 });
 
-describe("sourceDiff", () => {
-  it("includes new files, not only edits to tracked ones", () => {
+describe("sourceFiles", () => {
+  it("counts lines per file, new files included, and sends no code", () => {
     const repo = mkdtempSync(join(tmpdir(), "live-diff-"));
-    execFileSync("git", ["init", "-q", repo]);
-    writeFileSync(join(repo, "units.py"), "K = 1024\n");
-    expect(sourceDiff(repo)).toContain("+K = 1024");
+    const g = (...a: string[]) => execFileSync("git", a, { cwd: repo });
+    g("init", "-q");
+    writeFileSync(join(repo, "units.py"), "K = 1000\nM = 1\n");
+    g("add", ".");
+    g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init");
+    writeFileSync(join(repo, "units.py"), "K = 1024\nM = 1\nG = 2\n");
+    writeFileSync(join(repo, "new.py"), "a\nb\n");
+    writeFileSync(join(repo, "blob.bin"), Buffer.from([1, 0, 2]));
+    expect(sourceFiles(repo)).toEqual([
+      { path: "units.py", added: 2, removed: 1 },
+      { path: "blob.bin", added: 0, removed: 0 },
+      { path: "new.py", added: 2, removed: 0 },
+    ]);
+  });
+});
+
+describe("toolFamily", () => {
+  it("reads whole words of the name, as the server does", () => {
+    expect(
+      ["Edit", "MultiEdit", "NotebookEdit", "Write", "apply_patch", "str_replace_editor"].map(
+        toolFamily
+      )
+    ).toEqual(Array(6).fill("edit"));
+    expect(["Bash", "shell", "exec_command", "run_terminal_cmd"].map(toolFamily)).toEqual(
+      Array(4).fill("command")
+    );
+    expect(["Read", "Grep", "Glob", "TodoWrite", "dispatch"].map(toolFamily)).toEqual(
+      Array(5).fill("other")
+    );
   });
 });
 

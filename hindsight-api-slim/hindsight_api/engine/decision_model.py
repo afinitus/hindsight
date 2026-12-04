@@ -685,6 +685,26 @@ class DecisionModel:
             none=probabilities.get("none", 0.0), candidates=[probabilities.get(f"c{i}", 0.0) for i in range(len(texts))]
         )
 
+    async def choose(
+        self, state: str, instructions: str, options: dict[str, str | None], scope: str
+    ) -> dict[str, float]:
+        """One Choice over the caller's own ``options``: each option's probability, by key.
+
+        For a caller whose question is its own (the session watcher's "send this note or drop it?"),
+        not one of the fixed questions above. ``state`` is cut to fit the window, keeping its head.
+        """
+        overhead = self._count(instructions) + sum(self._count(o or "") for o in options.values()) + 50
+        question = DecisionQuestion(type="choice", instructions=instructions, criteria=options)
+
+        async def ask(question_budget: int) -> DecisionAnswer:
+            budget = max(100, question_budget - overhead)
+            fitted = self._truncate(state, budget) if self._count(state) > budget else state
+            return await self._ask_one(fitted, "choice", question, scope)
+
+        answer = await self._within_window(ask)
+        # A reply with only its choice counts as that choice for certain.
+        return answer.probabilities or ({answer.choice: 1.0} if answer.choice else {})
+
     async def could_change_page(self, topic: str, page: str, memory: str) -> bool:
         """Whether ``memory`` could change a page about ``topic`` that reads ``page``: one Choice.
 

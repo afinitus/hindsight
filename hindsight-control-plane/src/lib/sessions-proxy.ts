@@ -3,7 +3,7 @@ import { localizeApiErrorPayload } from "@/lib/i18n/api-errors";
 import { dataplaneBankUrl, getDataplaneHeaders } from "@/lib/hindsight-client";
 
 /**
- * Forwards one sessions request to the dataplane. The four session routes differ
+ * Forwards one sessions request to the dataplane. The session routes differ
  * only in path, method and error message, so they share this instead of each
  * repeating the audit-logs route's body.
  */
@@ -12,12 +12,11 @@ export async function proxySessionRequest(
   bankId: string,
   suffix: string,
   method: "GET" | "POST",
-  errorKey: "list" | "get" | "events"
+  errorKey: "list" | "get"
 ): Promise<NextResponse> {
   const fallback = {
     list: "Failed to list sessions",
     get: "Failed to get session",
-    events: "Failed to get session events",
   }[errorKey];
   try {
     const query = new URL(request.url).searchParams.toString();

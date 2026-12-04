@@ -135,6 +135,7 @@ from hindsight_client_api.models.extracted_fact import ExtractedFact
 from hindsight_client_api.models.extracted_fact_attachment import ExtractedFactAttachment
 from hindsight_client_api.models.extraction_chunk import ExtractionChunk
 from hindsight_client_api.models.features_info import FeaturesInfo
+from hindsight_client_api.models.file_change import FileChange
 from hindsight_client_api.models.file_content_block import FileContentBlock
 from hindsight_client_api.models.file_retain_response import FileRetainResponse
 from hindsight_client_api.models.graph_data_response import GraphDataResponse
@@ -214,6 +215,8 @@ from hindsight_client_api.models.mental_model_trigger_output import MentalModelT
 from hindsight_client_api.models.min_scores import MinScores
 from hindsight_client_api.models.model_not import ModelNot
 from hindsight_client_api.models.not1 import Not1
+from hindsight_client_api.models.note_feedback import NoteFeedback
+from hindsight_client_api.models.note_log import NoteLog
 from hindsight_client_api.models.observation_id_sample import ObservationIdSample
 from hindsight_client_api.models.observation_scope import ObservationScope
 from hindsight_client_api.models.observation_scopes import ObservationScopes
@@ -264,8 +267,7 @@ from hindsight_client_api.models.retry_operation_response import RetryOperationR
 from hindsight_client_api.models.run_setting_model import RunSettingModel
 from hindsight_client_api.models.session_append_request import SessionAppendRequest
 from hindsight_client_api.models.session_append_response import SessionAppendResponse
-from hindsight_client_api.models.session_event import SessionEvent
-from hindsight_client_api.models.session_events_response import SessionEventsResponse
+from hindsight_client_api.models.session_detail import SessionDetail
 from hindsight_client_api.models.session_list_response import SessionListResponse
 from hindsight_client_api.models.session_message import SessionMessage
 from hindsight_client_api.models.session_note import SessionNote

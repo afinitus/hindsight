@@ -19,11 +19,11 @@ import (
 // checks if the SessionNote type satisfies the MappedNullable interface at compile time
 var _ MappedNullable = &SessionNote{}
 
-// SessionNote A note for the agent. What Hindsight checked and the memories it used are in the session's event log (the note's `note` entry and its `check`).
+// SessionNote A note for the agent.
 type SessionNote struct {
-	// Its position in the log: acknowledge it by sending it back as `ack`.
+	// Its position among the session's notes: acknowledge it by sending it back as `ack`.
 	Seq int32 `json:"seq"`
-	// Its number in the bank: what the agent is shown and names in its reply, and what finds the session again. Notes written before numbering have their seq.
+	// Its number in the bank: what the agent is shown and names in its reply, and what finds the session again.
 	Number int32 `json:"number"`
 	Text string `json:"text"`
 	Source NullableSessionNoteSource `json:"source,omitempty"`

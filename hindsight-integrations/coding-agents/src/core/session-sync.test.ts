@@ -26,7 +26,7 @@ const prompt = (uuid: string, text: string) =>
     timestamp: "2026-10-19T10:00:00Z",
     message: { role: "user", content: text },
   });
-const edit = (uuid: string, id: string) =>
+const edit = (uuid: string, id: string, name = "Edit") =>
   line({
     type: "assistant",
     uuid: `${uuid}a`,
@@ -35,7 +35,7 @@ const edit = (uuid: string, id: string) =>
         {
           type: "tool_use",
           id,
-          name: "Edit",
+          name,
           input: { file_path: "units.py", new_string: "x".repeat(5000) },
         },
       ],
@@ -81,7 +81,7 @@ const base = (s: ReturnType<typeof session>, client: SessionClient) => ({
   client,
   eventsOf: claudeEventsOf,
   options: () => ({ live: true }),
-  diff: () => "+++ b/units.py\n+K = 1024",
+  files: () => [{ path: "units.py", added: 1, removed: 0 }],
 });
 
 describe("claudeEventsOf", () => {
@@ -169,13 +169,47 @@ describe("syncSession", () => {
       [],
       ["u2a:0", "u2b:0"],
     ]);
-    // A tool ran and the tree changed: the diff rides along.
+    // An edit ran and the tree changed: the changed files ride along.
     expect(appends.map((a) => a.state)).toEqual([
       undefined,
       undefined,
-      { diff: "+++ b/units.py\n+K = 1024" },
+      { files: [{ path: "units.py", added: 1, removed: 0 }] },
     ]);
     expect(appends.map((a) => a.session)).toEqual([{ live: true }, undefined, undefined]);
+  });
+
+  it("looks at the changed files only after a tool that can change them", async () => {
+    const s = session();
+    const { client, appends } = server();
+    const files = vi.fn(() => [{ path: "units.py", added: 1, removed: 0 }]);
+    appendFileSync(s.transcript, edit("u1", "t1", "Read") + edit("u2", "t2", "Grep"));
+    await syncSession({ ...base(s, client), files });
+    expect(files).not.toHaveBeenCalled();
+    appendFileSync(s.transcript, edit("u3", "t3", "Bash"));
+    await syncSession({ ...base(s, client), files });
+    appendFileSync(s.transcript, edit("u4", "t4", "Write"));
+    await syncSession({ ...base(s, client), files });
+    // Unchanged since the last send: not sent again.
+    expect(appends.map((a) => a.state)).toEqual([
+      undefined,
+      { files: [{ path: "units.py", added: 1, removed: 0 }] },
+      undefined,
+    ]);
+    expect(files).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a half-written last line for the next sync", async () => {
+    const s = session();
+    const { client, appends } = server();
+    const whole = prompt("u2", "Then K.");
+    appendFileSync(s.transcript, prompt("u1", "Fix it.") + whole.slice(0, 10));
+    await syncSession(base(s, client));
+    appendFileSync(s.transcript, whole.slice(10));
+    await syncSession(base(s, client));
+    expect(appends.map((a) => a.messages.map((m) => m.content))).toEqual([
+      ["Fix it."],
+      ["Then K."],
+    ]);
   });
 
   it("opens the session again in a new bank when it moves repo, without resending the transcript", async () => {

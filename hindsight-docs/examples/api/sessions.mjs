@@ -70,19 +70,18 @@ await sdk.appendSessionEvents({
 });
 // [/docs:sessions-turn-end]
 
-// [docs:sessions-follow]
-// Follow the session's log: your events and Hindsight's checks, notes and saves, in one order.
-let after = 0;
-const { data: log } = await sdk.listSessionEvents({
+// [docs:sessions-get]
+// One session: its counts, what the agent is working on, and every note with what the agent
+// said it did with it (used, not needed, or wrong).
+const { data: s } = await sdk.getSession({
     client: apiClient,
     path: { bank_id: 'my-bank', session_id: sessionId },
-    query: { after },
 });
-for (const entry of log.items) {
-    console.log(entry.seq, entry.source, entry.kind);
+console.log(s.request, s.files.map((f) => `${f.path} +${f.added} -${f.removed}`), s.checks);
+for (const note of s.notes) {
+    console.log(`#${note.number} [${note.trigger}] ${note.text}`, note.feedback?.verdict ?? '-');
 }
-after = log.items.at(-1)?.seq ?? after; // poll again from the last entry you saw
-// [/docs:sessions-follow]
+// [/docs:sessions-get]
 
 // [docs:sessions-list]
 const { data: sessions } = await sdk.listSessions({
@@ -97,7 +96,7 @@ for (const s of sessions.items) {
 
 
 // [docs:sessions-delete]
-// Deletes the session and its log. The document it saved stays: that is memory now.
+// Deletes the session. The document it saved stays: that is memory now.
 await sdk.deleteSession({ client: apiClient, path: { bank_id: 'my-bank', session_id: sessionId } });
 // [/docs:sessions-delete]
 
