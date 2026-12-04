@@ -187,16 +187,18 @@ export function sessionFlow(c: PipelineCounts) {
   const pos = (n: number) => Math.max(0, Number.isFinite(n) ? n : 0);
   const moments = c.checked + c.skippedTotal;
   const spoke = c.sent + c.repeat + c.dropped;
+  // The order is the drawing order (the chart keeps it): within each column the node that
+  // carries the flow onward comes first, so no band crosses another.
   const edges: Array<[FlowKey, FlowKey, number]> = [
     ["messages", "checked", moments],
     ["messages", "notMoment", c.messages - moments],
-    ["checked", "skipped", c.skippedTotal],
-    ["checked", "silent", c.silent],
-    ["checked", "failed", c.errors],
     ["checked", "spoke", spoke],
+    ["checked", "silent", c.silent],
+    ["checked", "skipped", c.skippedTotal],
+    ["checked", "failed", c.errors],
+    ["spoke", "sent", c.sent],
     ["spoke", "repeat", c.repeat],
     ["spoke", "dropped", c.dropped],
-    ["spoke", "sent", c.sent],
     ["sent", "used", c.used],
     ["sent", "notNeeded", c.notNeeded],
     ["sent", "wrong", c.wrong],
@@ -207,6 +209,31 @@ export function sessionFlow(c: PipelineCounts) {
   const at = (k: FlowKey) => (keys.includes(k) ? keys.indexOf(k) : keys.push(k) - 1);
   const links = kept.map(([a, b, value]) => ({ source: at(a), target: at(b), value }));
   return { nodes: keys.map((key) => ({ key, tone: TONE[key] })), links };
+}
+
+/** The column each stage sits in, left to right. */
+const FLOW_COLUMN: Record<FlowKey, number> = {
+  messages: 0,
+  checked: 1,
+  notMoment: 1,
+  spoke: 2,
+  silent: 2,
+  skipped: 2,
+  failed: 2,
+  sent: 3,
+  repeat: 3,
+  dropped: 3,
+  used: 4,
+  notNeeded: 4,
+  wrong: 4,
+  noAnswer: 4,
+};
+
+/** How many stages the fullest column holds: the chart's height grows with it. */
+export function busiestColumn(nodes: Array<{ key: FlowKey }>): number {
+  const counts = new Map<number, number>();
+  for (const n of nodes) counts.set(FLOW_COLUMN[n.key], (counts.get(FLOW_COLUMN[n.key]) ?? 0) + 1);
+  return Math.max(0, ...counts.values());
 }
 
 /**

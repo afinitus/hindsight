@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { SessionCheckRecord, SessionDetail, SessionNoteLog } from "@/lib/api";
 import {
   buildTimeline,
+  busiestColumn,
   deliveryRows,
   isActive,
   mergeTranscriptPage,
@@ -154,15 +155,17 @@ describe("sessions", () => {
     expect(edges(counts)).toEqual([
       "messages>checked=20",
       "messages>notMoment=20",
-      "checked>skipped=8",
-      "checked>silent=8",
       "checked>spoke=4",
+      "checked>silent=8",
+      "checked>skipped=8",
+      "spoke>sent=2",
       "spoke>repeat=1",
       "spoke>dropped=1",
-      "spoke>sent=2",
       "sent>used=1",
       "sent>noAnswer=1",
     ]);
+    // Columns: messages | checked, notMoment | spoke, silent, skipped | sent, repeat, dropped | used, noAnswer.
+    expect(busiestColumn(sessionFlow(counts).nodes)).toBe(3);
     // No node without a link ("failed", "wrong", "notNeeded" had nothing).
     expect(sessionFlow(counts).nodes.map((n) => n.key)).not.toContain("failed");
   });

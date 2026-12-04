@@ -28,6 +28,7 @@ import {
   olderOffset,
   pipelineCounts,
   relativeTime,
+  busiestColumn,
   sessionFlow,
   type FlowKey,
   type FlowTone,
@@ -553,11 +554,13 @@ type LinkProps = {
   targetY: number;
   targetControlX: number;
   linkWidth: number;
-  payload: { target: object };
+  payload: { source: object; target: object };
 };
 
 /** How Hindsight followed the session, as a flow chart, and how it saves the conversation. */
 function Pipeline({ session, t }: { session: Session; t: Translate }) {
+  const [hover, setHover] = useState<FlowKey | null>(null);
+  const [chartWidth, setChartWidth] = useState(0);
   const c = pipelineCounts(session);
   const flow = sessionFlow(c);
   const captions: Record<FlowKey, string> = {
@@ -586,39 +589,50 @@ function Pipeline({ session, t }: { session: Session; t: Translate }) {
     session.save_every_turns !== undefined && session.turns_since_save !== undefined
       ? Math.max(session.save_every_turns - session.turns_since_save, 0)
       : null;
+  // Each stage needs room for its label chip, so the fullest column sets the height.
+  const height = Math.max(240, busiestColumn(flow.nodes) * (CHIP_HEIGHT + NODE_PADDING) + 100);
 
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_16rem]">
       <Section title={t("pipelineTitle")}>
+        {c.skippedTotal > 0 && (
+          <details className="mb-2 text-[11px] text-muted-foreground">
+            <summary className="cursor-pointer">
+              {t("stageSkipped", { count: c.skippedTotal })}
+            </summary>
+            <SkippedList skipped={c.skipped} t={t} />
+          </details>
+        )}
         {data.links.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("activityEmpty")}</p>
         ) : (
           // Narrower than 560px the chart scrolls inside its own frame, never the page.
           <div className="max-w-full overflow-x-auto">
-            <div className="h-72 min-w-[560px]">
-              <ResponsiveContainer width="100%" height="100%">
+            <div className="min-w-[560px]" style={{ height }}>
+              <ResponsiveContainer
+                width="100%"
+                height="100%"
+                onResize={(width) => setChartWidth(width)}
+              >
                 <Sankey
                   data={data}
                   align="left"
-                  nodeWidth={10}
-                  nodePadding={22}
-                  margin={{ top: 8, right: 150, bottom: 8, left: 4 }}
-                  node={FlowNode}
-                  link={FlowLink}
+                  verticalAlign="top"
+                  // Keep the data order: sessionFlow orders each column so bands don't cross.
+                  sort={false}
+                  nodeWidth={NODE_WIDTH}
+                  nodePadding={NODE_PADDING}
+                  margin={{ top: 20, right: 130, bottom: 20, left: 4 }}
+                  node={(p: NodeProps) => (
+                    <FlowNode {...p} hover={hover} onHover={setHover} chartWidth={chartWidth} />
+                  )}
+                  link={(p: LinkProps) => <FlowLink {...p} hover={hover} />}
                 >
                   <Tooltip content={<FlowTooltip skipped={c.skipped} t={t} />} />
                 </Sankey>
               </ResponsiveContainer>
             </div>
           </div>
-        )}
-        {c.skippedTotal > 0 && (
-          <details className="mt-2 text-[11px] text-muted-foreground">
-            <summary className="cursor-pointer">
-              {t("stageSkipped", { count: c.skippedTotal })}
-            </summary>
-            <SkippedList skipped={c.skipped} t={t} />
-          </details>
         )}
       </Section>
       <Section title={t("savingTitle")}>
@@ -657,24 +671,72 @@ function SkippedList({ skipped, t }: { skipped: PipelineCounts["skipped"]; t: Tr
   );
 }
 
-function FlowNode({ x, y, width, height, payload }: NodeProps) {
+const NODE_WIDTH = 10;
+// A bar never thinner than this, so a tiny flow still has a bar its label attaches to.
+const MIN_NODE_HEIGHT = 10;
+const CHIP_HEIGHT = 30;
+// At least a chip apart, so two chips on thin neighbouring bars never overlap.
+const NODE_PADDING = CHIP_HEIGHT + 8;
+
+/**
+ * A stage: its bar, and a label chip just right of it (left of it when the chip would run
+ * off the chart). The chip has a solid background and a border in the stage's color, so it
+ * reads as attached to its bar even where it sits over the bands.
+ */
+function FlowNode({
+  x,
+  y,
+  width,
+  height,
+  payload,
+  hover,
+  onHover,
+  chartWidth,
+}: NodeProps & {
+  hover: FlowKey | null;
+  onHover: (key: FlowKey | null) => void;
+  chartWidth: number;
+}) {
   const node = payload as FlowNodeData & { value: number };
   const color = TONE_COLOR[node.tone];
-  // A halo in the card's color keeps a label readable where it crosses a band.
-  const halo = { stroke: "var(--card)", strokeWidth: 3, paintOrder: "stroke" } as const;
+  const barHeight = Math.max(height, MIN_NODE_HEIGHT);
+  const mid = y + height / 2;
+  const count = node.value.toLocaleString();
+  // ponytail: chip width estimated from the character count (no text measuring); an 11px
+  // character is about 6.5px wide in the app's font.
+  const chipWidth = Math.max(node.name.length, count.length) * 6.5 + 16;
+  const right = x + width + 4;
+  const chipX = chartWidth && right + chipWidth > chartWidth ? x - 4 - chipWidth : right;
+  const dim = hover !== null && hover !== node.key;
   return (
-    <g>
-      <rect x={x} y={y} width={width} height={Math.max(height, 1)} fill={color} rx={2} />
-      {/* One line ("Skipped 484"): two lines overlapped on the thin nodes of the last column. */}
-      <text
-        x={x + width + 6}
-        y={y + height / 2}
-        dy={4}
-        fontSize={11}
-        fill="var(--foreground)"
-        {...halo}
-      >
-        {node.name} <tspan fontWeight={600}>{node.value.toLocaleString()}</tspan>
+    <g
+      opacity={dim ? 0.5 : 1}
+      onMouseEnter={() => onHover(node.key)}
+      onMouseLeave={() => onHover(null)}
+    >
+      <rect x={x} y={mid - barHeight / 2} width={width} height={barHeight} fill={color} rx={2} />
+      <rect
+        x={chipX}
+        y={mid - CHIP_HEIGHT / 2}
+        width={chipWidth}
+        height={CHIP_HEIGHT}
+        rx={4}
+        fill="var(--card)"
+        stroke="var(--border)"
+      />
+      <rect
+        x={chipX}
+        y={mid - CHIP_HEIGHT / 2}
+        width={3}
+        height={CHIP_HEIGHT}
+        rx={1}
+        fill={color}
+      />
+      <text x={chipX + 9} y={mid - 3} fontSize={11} fill="var(--muted-foreground)">
+        {node.name}
+      </text>
+      <text x={chipX + 9} y={mid + 10} fontSize={11} fontWeight={600} fill="var(--foreground)">
+        {count}
       </text>
     </g>
   );
@@ -689,14 +751,17 @@ function FlowLink({
   targetControlX,
   linkWidth,
   payload,
-}: LinkProps) {
-  const tone = (payload.target as FlowNodeData).tone;
+  hover,
+}: LinkProps & { hover: FlowKey | null }) {
+  const source = payload.source as FlowNodeData;
+  const target = payload.target as FlowNodeData;
+  const lit = hover === null || hover === source.key || hover === target.key;
   return (
     <path
       d={`M${sourceX},${sourceY} C${sourceControlX},${sourceY} ${targetControlX},${targetY} ${targetX},${targetY}`}
       fill="none"
-      stroke={TONE_COLOR[tone]}
-      strokeOpacity={0.25}
+      stroke={TONE_COLOR[target.tone]}
+      strokeOpacity={hover === null ? 0.35 : lit ? 0.6 : 0.08}
       strokeWidth={Math.max(linkWidth, 1)}
     />
   );
@@ -732,7 +797,7 @@ function FlowTooltip({
         </>
       ) : (
         <div className="font-medium text-foreground">
-          {node.source?.name} → {node.target?.name} · {entry.value?.toLocaleString()}
+          {node.source?.name} → {node.target?.name}: {entry.value?.toLocaleString()}
         </div>
       )}
     </div>
