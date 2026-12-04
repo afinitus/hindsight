@@ -3,6 +3,7 @@ import type { SessionCheckRecord, SessionDetail, SessionNoteLog } from "@/lib/ap
 import {
   buildTimeline,
   busiestColumn,
+  checkSummary,
   deliveryRows,
   findMomentLine,
   isActive,
@@ -12,6 +13,7 @@ import {
   pipelineCounts,
   relativeTime,
   sessionFlow,
+  thoughtSummary,
 } from "@/lib/sessions";
 
 const line = (content: string, minute: number, role = "user", saved = true) => ({
@@ -272,35 +274,106 @@ describe("check spans", () => {
 });
 
 describe("the moment's line", () => {
+  const at = (sec: number) =>
+    new Date(Date.parse("2026-10-21T18:34:36Z") + sec * 1000).toISOString();
+  const anchor = Date.parse("2026-10-21T18:34:36Z");
   const convo = [
-    { role: "user", content: "round the totals to cents" },
-    { role: "assistant", content: "I'll change the rounding helper." },
-    { role: "action", content: "Edit pay/rounding.py" },
-    { role: "action", content: "Bash pytest tests/" },
-    { role: "assistant", content: "Tests pass." },
+    { role: "user", content: "round the totals to cents", timestamp: at(-300) },
+    { role: "assistant", content: "I'll change the rounding helper.", timestamp: at(-200) },
+    { role: "action", content: "Edit pay/rounding.py", timestamp: at(-100) },
+    { role: "action", content: "Bash pytest tests/", timestamp: at(-50) },
+    { role: "assistant", content: "Tests pass.", timestamp: at(-10) },
   ];
 
   it("finds a recorded moment by its text, even cut off", () => {
-    expect(findMomentLine(convo, "Bash pytest", "command")).toEqual({ index: 3, inferred: false });
-    expect(findMomentLine(convo, "pay/rounding.py", "edit")).toEqual({ index: 2, inferred: false });
-    expect(findMomentLine(convo, "round the totals…", "task")).toEqual({
+    expect(findMomentLine(convo, "Bash pytest", "command", anchor)).toEqual({
+      index: 3,
+      inferred: false,
+    });
+    expect(findMomentLine(convo, "pay/rounding.py", "edit", anchor)).toEqual({
+      index: 2,
+      inferred: false,
+    });
+    expect(findMomentLine(convo, "round the totals…", "task", anchor)).toEqual({
       index: 0,
       inferred: false,
     });
   });
 
   it("infers the line from the trigger when the moment was not kept", () => {
-    expect(findMomentLine(convo, "", "task")).toEqual({ index: 0, inferred: true });
-    expect(findMomentLine(convo, "", "plan")).toEqual({ index: 4, inferred: true });
-    expect(findMomentLine(convo, "", "edit")).toEqual({ index: 2, inferred: true });
-    expect(findMomentLine(convo, "", "command")).toEqual({ index: 3, inferred: true });
-    expect(findMomentLine(convo, "", "failure")).toEqual({ index: 3, inferred: true });
+    expect(findMomentLine(convo, "", "task", anchor)).toEqual({ index: 0, inferred: true });
+    expect(findMomentLine(convo, "", "plan", anchor)).toEqual({ index: 4, inferred: true });
+    expect(findMomentLine(convo, "", "edit", anchor)).toEqual({ index: 2, inferred: true });
+    expect(findMomentLine(convo, "", "command", anchor)).toEqual({ index: 3, inferred: true });
+    expect(findMomentLine(convo, "", "failure", anchor)).toEqual({ index: 3, inferred: true });
     // A moment that matches nothing falls back to the trigger too.
-    expect(findMomentLine(convo, "something else", "task")).toEqual({ index: 0, inferred: true });
+    expect(findMomentLine(convo, "something else", "task", anchor)).toEqual({
+      index: 0,
+      inferred: true,
+    });
   });
 
-  it("finds nothing when no line fits", () => {
-    expect(findMomentLine([], "", "task")).toBeNull();
-    expect(findMomentLine([{ role: "user", content: "hi" }], "", "command")).toBeNull();
+  it("takes a line saved a few seconds after the anchor (thought #8329)", () => {
+    // The request reached the saved conversation 4 s after Hindsight saw it.
+    const lines = [
+      { role: "user", content: "an older request", timestamp: at(-120) },
+      { role: "assistant", content: "Ready to switch.", timestamp: at(-34) },
+      { role: "user", content: "Don't care if you break my codex", timestamp: at(4) },
+      { role: "assistant", content: "Then I'll copy your login.", timestamp: at(8) },
+      { role: "user", content: "much later", timestamp: at(90) },
+    ];
+    expect(findMomentLine(lines, "", "task", anchor)).toEqual({ index: 2, inferred: true });
+  });
+
+  it("finds nothing outside the window or when no line fits", () => {
+    expect(findMomentLine([], "", "task", anchor)).toBeNull();
+    expect(
+      findMomentLine([{ role: "user", content: "hi", timestamp: at(-3600) }], "", "task", anchor)
+    ).toBeNull();
+    expect(
+      findMomentLine([{ role: "user", content: "hi", timestamp: at(0) }], "", "command", anchor)
+    ).toBeNull();
+  });
+});
+
+describe("summary sentences", () => {
+  it("says what the moment was and what the agent made of the thought", () => {
+    expect(
+      thoughtSummary(
+        {
+          trigger: "task",
+          moment: "",
+          feedback: { verdict: "not_needed", reason: "  already done " },
+        },
+        "Don't care if you break my codex"
+      )
+    ).toEqual({
+      kind: "task",
+      text: "Don't care if you break my codex",
+      verdict: "not_needed",
+      reason: "already done",
+    });
+    const s = thoughtSummary({ trigger: "odd", moment: "x".repeat(200), feedback: null }, null);
+    expect(s.kind).toBe("other");
+    expect(s.verdict).toBe("none");
+    expect(s.reason).toBeNull();
+    expect(s.text).toHaveLength(90);
+    expect(thoughtSummary({ trigger: "plan", moment: "", feedback: null }, null).text).toBeNull();
+  });
+
+  it("says how a check ended, with its reason", () => {
+    expect(checkSummary({ trigger: "command", moment: "rm -rf build", outcome: "silent" })).toEqual(
+      { kind: "command", text: "rm -rf build", result: "silent", reason: null }
+    );
+    expect(
+      checkSummary({
+        trigger: "command",
+        moment: "ls",
+        outcome: "not checked: replaced by a newer command",
+      })
+    ).toMatchObject({ result: "notChecked", reason: "replaced by a newer command" });
+    expect(
+      checkSummary({ trigger: "edit", moment: "a.py", outcome: "skipped: host busy" })
+    ).toMatchObject({ result: "skipped", reason: "host busy" });
   });
 });

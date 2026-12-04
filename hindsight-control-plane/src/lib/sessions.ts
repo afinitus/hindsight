@@ -335,22 +335,41 @@ export function layoutCheckSpans(rows: number[], checks: SessionCheckRecord[], m
 // Tool calls that change a file: what an "edit" moment was made of.
 const EDIT_TOOL = /edit|write|patch|str_replace|apply/i;
 
+// Saved lines carry the time they reached the saved conversation, which can be a few seconds
+// after Hindsight saw the moment: the moment's line may sit up to this long after its anchor.
+const MOMENT_LATE_MS = 60 * 1000;
+// How far before the anchor a line can still be the moment.
+const MOMENT_EARLY_MS = 10 * 60 * 1000;
+
 /**
- * The line of the conversation that made a moment, among `lines` (oldest first, all written
- * before the check). A recorded moment is the line that starts with it (the moment is that
- * line in short, so a cut-off one still matches); a thought from before moments were kept has
- * none, so its trigger points at the likeliest line: a request is the last user line, a plan
- * the last agent line, an edit the last file-changing tool call, a command or failure the last
- * tool call. Null when nothing fits.
+ * The line of the conversation that made a moment, among `lines` (oldest first) around
+ * `anchor` (when the thought was written, or the check saw its moment). Only lines within
+ * [anchor − 10 min, anchor + 60 s] can be it, and the one closest to the anchor wins. A
+ * recorded moment is the line that starts with it (the moment is that line in short, so a
+ * cut-off one still matches); a thought from before moments were kept has none, so its
+ * trigger points at the likeliest kind of line: a request is a user line, a plan an agent line,
+ * an edit a file-changing tool call (else any tool call), a command or failure a tool call.
+ * Null when nothing fits.
  */
 export function findMomentLine(
-  lines: Array<{ role: string; content: string }>,
+  lines: Array<{ role: string; content: string; timestamp: string }>,
   moment: string,
-  trigger: string
+  trigger: string,
+  anchor: number
 ): { index: number; inferred: boolean } | null {
-  const lastIndex = (match: (l: { role: string; content: string }) => boolean) => {
-    for (let i = lines.length - 1; i >= 0; i--) if (match(lines[i])) return i;
-    return -1;
+  const closest = (match: (l: { role: string; content: string }) => boolean) => {
+    let best = -1;
+    let bestGap = Infinity;
+    lines.forEach((l, i) => {
+      const at = Date.parse(l.timestamp);
+      if (at < anchor - MOMENT_EARLY_MS || at > anchor + MOMENT_LATE_MS || !match(l)) return;
+      const gap = Math.abs(at - anchor);
+      if (gap <= bestGap) {
+        best = i;
+        bestGap = gap;
+      }
+    });
+    return best;
   };
   const label = moment
     .trim()
@@ -358,16 +377,64 @@ export function findMomentLine(
     .trim();
   if (label) {
     const head = label.slice(0, 60);
-    const i = lastIndex((l) => l.content.trim().startsWith(head) || l.content.includes(head));
+    const i = closest((l) => l.content.trim().startsWith(head) || l.content.includes(head));
     if (i !== -1) return { index: i, inferred: false };
   }
   const isTool = (l: { role: string }) => l.role === "action";
   let i = -1;
-  if (trigger === "task") i = lastIndex((l) => l.role === "user");
-  else if (trigger === "plan") i = lastIndex((l) => l.role === "assistant");
+  if (trigger === "task") i = closest((l) => l.role === "user");
+  else if (trigger === "plan") i = closest((l) => l.role === "assistant");
   else if (trigger === "edit") {
-    i = lastIndex((l) => isTool(l) && EDIT_TOOL.test(l.content.split(/\s/)[0] ?? ""));
-    if (i === -1) i = lastIndex(isTool);
-  } else if (trigger === "command" || trigger === "failure") i = lastIndex(isTool);
+    i = closest((l) => isTool(l) && EDIT_TOOL.test(l.content.split(/\s/)[0] ?? ""));
+    if (i === -1) i = closest(isTool);
+  } else if (trigger === "command" || trigger === "failure") i = closest(isTool);
   return i === -1 ? null : { index: i, inferred: true };
+}
+
+type MomentKind = "task" | "plan" | "command" | "edit" | "failure" | "other";
+const MOMENT_KINDS = new Set(["task", "plan", "command", "edit", "failure"]);
+
+function clip(text: string, max: number): string | null {
+  const one = text.replace(/\s+/g, " ").trim();
+  if (!one) return null;
+  return one.length > max ? `${one.slice(0, max - 1).trimEnd()}…` : one;
+}
+
+// The sentence around a reason ends it, so the reason's own full stop would double it.
+const stripEnd = (text: string) => text.trim().replace(/[.。!！]+$/, "");
+
+/**
+ * The pieces of a thought's one-sentence summary: what the moment was ("You asked: …"), and
+ * what the agent made of the thought. The dialog turns them into words in the page's language.
+ */
+export function thoughtSummary(
+  note: Pick<SessionNoteLog, "trigger" | "moment" | "feedback">,
+  momentLine: string | null
+) {
+  return {
+    kind: (MOMENT_KINDS.has(note.trigger) ? note.trigger : "other") as MomentKind,
+    text: clip(note.moment || momentLine || "", 90),
+    verdict: note.feedback?.verdict ?? ("none" as const),
+    reason: clip(stripEnd(note.feedback?.reason ?? ""), 140),
+  };
+}
+
+type CheckResult = "note" | "silent" | "repeat" | "dropped" | "error" | "skipped" | "notChecked";
+
+/** The pieces of a check's one-sentence summary: the moment, and how the check ended (and why). */
+export function checkSummary(check: Pick<SessionCheckRecord, "trigger" | "moment" | "outcome">) {
+  const colon = check.outcome.indexOf(":");
+  const head = (colon === -1 ? check.outcome : check.outcome.slice(0, colon)).trim();
+  const result: CheckResult =
+    head === "not checked"
+      ? "notChecked"
+      : ((["note", "silent", "repeat", "dropped", "error", "skipped"] as const).find(
+          (r) => r === head
+        ) ?? "silent");
+  return {
+    kind: (MOMENT_KINDS.has(check.trigger) ? check.trigger : "other") as MomentKind,
+    text: clip(check.moment, 90),
+    result,
+    reason: colon === -1 ? null : clip(stripEnd(check.outcome.slice(colon + 1)), 140),
+  };
 }
