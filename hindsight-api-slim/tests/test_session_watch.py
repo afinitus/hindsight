@@ -439,3 +439,29 @@ def test_the_gate_reads_the_work_the_note_its_source_and_what_the_agent_already_
     assert "MOMENT: a new request, before any work on it" in headsup
     assert "ITS SOURCE: (no sentence of the source states it)" in headsup
     assert "ALREADY SENT" not in headsup and "SET ASIDE" not in headsup
+
+
+def test_every_moment_the_watcher_sees_is_either_pending_or_passed_with_a_reason():
+    from hindsight_api.engine.sessions.watch import MAX_NOTES, Step, WatchState, read_step
+
+    state = WatchState()
+    assert read_step(state, Step(kind="ask", text="Fix the rounding in pay/rounding.py please"), at="t1") == []
+    # A plan while the request waits: the request is never pushed out, the plan is passed.
+    (plan,) = read_step(
+        state, Step(kind="say", text="I will look at rounding.py and change the half-cent rule now."), at="t2"
+    )
+    assert (plan.trigger, plan.at, plan.reason) == ("plan", "t2", "a new request waits to be checked first")
+    state.pending = None
+    read_step(state, Step(kind="say", text="I will look at rounding.py and change the half-cent rule now."), at="t3")
+    # A heavier moment replaces the waiting plan, which is passed as replaced.
+    read_step(state, Step(kind="tool", id="c1", tool="Bash", input={"command": "rm -rf build"}), at="t4")
+    assert state.pending is not None and state.pending.trigger == "command" and state.pending.at == "t4"
+    # The turn ending drops a waiting plan.
+    state.pending = None
+    read_step(state, Step(kind="say", text="Now I will update the docs and the changelog for this change."), at="t5")
+    (ended,) = read_step(state, Step(kind="end"), at="t6")
+    assert (ended.trigger, ended.reason) == ("plan", "the turn ended before it was checked")
+    # A request that had its thoughts sets aside every later moment.
+    state.request_notes = MAX_NOTES
+    (spent,) = read_step(state, Step(kind="tool", id="c2", tool="Bash", input={"command": "make deploy"}), at="t7")
+    assert spent.reason == "this request already had its thoughts" and state.pending is None

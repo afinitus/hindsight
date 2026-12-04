@@ -1209,3 +1209,28 @@ async def test_the_transcript_reads_the_document_then_the_unsaved_lines_newest_f
     assert [x.content for x in second.items] == ["Edit a.py"] and (second.limit, second.offset) == (1, 1)
     r = await api_client.get(f"/v1/default/banks/{bank}/sessions/missing/transcript")
     assert r.status_code == 404
+
+
+async def test_a_moment_set_aside_before_any_check_is_kept_with_why(memory, request_context, monkeypatch):
+    """The session's record shows every moment, not only the checked ones: one replaced by a newer
+    moment is kept as `not checked: ...`, with when it was seen."""
+    monkeypatch.setattr(memory, "reflect_async", _reflect_stub([], []))
+    bank, s = _bank(), memory.sessions
+    plan = {"id": "1", "role": "assistant", "text": "I will clean the build folder and then redeploy the service."}
+    run = {
+        "id": "2",
+        "role": "assistant",
+        "kind": "tool_call",
+        "tool": "Bash",
+        "call_id": "c",
+        "input": {"command": "rm -rf build"},
+    }
+    await s.append(bank, "s1", _req(plan, run, live=True, retain="off"), request_context=request_context)
+    detail = await s.get(bank, "s1", request_context=request_context)
+    passed, checked = detail.recent_checks
+    assert (passed.trigger, passed.outcome) == ("plan", "not checked: replaced by a newer command")
+    assert passed.seen_at is not None and passed.started_at is None
+    # The command that replaced it was checked: seen, then started, then ended.
+    assert (checked.trigger, checked.outcome) == ("command", "silent")
+    assert checked.seen_at <= checked.started_at <= checked.at
+    assert detail.checks == {"not checked: replaced by a newer command": 1, "silent": 1} and detail.check_count == 1

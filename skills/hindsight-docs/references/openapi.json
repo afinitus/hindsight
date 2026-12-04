@@ -13739,7 +13739,34 @@
           "at": {
             "type": "string",
             "format": "date-time",
-            "title": "At"
+            "title": "At",
+            "description": "When it ended: the check's answer, or when the moment was set aside."
+          },
+          "seen_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seen At",
+            "description": "When the watcher saw the moment."
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At",
+            "description": "When the check began (after the settle wait)."
           },
           "trigger": {
             "type": "string",
@@ -13753,7 +13780,7 @@
           "outcome": {
             "type": "string",
             "title": "Outcome",
-            "description": "note, silent, repeat, dropped, error, or `skipped: <why>`."
+            "description": "note, silent, repeat, dropped, error, `skipped: <why>` (taken but not checked), or `not checked: <why>` (set aside before a check: replaced by a newer moment, the request's thoughts used up)."
           },
           "gate": {
             "anyOf": [
@@ -13799,7 +13826,7 @@
           "outcome"
         ],
         "title": "CheckRecord",
-        "description": "One check, as the session keeps its latest ones (``recent_checks``): enough to see why a moment\ngot a note or not, never what memory said."
+        "description": "One moment the watcher saw, as the session keeps its latest ones (``recent_checks``): checked or\nnot, and how it ended. Enough to see why a moment got a thought or not, never what memory said."
       },
       "ChildOperationStatus": {
         "properties": {

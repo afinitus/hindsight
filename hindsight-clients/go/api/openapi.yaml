@@ -9240,20 +9240,32 @@ components:
       title: CancelOperationResponse
     CheckRecord:
       description: |-
-        One check, as the session keeps its latest ones (``recent_checks``): enough to see why a moment
-        got a note or not, never what memory said.
+        One moment the watcher saw, as the session keeps its latest ones (``recent_checks``): checked or
+        not, and how it ended. Enough to see why a moment got a thought or not, never what memory said.
       example:
         at: 2000-01-23T04:56:07.000+00:00
         ms: 1
         note_number: 4
+        started_at: 2000-01-23T04:56:07.000+00:00
         trigger: trigger
         gate: 7.457744773683766
         outcome: outcome
+        seen_at: 2000-01-23T04:56:07.000+00:00
         moment: moment
       properties:
         at:
+          description: "When it ended: the check's answer, or when the moment was\
+            \ set aside."
           format: date-time
           title: At
+          type: string
+        seen_at:
+          format: date-time
+          nullable: true
+          type: string
+        started_at:
+          format: date-time
+          nullable: true
           type: string
         trigger:
           title: Trigger
@@ -9264,7 +9276,9 @@ components:
           title: Moment
           type: string
         outcome:
-          description: "note, silent, repeat, dropped, error, or `skipped: <why>`."
+          description: "note, silent, repeat, dropped, error, `skipped: <why>` (taken\
+            \ but not checked), or `not checked: <why>` (set aside before a check:\
+            \ replaced by a newer moment, the request's thoughts used up)."
           title: Outcome
           type: string
         gate:
@@ -17924,16 +17938,20 @@ components:
         - at: 2000-01-23T04:56:07.000+00:00
           ms: 1
           note_number: 4
+          started_at: 2000-01-23T04:56:07.000+00:00
           trigger: trigger
           gate: 7.457744773683766
           outcome: outcome
+          seen_at: 2000-01-23T04:56:07.000+00:00
           moment: moment
         - at: 2000-01-23T04:56:07.000+00:00
           ms: 1
           note_number: 4
+          started_at: 2000-01-23T04:56:07.000+00:00
           trigger: trigger
           gate: 7.457744773683766
           outcome: outcome
+          seen_at: 2000-01-23T04:56:07.000+00:00
           moment: moment
         live: true
         note_count: 1

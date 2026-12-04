@@ -188,6 +188,16 @@ class Pending(BaseModel):
     trigger: Trigger
     text: str = ""
     seq: int = 0  # the log position of the event that made the moment
+    at: str = ""  # when the watcher saw it (ISO)
+
+
+class Passed(BaseModel):
+    """A moment the watcher saw and will not check, and why: kept so a reader sees every moment."""
+
+    trigger: Trigger
+    text: str
+    at: str
+    reason: str
 
 
 class WatchState(BaseModel):
@@ -241,6 +251,7 @@ class Moment(BaseModel):
     recent: list[str]
     files: list[FileChange] = Field(default_factory=list)
     seq: int = 0
+    seen_at: str = ""
 
 
 def _clip(s: str, n: int) -> str:
@@ -311,8 +322,9 @@ def _is_own_note(state: WatchState, text: str) -> bool:
     return bool(OWN_NOTE_MARK.search(text)) or any(s[:80] in text for s in state.sent if len(s) >= 40)
 
 
-def read_step(state: WatchState, step: Step, seq: int = 0) -> None:
-    """One step into the state: the recent-steps line, and the moment it makes (if any) as pending."""
+def read_step(state: WatchState, step: Step, seq: int = 0, at: str = "") -> list[Passed]:
+    """One step into the state: the recent-steps line, and the moment it makes (if any) as pending.
+    Returns the moments this step leaves unchecked (its own, or the pending one it replaces)."""
     said = ""
     trigger: Trigger | None = None
     text = ""
@@ -323,12 +335,13 @@ def read_step(state: WatchState, step: Step, seq: int = 0) -> None:
         # ones (13 of 77 reflects). A pending edit, command or failure is still checked: its note
         # can be handed over at the end of the turn.
         if state.pending is not None and state.pending.trigger == "plan":
-            state.pending = None
-        return
+            p, state.pending = state.pending, None
+            return [Passed(trigger=p.trigger, text=p.text, at=p.at, reason="the turn ended before it was checked")]
+        return []
     if step.kind == "ask":
         # A system reminder or our own note rides in the user's turn too: neither is a new request.
         if _is_own_note(state, step.text) or step.text.startswith("<"):
-            return
+            return []
         said = f"the user asked: {_clip(step.text, 200)}"
         trigger, text = "task", step.text
         if state.goal:
@@ -385,13 +398,21 @@ def read_step(state: WatchState, step: Step, seq: int = 0) -> None:
     # each one was still queued as a check and skipped as "note limit reached", 153 checks an hour in
     # one long memlake session (beta, 2026-11-06).
     spent = state.request_notes >= MAX_NOTES and trigger != "task"
-    if (
-        trigger
-        and not keep
-        and not spent
-        and (state.pending is None or PRIORITY[trigger] >= PRIORITY[state.pending.trigger])
-    ):
-        state.pending = Pending(trigger=trigger, text=text, seq=seq)
+    if not trigger:
+        return []
+    seen = Pending(trigger=trigger, text=text, seq=seq, at=at)
+
+    def passed(p: Pending, reason: str) -> list[Passed]:
+        return [Passed(trigger=p.trigger, text=p.text, at=p.at, reason=reason)]
+
+    if spent:
+        return passed(seen, "this request already had its thoughts")
+    if keep:
+        return passed(seen, "a new request waits to be checked first")
+    if state.pending is not None and PRIORITY[trigger] < PRIORITY[state.pending.trigger]:
+        return passed(seen, "a more important moment waits to be checked")
+    replaced, state.pending = state.pending, seen
+    return passed(replaced, f"replaced by a newer {trigger}") if replaced else []
 
 
 def take_moment(state: WatchState) -> Moment | None:
@@ -400,7 +421,9 @@ def take_moment(state: WatchState) -> Moment | None:
     if p is None:
         return None
     state.pending = None
-    return Moment(trigger=p.trigger, text=p.text, recent=list(state.recent), files=list(state.files), seq=p.seq)
+    return Moment(
+        trigger=p.trigger, text=p.text, recent=list(state.recent), files=list(state.files), seq=p.seq, seen_at=p.at
+    )
 
 
 def read_files(state: WatchState, files: list[FileChange]) -> None:
@@ -408,13 +431,13 @@ def read_files(state: WatchState, files: list[FileChange]) -> None:
     state.files = files[:FILES_KEPT]
 
 
-def moment_label(m: Moment) -> str:
-    """The moment in short, as the session's record of its checks keeps it: never an edit's code."""
-    if m.trigger == "edit":
-        return m.text.split("\n", 1)[0].removeprefix("Change to ").rstrip(": ")[:200]
-    if m.trigger == "failure":
-        return m.text.strip().splitlines()[-1][:200] if m.text.strip() else ""
-    return m.text.strip()[:200]
+def moment_label(trigger: str, text: str) -> str:
+    """A moment in short, as the session's record of its checks keeps it: never an edit's code."""
+    if trigger == "edit":
+        return text.split("\n", 1)[0].removeprefix("Change to ").rstrip(": ")[:200]
+    if trigger == "failure":
+        return text.strip().splitlines()[-1][:200] if text.strip() else ""
+    return text.strip()[:200]
 
 
 def files_line(files: list[FileChange]) -> str:

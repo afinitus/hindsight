@@ -1287,14 +1287,28 @@ export type CancelOperationResponse = {
 /**
  * CheckRecord
  *
- * One check, as the session keeps its latest ones (``recent_checks``): enough to see why a moment
- * got a note or not, never what memory said.
+ * One moment the watcher saw, as the session keeps its latest ones (``recent_checks``): checked or
+ * not, and how it ended. Enough to see why a moment got a thought or not, never what memory said.
  */
 export type CheckRecord = {
   /**
    * At
+   *
+   * When it ended: the check's answer, or when the moment was set aside.
    */
   at: string;
+  /**
+   * Seen At
+   *
+   * When the watcher saw the moment.
+   */
+  seen_at?: string | null;
+  /**
+   * Started At
+   *
+   * When the check began (after the settle wait).
+   */
+  started_at?: string | null;
   /**
    * Trigger
    */
@@ -1308,7 +1322,7 @@ export type CheckRecord = {
   /**
    * Outcome
    *
-   * note, silent, repeat, dropped, error, or `skipped: <why>`.
+   * note, silent, repeat, dropped, error, `skipped: <why>` (taken but not checked), or `not checked: <why>` (set aside before a check: replaced by a newer moment, the request's thoughts used up).
    */
   outcome: string;
   /**

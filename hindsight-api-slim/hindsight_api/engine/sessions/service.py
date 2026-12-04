@@ -104,8 +104,8 @@ SAVE_AT_LINES = 300
 SEEN_IDS_KEPT = 2000
 # The notes a session keeps: at most MAX_NOTES per request, so this spans hundreds of requests.
 NOTES_KEPT = 500
-# The checks a session keeps a short record of (the moment, how it ended), newest last.
-RECENT_CHECKS = 100
+# The moments a session keeps a short record of (checked or set aside, how each ended), newest last.
+RECENT_CHECKS = 200
 # How the agent tells the user about a note (the clients ask for these exact lines, naming the note
 # by its number): one it used, and one it did not need. Read from the assistant messages the client
 # streams in, so every client that asks for the same lines is counted the same way.
@@ -295,6 +295,10 @@ def _turns_of(kind: str, payload: dict[str, Any], at: datetime) -> SavedTurn | N
     return None
 
 
+def _seen_at(m: W.Moment) -> datetime | None:
+    return datetime.fromisoformat(m.seen_at) if m.seen_at else None
+
+
 def _notes_after(notes: list[NoteLog], after: int) -> list[SessionNote]:
     return [SessionNote(seq=n.seq, number=n.number, text=n.text, source=n.source) for n in notes if n.seq > after]
 
@@ -448,13 +452,14 @@ class SessionService:
                         seen.add(m.id)
                         fresh.append(m)
                 feedback: dict[int, NoteFeedback] = {}
+                passed: list[W.Passed] = []
                 for m in fresh:
                     for kind, raw in _events_of(m):
                         # Tool output can carry a NUL (or a lone surrogate), which jsonb rejects: one such
                         # message failed the whole append, and the client resent it on every append after.
                         payload = sanitize_value(raw)
                         if settings.live and (step := W.step_of(kind, payload["role"], payload)) is not None:
-                            W.read_step(state, step)
+                            passed += W.read_step(state, step, at=at.isoformat())
                         if kind == "message" and payload["role"] == "assistant":
                             for n, fb in note_feedback(payload["text"]).items():
                                 if n not in feedback or fb.verdict == "used":
@@ -474,7 +479,7 @@ class SessionService:
                         last_turn_end = ended
                         turns_since_save += 1
                         if settings.live:
-                            W.read_step(state, W.Step(kind="end"))
+                            passed += W.read_step(state, W.Step(kind="end"), at=at.isoformat())
                 counts = self._apply_feedback(state, notes, feedback)
                 await self._inherit(conn, bank_id, session_id, settings, state)
                 acked = max(int(row["acked_note"]), request.ack or 0)
@@ -515,6 +520,23 @@ class SessionService:
                     last_turn_end,
                     state.pending is not None,
                 )
+                if passed:
+                    await self._record(
+                        conn,
+                        bank_id,
+                        session_id,
+                        [
+                            CheckRecord(
+                                at=at,
+                                seen_at=datetime.fromisoformat(p.at) if p.at else at,
+                                trigger=p.trigger,
+                                moment=W.moment_label(p.trigger, p.text),
+                                outcome=f"not checked: {p.reason}",
+                            )
+                            for p in passed
+                        ],
+                        checked=False,
+                    )
                 checking = settings.live and _checking(state.pending is not None, row["checking_since"])
         if created_bank:
             await engine._apply_default_bank_template(bank_id, request_context)
@@ -787,12 +809,15 @@ class SessionService:
                             conn,
                             bank_id,
                             session_id,
-                            CheckRecord(
-                                at=_now(),
-                                trigger=moment.trigger,
-                                moment=W.moment_label(moment),
-                                outcome=f"skipped: {skip}",
-                            ),
+                            [
+                                CheckRecord(
+                                    at=_now(),
+                                    seen_at=_seen_at(moment),
+                                    trigger=moment.trigger,
+                                    moment=W.moment_label(moment.trigger, moment.text),
+                                    outcome=f"skipped: {skip}",
+                                )
+                            ],
                             checked=False,
                         )
             if moment is None:
@@ -816,27 +841,33 @@ class SessionService:
         return at if at > row["db_now"] else None
 
     @staticmethod
-    async def _record(conn: Any, bank_id: str, session_id: str, record: CheckRecord, *, checked: bool) -> None:
-        """One check into the session: its outcome's count, and its short record among the latest ones.
+    async def _record(conn: Any, bank_id: str, session_id: str, records: list[CheckRecord], *, checked: bool) -> None:
+        """Moments into the session: each outcome's count, and their short records among the latest ones.
         Needs the session row locked."""
         raw = await conn.fetchval(
             f"SELECT recent_checks FROM {fq_table('sessions')} WHERE bank_id = $1 AND session_id = $2",
             bank_id,
             session_id,
         )
-        recent = [*(conn.parse_json(raw) or []), record.model_dump(mode="json", exclude_none=True)][-RECENT_CHECKS:]
+        recent = [*(conn.parse_json(raw) or []), *(r.model_dump(mode="json", exclude_none=True) for r in records)]
+        counts: dict[str, int] = {}
+        for r in records:
+            counts[r.outcome] = counts.get(r.outcome, 0) + 1
         await conn.execute(
             f"""
             UPDATE {fq_table("sessions")}
-            SET checks = jsonb_set(checks, ARRAY[$3::text], to_jsonb(COALESCE((checks->>$3)::int, 0) + 1)),
+            SET checks = checks || (
+                    SELECT COALESCE(jsonb_object_agg(k, COALESCE((checks->>k)::int, 0) + v::int), '{{}}'::jsonb)
+                    FROM jsonb_each_text($3::jsonb) AS e(k, v)
+                ),
                 recent_checks = $4::jsonb, check_count = check_count + $5
             WHERE bank_id = $1 AND session_id = $2
             """,
             bank_id,
             session_id,
-            record.outcome,
-            json.dumps(recent),
-            1 if checked else 0,
+            json.dumps(counts),
+            json.dumps(recent[-RECENT_CHECKS:]),
+            len(records) if checked else 0,
         )
 
     async def _check(
@@ -858,6 +889,7 @@ class SessionService:
         text, error = "", None
         memories: list[TraceMemory] = []
         steps: list[TraceStep] = []
+        started_at = _now()
         t0 = time.monotonic()
         try:
             # Observations only: a bank's mental models are long synthesized pages, written for
@@ -910,8 +942,10 @@ class SessionService:
                 outcome = "note" if gate.send else "dropped"
         record = CheckRecord(
             at=_now(),
+            seen_at=_seen_at(m),
+            started_at=started_at,
             trigger=m.trigger,
-            moment=W.moment_label(m),
+            moment=W.moment_label(m.trigger, m.text),
             outcome=outcome,
             gate=gate.probability if gate else None,
             ms=int((time.monotonic() - t0) * 1000),
@@ -989,7 +1023,7 @@ class SessionService:
                     1 if number else 0,
                     number,
                 )
-                await self._record(conn, bank_id, session_id, record, checked=True)
+                await self._record(conn, bank_id, session_id, [record], checked=True)
 
     async def _gate(
         self,

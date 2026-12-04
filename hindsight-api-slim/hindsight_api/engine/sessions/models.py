@@ -274,13 +274,18 @@ class NoteLog(BaseModel):
 
 
 class CheckRecord(BaseModel):
-    """One check, as the session keeps its latest ones (``recent_checks``): enough to see why a moment
-    got a note or not, never what memory said."""
+    """One moment the watcher saw, as the session keeps its latest ones (``recent_checks``): checked or
+    not, and how it ended. Enough to see why a moment got a thought or not, never what memory said."""
 
-    at: datetime
+    at: datetime = Field(description="When it ended: the check's answer, or when the moment was set aside.")
+    seen_at: datetime | None = Field(default=None, description="When the watcher saw the moment.")
+    started_at: datetime | None = Field(default=None, description="When the check began (after the settle wait).")
     trigger: str
     moment: str = Field(description="The moment in short: the request or command, or the file an edit touched.")
-    outcome: str = Field(description="note, silent, repeat, dropped, error, or `skipped: <why>`.")
+    outcome: str = Field(
+        description="note, silent, repeat, dropped, error, `skipped: <why>` (taken but not checked), or "
+        "`not checked: <why>` (set aside before a check: replaced by a newer moment, the request's thoughts used up)."
+    )
     gate: float | None = Field(default=None, description="The decision model's send probability, when it was asked.")
     ms: int | None = Field(default=None, description="How long the check took.")
     note_number: int | None = None

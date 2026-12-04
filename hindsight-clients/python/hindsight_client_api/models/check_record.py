@@ -25,16 +25,18 @@ from typing_extensions import Self
 
 class CheckRecord(BaseModel):
     """
-    One check, as the session keeps its latest ones (``recent_checks``): enough to see why a moment got a note or not, never what memory said.
+    One moment the watcher saw, as the session keeps its latest ones (``recent_checks``): checked or not, and how it ended. Enough to see why a moment got a thought or not, never what memory said.
     """ # noqa: E501
-    at: datetime
+    at: datetime = Field(description="When it ended: the check's answer, or when the moment was set aside.")
+    seen_at: Optional[datetime] = None
+    started_at: Optional[datetime] = None
     trigger: StrictStr
     moment: StrictStr = Field(description="The moment in short: the request or command, or the file an edit touched.")
-    outcome: StrictStr = Field(description="note, silent, repeat, dropped, error, or `skipped: <why>`.")
+    outcome: StrictStr = Field(description="note, silent, repeat, dropped, error, `skipped: <why>` (taken but not checked), or `not checked: <why>` (set aside before a check: replaced by a newer moment, the request's thoughts used up).")
     gate: Optional[Union[StrictFloat, StrictInt]] = None
     ms: Optional[StrictInt] = None
     note_number: Optional[StrictInt] = None
-    __properties: ClassVar[List[str]] = ["at", "trigger", "moment", "outcome", "gate", "ms", "note_number"]
+    __properties: ClassVar[List[str]] = ["at", "seen_at", "started_at", "trigger", "moment", "outcome", "gate", "ms", "note_number"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -75,6 +77,16 @@ class CheckRecord(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # set to None if seen_at (nullable) is None
+        # and model_fields_set contains the field
+        if self.seen_at is None and "seen_at" in self.model_fields_set:
+            _dict['seen_at'] = None
+
+        # set to None if started_at (nullable) is None
+        # and model_fields_set contains the field
+        if self.started_at is None and "started_at" in self.model_fields_set:
+            _dict['started_at'] = None
+
         # set to None if gate (nullable) is None
         # and model_fields_set contains the field
         if self.gate is None and "gate" in self.model_fields_set:
@@ -103,6 +115,8 @@ class CheckRecord(BaseModel):
 
         _obj = cls.model_validate({
             "at": obj.get("at"),
+            "seen_at": obj.get("seen_at"),
+            "started_at": obj.get("started_at"),
             "trigger": obj.get("trigger"),
             "moment": obj.get("moment"),
             "outcome": obj.get("outcome"),

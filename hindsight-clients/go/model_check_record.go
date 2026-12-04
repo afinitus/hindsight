@@ -20,13 +20,16 @@ import (
 // checks if the CheckRecord type satisfies the MappedNullable interface at compile time
 var _ MappedNullable = &CheckRecord{}
 
-// CheckRecord One check, as the session keeps its latest ones (``recent_checks``): enough to see why a moment got a note or not, never what memory said.
+// CheckRecord One moment the watcher saw, as the session keeps its latest ones (``recent_checks``): checked or not, and how it ended. Enough to see why a moment got a thought or not, never what memory said.
 type CheckRecord struct {
+	// When it ended: the check's answer, or when the moment was set aside.
 	At time.Time `json:"at"`
+	SeenAt NullableTime `json:"seen_at,omitempty"`
+	StartedAt NullableTime `json:"started_at,omitempty"`
 	Trigger string `json:"trigger"`
 	// The moment in short: the request or command, or the file an edit touched.
 	Moment string `json:"moment"`
-	// note, silent, repeat, dropped, error, or `skipped: <why>`.
+	// note, silent, repeat, dropped, error, `skipped: <why>` (taken but not checked), or `not checked: <why>` (set aside before a check: replaced by a newer moment, the request's thoughts used up).
 	Outcome string `json:"outcome"`
 	Gate NullableFloat32 `json:"gate,omitempty"`
 	Ms NullableInt32 `json:"ms,omitempty"`
@@ -78,6 +81,90 @@ func (o *CheckRecord) GetAtOk() (*time.Time, bool) {
 // SetAt sets field value
 func (o *CheckRecord) SetAt(v time.Time) {
 	o.At = v
+}
+
+// GetSeenAt returns the SeenAt field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *CheckRecord) GetSeenAt() time.Time {
+	if o == nil || IsNil(o.SeenAt.Get()) {
+		var ret time.Time
+		return ret
+	}
+	return *o.SeenAt.Get()
+}
+
+// GetSeenAtOk returns a tuple with the SeenAt field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+// NOTE: If the value is an explicit nil, `nil, true` will be returned
+func (o *CheckRecord) GetSeenAtOk() (*time.Time, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.SeenAt.Get(), o.SeenAt.IsSet()
+}
+
+// HasSeenAt returns a boolean if a field has been set.
+func (o *CheckRecord) HasSeenAt() bool {
+	if o != nil && o.SeenAt.IsSet() {
+		return true
+	}
+
+	return false
+}
+
+// SetSeenAt gets a reference to the given NullableTime and assigns it to the SeenAt field.
+func (o *CheckRecord) SetSeenAt(v time.Time) {
+	o.SeenAt.Set(&v)
+}
+// SetSeenAtNil sets the value for SeenAt to be an explicit nil
+func (o *CheckRecord) SetSeenAtNil() {
+	o.SeenAt.Set(nil)
+}
+
+// UnsetSeenAt ensures that no value is present for SeenAt, not even an explicit nil
+func (o *CheckRecord) UnsetSeenAt() {
+	o.SeenAt.Unset()
+}
+
+// GetStartedAt returns the StartedAt field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *CheckRecord) GetStartedAt() time.Time {
+	if o == nil || IsNil(o.StartedAt.Get()) {
+		var ret time.Time
+		return ret
+	}
+	return *o.StartedAt.Get()
+}
+
+// GetStartedAtOk returns a tuple with the StartedAt field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+// NOTE: If the value is an explicit nil, `nil, true` will be returned
+func (o *CheckRecord) GetStartedAtOk() (*time.Time, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.StartedAt.Get(), o.StartedAt.IsSet()
+}
+
+// HasStartedAt returns a boolean if a field has been set.
+func (o *CheckRecord) HasStartedAt() bool {
+	if o != nil && o.StartedAt.IsSet() {
+		return true
+	}
+
+	return false
+}
+
+// SetStartedAt gets a reference to the given NullableTime and assigns it to the StartedAt field.
+func (o *CheckRecord) SetStartedAt(v time.Time) {
+	o.StartedAt.Set(&v)
+}
+// SetStartedAtNil sets the value for StartedAt to be an explicit nil
+func (o *CheckRecord) SetStartedAtNil() {
+	o.StartedAt.Set(nil)
+}
+
+// UnsetStartedAt ensures that no value is present for StartedAt, not even an explicit nil
+func (o *CheckRecord) UnsetStartedAt() {
+	o.StartedAt.Unset()
 }
 
 // GetTrigger returns the Trigger field value
@@ -289,6 +376,12 @@ func (o CheckRecord) MarshalJSON() ([]byte, error) {
 func (o CheckRecord) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
 	toSerialize["at"] = o.At
+	if o.SeenAt.IsSet() {
+		toSerialize["seen_at"] = o.SeenAt.Get()
+	}
+	if o.StartedAt.IsSet() {
+		toSerialize["started_at"] = o.StartedAt.Get()
+	}
 	toSerialize["trigger"] = o.Trigger
 	toSerialize["moment"] = o.Moment
 	toSerialize["outcome"] = o.Outcome
