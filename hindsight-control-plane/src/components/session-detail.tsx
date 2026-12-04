@@ -2,7 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { ArrowLeft, CheckCheck, FileText, Lightbulb, Wrench } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCheck,
+  FileText,
+  Hand,
+  Lightbulb,
+  Minus,
+  Repeat,
+  SkipForward,
+  Wrench,
+} from "lucide-react";
 import {
   client,
   type SessionCheckRecord,
@@ -31,6 +42,7 @@ import { resolveHarnessLogo } from "@/lib/harness-logo";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { HarnessLogo } from "@/components/ui/harness-logo";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { DocumentChunkModal } from "@/components/document-chunk-modal";
 import { cn } from "@/lib/utils";
@@ -125,6 +137,7 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [openDocId, setOpenDocId] = useState<string | null>(null);
+  const [opened, setOpened] = useState<Opened | null>(null);
   const [lines, setLines] = useState<TranscriptLine[]>([]);
   const [total, setTotal] = useState(0);
   const [transcriptError, setTranscriptError] = useState<string | null>(null);
@@ -360,8 +373,7 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
               delivered={delivered}
               t={t}
               locale={locale}
-              now={now}
-              onOpenDocument={setOpenDocId}
+              onOpen={setOpened}
             />
           )}
 
@@ -450,6 +462,17 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
           </Section>
         </div>
       </div>
+
+      <ItemDialog
+        opened={opened}
+        notes={session.notes}
+        t={t}
+        locale={locale}
+        now={now}
+        onOpen={setOpened}
+        onClose={() => setOpened(null)}
+        onOpenDocument={setOpenDocId}
+      />
 
       {openDocId && (
         <DocumentChunkModal type="document" id={openDocId} onClose={() => setOpenDocId(null)} />
@@ -716,41 +739,47 @@ function FlowTooltip({
   );
 }
 
+/** What a click on the timeline opens in the dialog. */
+type Opened =
+  | { kind: "line"; line: TranscriptLine }
+  | { kind: "check"; check: SessionCheckRecord }
+  | { kind: "note"; note: SessionNoteLog };
+
 /**
  * The timeline as two lanes aligned by time: the agent's conversation on the left, Hindsight
  * following along on the right, so the checks and thoughts read as a process running beside
- * the agent. Each row holds one item in its lane; a thought points at the conversation line
- * it went into. Below md the lanes collapse into one column, Hindsight's items indented.
+ * the agent. Every item is one or two lines; a click opens its details in a dialog. A thought
+ * points at the conversation line it went into. Below md the lanes collapse into one column,
+ * Hindsight's items indented.
  */
 function Lanes({
   timeline,
   delivered,
   t,
   locale,
-  now,
-  onOpenDocument,
+  onOpen,
 }: {
   timeline: TimelineItem[];
   delivered: Map<number, number[]>;
   t: Translate;
   locale: string;
-  now: number;
-  onOpenDocument: (id: string) => void;
+  onOpen: (item: Opened) => void;
 }) {
   return (
     <div className="relative">
       {/* The line between the lanes. */}
       <div className="pointer-events-none absolute inset-y-0 left-1/2 hidden w-px bg-border md:block" />
+      {/* Orange for the agent, blue for Hindsight, as the earlier session timeline had it. */}
       <div className="mb-2 hidden grid-cols-2 gap-6 text-[11px] font-medium uppercase tracking-wider text-muted-foreground md:grid">
-        <div>{t("laneAgent")}</div>
-        <div>{t("laneHindsight")}</div>
+        <div className="border-b-2 border-orange-500/60 pb-1">{t("laneAgent")}</div>
+        <div className="border-b-2 border-primary/60 pb-1">{t("laneHindsight")}</div>
       </div>
-      <ol className="space-y-2">
+      <ol className="space-y-1.5">
         {timeline.map((item) =>
           item.kind === "line" ? (
             <li key={`line-${item.line.index}`} className="md:grid md:grid-cols-2 md:gap-6">
-              <div className="relative min-w-0">
-                <LineRow line={item.line} t={t} locale={locale} />
+              <div className="min-w-0">
+                <LineRow line={item.line} t={t} locale={locale} onOpen={onOpen} />
                 {delivered.has(item.line.index) && (
                   <div className="mt-1 flex justify-end">
                     <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
@@ -774,14 +803,14 @@ function Lanes({
               <div className="hidden md:block" />
               <div className="relative min-w-0">
                 {item.kind === "check" ? (
-                  <CheckRow check={item.check} t={t} locale={locale} />
+                  <CheckRow check={item.check} t={t} locale={locale} onOpen={onOpen} />
                 ) : (
                   <>
                     {/* The connector: from the thought, across the divider, into the agent's lane. */}
                     {item.note.handed_at && (
                       <span className="absolute -left-6 top-4 hidden h-px w-6 bg-primary/60 md:block" />
                     )}
-                    <NoteCard note={item.note} t={t} now={now} onOpenDocument={onOpenDocument} />
+                    <NoteRow note={item.note} t={t} onOpen={onOpen} />
                   </>
                 )}
               </div>
@@ -801,116 +830,134 @@ function timeOf(iso: string, locale: string) {
   });
 }
 
-function LineRow({ line, t, locale }: { line: TranscriptLine; t: Translate; locale: string }) {
-  const [open, setOpen] = useState(false);
+const ROW_BUTTON =
+  "block w-full min-w-0 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50";
+
+function LineRow({
+  line,
+  t,
+  locale,
+  onOpen,
+}: {
+  line: TranscriptLine;
+  t: Translate;
+  locale: string;
+  onOpen: (item: Opened) => void;
+}) {
   const time = (
-    <span
-      className="shrink-0 text-[10px] tabular-nums text-muted-foreground"
-      title={new Date(line.timestamp).toLocaleString(locale)}
-    >
+    <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
       {timeOf(line.timestamp, locale)}
-    </span>
-  );
-  const unsaved = !line.saved && (
-    <span className="shrink-0 rounded-full border border-dashed border-amber-500/50 px-1.5 text-[10px] text-amber-700 dark:text-amber-400">
-      {t("notSavedYet")}
     </span>
   );
   if (line.role === "action") {
     return (
-      <div className="flex min-w-0 items-center gap-2 px-1 text-xs text-muted-foreground">
+      <button
+        type="button"
+        onClick={() => onOpen({ kind: "line", line })}
+        className={cn(
+          ROW_BUTTON,
+          "flex items-center gap-2 rounded px-1 text-xs text-muted-foreground hover:bg-muted/40"
+        )}
+      >
         <Wrench className="h-3 w-3 shrink-0" />
-        <span className="min-w-0 flex-1 truncate font-mono" title={line.content}>
-          {line.content}
-        </span>
-        {unsaved}
+        <span className="min-w-0 flex-1 truncate font-mono">{line.content}</span>
         {time}
-      </div>
+      </button>
     );
   }
   const user = line.role === "user";
   return (
     <div className={cn("flex", user ? "justify-end" : "justify-start")}>
-      <div
+      <button
+        type="button"
+        onClick={() => onOpen({ kind: "line", line })}
         className={cn(
-          "min-w-0 max-w-[90%] rounded-xl px-3 py-2",
-          user ? "bg-primary/10" : "border border-border/60 bg-muted/40"
+          ROW_BUTTON,
+          "w-auto max-w-[90%] rounded-xl px-3 py-1.5 hover:ring-1 hover:ring-border",
+          user ? "bg-orange-500/10" : "border border-border/60 bg-muted/40"
         )}
       >
-        <div className="mb-0.5 flex flex-wrap items-center gap-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+        <div className="flex items-center gap-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
           <span>{user ? t("roleUser") : t("roleAgent")}</span>
-          {unsaved}
           {time}
         </div>
-        <button
-          type="button"
-          onClick={() => setOpen((o) => !o)}
-          className={cn(
-            "block w-full whitespace-pre-wrap break-words text-left text-sm",
-            !open && "line-clamp-6"
-          )}
-        >
-          {line.content}
-        </button>
-      </div>
+        <div className="line-clamp-2 break-words text-sm">{line.content}</div>
+      </button>
     </div>
   );
+}
+
+const OUTCOME_ICON: Record<Outcome, typeof Lightbulb> = {
+  note: Lightbulb,
+  silent: Minus,
+  repeat: Repeat,
+  dropped: Hand,
+  skipped: SkipForward,
+  error: AlertTriangle,
+};
+
+const OUTCOME_TEXT: Record<Outcome, string> = {
+  note: "text-primary",
+  silent: "text-muted-foreground",
+  repeat: "text-sky-500",
+  dropped: "text-amber-500",
+  skipped: "text-muted-foreground/60",
+  error: "text-red-500",
+};
+
+function OutcomeIcon({ outcome }: { outcome: string }) {
+  const head = outcomeHead(outcome);
+  const Icon = head ? OUTCOME_ICON[head] : Minus;
+  return <Icon className={cn("h-3.5 w-3.5 shrink-0", head && OUTCOME_TEXT[head])} />;
 }
 
 function CheckRow({
   check,
   t,
   locale,
+  onOpen,
 }: {
   check: SessionCheckRecord;
   t: Translate;
   locale: string;
+  onOpen: (item: Opened) => void;
 }) {
   const head = outcomeHead(check.outcome);
-  const skipped = head === "skipped";
   return (
-    <div
+    <button
+      type="button"
+      onClick={() => onOpen({ kind: "check", check })}
       className={cn(
-        "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border border-border/40 px-2 py-1 text-xs",
-        skipped && "opacity-60"
+        ROW_BUTTON,
+        "flex items-center gap-2 rounded-md border border-border/40 px-2 py-1 text-xs hover:bg-muted/40",
+        head === "skipped" && "opacity-60"
       )}
     >
+      <OutcomeIcon outcome={check.outcome} />
+      <span className="shrink-0 text-muted-foreground">{triggerLabel(t, check.trigger)}</span>
+      <span className="min-w-0 flex-1 truncate font-mono">{check.moment}</span>
       <span
-        className={cn(
-          "h-2 w-2 shrink-0 rounded-full",
-          head ? OUTCOME_COLOR[head] : "bg-muted-foreground/40"
-        )}
-      />
-      <span className="text-muted-foreground">
-        {t("checkedTrigger", { trigger: triggerLabel(t, check.trigger) })}
-      </span>
-      {check.moment && (
-        <span className="min-w-0 max-w-full truncate font-mono" title={check.moment}>
-          {check.moment}
-        </span>
-      )}
-      <span className={cn("font-medium", head === "error" && "text-red-600 dark:text-red-400")}>
-        → {outcomeLabel(t, check.outcome)}
+        className={cn("shrink-0 font-medium", head === "error" && "text-red-600 dark:text-red-400")}
+      >
+        {outcomeHead(check.outcome) === "skipped"
+          ? t("outcome.skipped")
+          : outcomeLabel(t, check.outcome)}
         {check.note_number != null && ` #${check.note_number}`}
       </span>
       {check.gate != null && (
-        <span className="text-muted-foreground">
+        <span className="hidden shrink-0 text-muted-foreground sm:inline">
           {t("gateShort", { p: check.gate.toFixed(2) })}
         </span>
       )}
-      {check.ms != null && <span className="text-muted-foreground">{seconds(check.ms)}</span>}
-      <span
-        className="ml-auto shrink-0 text-[10px] tabular-nums text-muted-foreground"
-        title={new Date(check.at).toLocaleString(locale)}
-      >
+      <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
         {timeOf(check.at, locale)}
       </span>
-    </div>
+    </button>
   );
 }
 
 const VERDICT_STYLE = {
-  used: "bg-primary/10 text-primary",
+  used: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
   not_needed: "bg-muted text-muted-foreground",
   wrong: "bg-red-500/10 text-red-700 dark:text-red-400",
 } as const;
@@ -925,49 +972,200 @@ function verdictLabel(t: Translate, verdict: string | undefined) {
         : t("noteNoAnswer");
 }
 
-function NoteCard({
+function VerdictBadge({ note, t }: { note: SessionNoteLog; t: Translate }) {
+  const verdict = note.feedback?.verdict;
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
+        verdict
+          ? VERDICT_STYLE[verdict]
+          : "border border-dashed border-border text-muted-foreground"
+      )}
+    >
+      {verdict === "used" && <CheckCheck className="h-3 w-3" />}
+      {verdictLabel(t, verdict)}
+    </span>
+  );
+}
+
+function NoteRow({
   note,
   t,
+  onOpen,
+}: {
+  note: SessionNoteLog;
+  t: Translate;
+  onOpen: (item: Opened) => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen({ kind: "note", note })}
+      className={cn(
+        ROW_BUTTON,
+        "rounded-lg border border-primary/30 bg-primary/[0.04] px-3 py-2 hover:border-primary/60"
+      )}
+    >
+      <div className="flex items-center gap-2">
+        <Lightbulb className="h-3.5 w-3.5 shrink-0 text-primary" />
+        <span className="min-w-0 flex-1 truncate text-xs font-semibold text-primary">
+          {t("thoughtTitle", { number: note.number })}
+        </span>
+        <VerdictBadge note={note} t={t} />
+      </div>
+      <div className="mt-1 line-clamp-2 break-words text-sm">{note.text}</div>
+    </button>
+  );
+}
+
+/** The details of one timeline item. A check that wrote a thought links to that thought. */
+function ItemDialog({
+  opened,
+  notes,
+  t,
+  locale,
+  now,
+  onOpen,
+  onClose,
+  onOpenDocument,
+}: {
+  opened: Opened | null;
+  notes: SessionNoteLog[];
+  t: Translate;
+  locale: string;
+  now: number;
+  onOpen: (item: Opened) => void;
+  onClose: () => void;
+  onOpenDocument: (id: string) => void;
+}) {
+  let title = "";
+  let body: ReactNode = null;
+  if (opened?.kind === "line") {
+    const { line } = opened;
+    title =
+      line.role === "user"
+        ? t("roleUser")
+        : line.role === "action"
+          ? t("roleTool")
+          : t("roleAgent");
+    body = (
+      <>
+        <div className="text-xs text-muted-foreground">
+          {new Date(line.timestamp).toLocaleString(locale)}
+        </div>
+        <div
+          className={cn(
+            "whitespace-pre-wrap break-words text-sm",
+            line.role === "action" && "font-mono text-xs"
+          )}
+        >
+          {line.content}
+        </div>
+      </>
+    );
+  } else if (opened?.kind === "check") {
+    const { check } = opened;
+    const head = outcomeHead(check.outcome);
+    const thought =
+      check.note_number != null ? notes.find((n) => n.number === check.note_number) : undefined;
+    title = t("checkTitle");
+    body = (
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+        <dt className="text-muted-foreground">{t("fieldMoment")}</dt>
+        <dd className="whitespace-pre-wrap break-words font-mono text-xs">{check.moment}</dd>
+        <dt className="text-muted-foreground">{t("fieldTrigger")}</dt>
+        <dd>{triggerLabel(t, check.trigger)}</dd>
+        <dt className="text-muted-foreground">{t("fieldOutcome")}</dt>
+        <dd>
+          <div className="flex items-center gap-1.5 font-medium">
+            <OutcomeIcon outcome={check.outcome} />
+            {outcomeLabel(t, check.outcome)}
+          </div>
+          {head && (
+            <div className="text-xs text-muted-foreground">{t(`outcomeMeaning.${head}`)}</div>
+          )}
+        </dd>
+        {check.gate != null && (
+          <>
+            <dt className="text-muted-foreground">{t("stepGate")}</dt>
+            <dd>
+              {t(check.gate >= GATE_BAR ? "gatePassed" : "gateFailed", {
+                p: check.gate.toFixed(2),
+                bar: GATE_BAR,
+              })}
+            </dd>
+          </>
+        )}
+        {check.ms != null && (
+          <>
+            <dt className="text-muted-foreground">{t("fieldDuration")}</dt>
+            <dd>{seconds(check.ms)}</dd>
+          </>
+        )}
+        <dt className="text-muted-foreground">{t("fieldWhen")}</dt>
+        <dd>{new Date(check.at).toLocaleString(locale)}</dd>
+        {thought && (
+          <dd className="col-span-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onOpen({ kind: "note", note: thought })}
+            >
+              <Lightbulb />
+              {t("openThought", { number: thought.number })}
+            </Button>
+          </dd>
+        )}
+      </dl>
+    );
+  } else if (opened?.kind === "note") {
+    title = t("thoughtTitle", { number: opened.note.number });
+    body = (
+      <NoteDetail
+        note={opened.note}
+        t={t}
+        locale={locale}
+        now={now}
+        onOpenDocument={onOpenDocument}
+      />
+    );
+  }
+  return (
+    <Dialog open={!!opened} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="w-[calc(100vw-1rem)] gap-3 p-4 sm:max-w-2xl sm:p-6">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        {body}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function NoteDetail({
+  note,
+  t,
+  locale,
   now,
   onOpenDocument,
 }: {
   note: SessionNoteLog;
   t: Translate;
+  locale: string;
   now: number;
   onOpenDocument: (id: string) => void;
 }) {
-  const locale = useLocale();
-  const verdict = note.feedback?.verdict;
   const src = note.source;
-
   return (
-    <article className="rounded-lg border border-primary/30 bg-primary/[0.03] px-3 py-2.5">
-      <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <Lightbulb className="h-3.5 w-3.5 text-primary" />
-        <span className="text-xs font-semibold text-primary">
-          {t("thoughtTitle", { number: note.number })}
-        </span>
+    <div className="min-w-0">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
         {note.trigger && (
           <span className="rounded-full bg-primary/10 px-1.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
             {triggerLabel(t, note.trigger)}
           </span>
         )}
-        {note.moment && (
-          <span className="min-w-0 max-w-full truncate font-mono text-[11px] text-muted-foreground">
-            {note.moment}
-          </span>
-        )}
-        <span
-          className={cn(
-            "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
-            verdict
-              ? VERDICT_STYLE[verdict]
-              : "border border-dashed border-border text-muted-foreground"
-          )}
-        >
-          {verdict === "used" && <CheckCheck className="h-3 w-3" />}
-          {verdictLabel(t, verdict)}
-        </span>
+        <VerdictBadge note={note} t={t} />
       </div>
 
       <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">{note.text}</div>
@@ -1019,13 +1217,13 @@ function NoteCard({
         {note.gate != null && <span>{t("gateShort", { p: note.gate.toFixed(2) })}</span>}
       </div>
 
-      <details className="mt-2 rounded-md border border-border/60 bg-card">
-        <summary className="cursor-pointer px-2.5 py-1.5 text-xs font-medium">
-          {t("howMade")}
-        </summary>
+      <h3 className="mt-4 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        {t("howMade")}
+      </h3>
+      <div className="mt-1 rounded-md border border-border/60">
         <NoteSteps note={note} t={t} locale={locale} />
-      </details>
-    </article>
+      </div>
+    </div>
   );
 }
 
@@ -1174,7 +1372,7 @@ function NoteSteps({ note, t, locale }: { note: SessionNoteLog; t: Translate; lo
   });
 
   return (
-    <ol className="space-y-2.5 px-2.5 pb-2.5 pt-1 text-xs">
+    <ol className="space-y-2.5 p-2.5 text-xs">
       {steps.map((s, i) => (
         <li key={s.title} className="flex min-w-0 gap-2">
           <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary">

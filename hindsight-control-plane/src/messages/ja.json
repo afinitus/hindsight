@@ -2991,10 +2991,8 @@
     "saveOnlyIdle": "セッションがアイドルになったときだけ保存します。",
     "nextSave": "{count, plural, =0 {このターンの終わりに次の保存。} other {あと # ターンで次の保存。}}",
     "savingHint": "発言とツール呼び出しごとの 1 行（出力は含まない）がセッションのドキュメントに入ります。",
-    "notSavedYet": "未保存",
     "roleUser": "ユーザー",
     "roleAgent": "エージェント",
-    "checkedTrigger": "{trigger} をチェック",
     "gateShort": "送信確率 {p}",
     "howMade": "この考えができるまで",
     "stepMoment": "チェックを始めたタイミング",
@@ -3068,6 +3066,14 @@
       "wrong": "エージェントは出典にそう書いていない、または古いと言った。",
       "noAnswer": "エージェントはまだ何も言っていない。"
     },
-    "thoughtTitle": "Hindsight の考え #{number}"
+    "thoughtTitle": "Hindsight の考え #{number}",
+    "roleTool": "ツール呼び出し",
+    "checkTitle": "Hindsight のチェック",
+    "fieldMoment": "タイミング",
+    "fieldTrigger": "きっかけ",
+    "fieldOutcome": "結果",
+    "fieldDuration": "所要時間",
+    "fieldWhen": "日時",
+    "openThought": "Hindsight の考え #{number} を開く"
   }
 }

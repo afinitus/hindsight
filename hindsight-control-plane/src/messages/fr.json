@@ -2991,10 +2991,8 @@
     "saveOnlyIdle": "Enregistré seulement quand la session devient inactive.",
     "nextSave": "{count, plural, =0 {Prochain enregistrement à la fin de ce tour.} one {Prochain enregistrement dans # tour.} other {Prochain enregistrement dans # tours.}}",
     "savingHint": "Ce qui a été dit et une ligne par appel d'outil (jamais sa sortie) vont dans le document de la session.",
-    "notSavedYet": "pas encore enregistré",
     "roleUser": "Utilisateur",
     "roleAgent": "Agent",
-    "checkedTrigger": "vérifié : {trigger}",
     "gateShort": "P(envoi) {p}",
     "howMade": "Comment cette pensée a été faite",
     "stepMoment": "Le moment qui a lancé la vérification",
@@ -3068,6 +3066,14 @@
       "wrong": "L'agent a dit que la source ne dit pas cela, ou que c'est dépassé.",
       "noAnswer": "L'agent n'en a encore rien dit."
     },
-    "thoughtTitle": "Pensée Hindsight #{number}"
+    "thoughtTitle": "Pensée Hindsight #{number}",
+    "roleTool": "Appel d'outil",
+    "checkTitle": "Vérification Hindsight",
+    "fieldMoment": "Moment",
+    "fieldTrigger": "Déclencheur",
+    "fieldOutcome": "Résultat",
+    "fieldDuration": "Durée",
+    "fieldWhen": "Quand",
+    "openThought": "Ouvrir la pensée Hindsight #{number}"
   }
 }

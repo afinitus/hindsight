@@ -2991,10 +2991,8 @@
     "saveOnlyIdle": "Salvo apenas quando a sessão fica ociosa.",
     "nextSave": "{count, plural, =0 {Próximo salvamento no fim deste turno.} one {Próximo salvamento após mais # turno.} other {Próximo salvamento após mais # turnos.}}",
     "savingHint": "O que foi dito e uma linha por chamada de ferramenta (nunca a saída) vão para o documento da sessão.",
-    "notSavedYet": "ainda não salvo",
     "roleUser": "Usuário",
     "roleAgent": "Agente",
-    "checkedTrigger": "verificou {trigger}",
     "gateShort": "P(enviar) {p}",
     "howMade": "Como este pensamento foi feito",
     "stepMoment": "O momento que iniciou a verificação",
@@ -3068,6 +3066,14 @@
       "wrong": "O agente disse que a fonte não diz isso, ou está desatualizado.",
       "noAnswer": "O agente ainda não disse nada sobre isso."
     },
-    "thoughtTitle": "Pensamento do Hindsight #{number}"
+    "thoughtTitle": "Pensamento do Hindsight #{number}",
+    "roleTool": "Chamada de ferramenta",
+    "checkTitle": "Verificação do Hindsight",
+    "fieldMoment": "Momento",
+    "fieldTrigger": "Gatilho",
+    "fieldOutcome": "Resultado",
+    "fieldDuration": "Duração",
+    "fieldWhen": "Quando",
+    "openThought": "Abrir pensamento do Hindsight #{number}"
   }
 }

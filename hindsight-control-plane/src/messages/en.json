@@ -2991,10 +2991,8 @@
     "saveOnlyIdle": "Saved only once the session goes idle.",
     "nextSave": "{count, plural, =0 {Next save at the end of this turn.} one {Next save after # more turn.} other {Next save after # more turns.}}",
     "savingHint": "What was said and one line per tool call (never tool output) go into the session's document.",
-    "notSavedYet": "not saved yet",
     "roleUser": "User",
     "roleAgent": "Agent",
-    "checkedTrigger": "checked {trigger}",
     "gateShort": "P(send) {p}",
     "howMade": "How this thought was made",
     "stepMoment": "The moment that started the check",
@@ -3068,6 +3066,14 @@
       "wrong": "The agent said its source does not say that, or it is outdated.",
       "noAnswer": "The agent has not said anything about it yet."
     },
-    "thoughtTitle": "Hindsight thought #{number}"
+    "thoughtTitle": "Hindsight thought #{number}",
+    "roleTool": "Tool call",
+    "checkTitle": "Hindsight check",
+    "fieldMoment": "Moment",
+    "fieldTrigger": "Trigger",
+    "fieldOutcome": "Outcome",
+    "fieldDuration": "Took",
+    "fieldWhen": "When",
+    "openThought": "Open Hindsight thought #{number}"
   }
 }

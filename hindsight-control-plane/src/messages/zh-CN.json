@@ -2991,10 +2991,8 @@
     "saveOnlyIdle": "仅在会话空闲时保存。",
     "nextSave": "{count, plural, =0 {本轮结束时下次保存。} other {再过 # 轮下次保存。}}",
     "savingHint": "说过的话以及每次工具调用一行（从不含输出）会写入会话的文档。",
-    "notSavedYet": "尚未保存",
     "roleUser": "用户",
     "roleAgent": "代理",
-    "checkedTrigger": "检查了{trigger}",
     "gateShort": "发送概率 {p}",
     "howMade": "这个想法是怎么来的",
     "stepMoment": "触发检查的时刻",
@@ -3068,6 +3066,14 @@
       "wrong": "代理说来源并没有这么说，或已过时。",
       "noAnswer": "代理还没有对此表态。"
     },
-    "thoughtTitle": "Hindsight 想法 #{number}"
+    "thoughtTitle": "Hindsight 想法 #{number}",
+    "roleTool": "工具调用",
+    "checkTitle": "Hindsight 检查",
+    "fieldMoment": "时刻",
+    "fieldTrigger": "触发",
+    "fieldOutcome": "结果",
+    "fieldDuration": "耗时",
+    "fieldWhen": "时间",
+    "openThought": "打开 Hindsight 想法 #{number}"
   }
 }

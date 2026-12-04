@@ -2991,10 +2991,8 @@
     "saveOnlyIdle": "淨係喺工作階段閒置時先儲存。",
     "nextSave": "{count, plural, =0 {呢輪完咗就下次儲存。} other {再過 # 輪下次儲存。}}",
     "savingHint": "講過嘅嘢同每次工具呼叫一行（從來唔包輸出）會寫入工作階段嘅文件。",
-    "notSavedYet": "未儲存",
     "roleUser": "用戶",
     "roleAgent": "代理",
-    "checkedTrigger": "檢查咗{trigger}",
     "gateShort": "送出機率 {p}",
     "howMade": "呢個諗法點嚟",
     "stepMoment": "觸發檢查嘅時刻",
@@ -3068,6 +3066,14 @@
       "wrong": "代理話來源冇咁講，或者已經過時。",
       "noAnswer": "代理仲未講過乜。"
     },
-    "thoughtTitle": "Hindsight 諗法 #{number}"
+    "thoughtTitle": "Hindsight 諗法 #{number}",
+    "roleTool": "工具呼叫",
+    "checkTitle": "Hindsight 檢查",
+    "fieldMoment": "時刻",
+    "fieldTrigger": "觸發",
+    "fieldOutcome": "結果",
+    "fieldDuration": "用咗",
+    "fieldWhen": "時間",
+    "openThought": "打開 Hindsight 諗法 #{number}"
   }
 }

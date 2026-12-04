@@ -2991,10 +2991,8 @@
     "saveOnlyIdle": "Wird erst gespeichert, wenn die Sitzung ruht.",
     "nextSave": "{count, plural, =0 {Nächste Speicherung am Ende dieser Runde.} one {Nächste Speicherung nach # weiteren Runde.} other {Nächste Speicherung nach # weiteren Runden.}}",
     "savingHint": "Was gesagt wurde und eine Zeile pro Tool-Aufruf (nie die Ausgabe) kommen ins Dokument der Sitzung.",
-    "notSavedYet": "noch nicht gespeichert",
     "roleUser": "Nutzer",
     "roleAgent": "Agent",
-    "checkedTrigger": "{trigger} geprüft",
     "gateShort": "P(senden) {p}",
     "howMade": "Wie dieser Gedanke entstand",
     "stepMoment": "Der Moment, der die Prüfung startete",
@@ -3068,6 +3066,14 @@
       "wrong": "Der Agent sagte, die Quelle sagt das nicht, oder es ist veraltet.",
       "noAnswer": "Der Agent hat sich noch nicht dazu geäußert."
     },
-    "thoughtTitle": "Hindsight-Gedanke #{number}"
+    "thoughtTitle": "Hindsight-Gedanke #{number}",
+    "roleTool": "Tool-Aufruf",
+    "checkTitle": "Hindsight-Prüfung",
+    "fieldMoment": "Moment",
+    "fieldTrigger": "Auslöser",
+    "fieldOutcome": "Ergebnis",
+    "fieldDuration": "Dauer",
+    "fieldWhen": "Wann",
+    "openThought": "Hindsight-Gedanke #{number} öffnen"
   }
 }
