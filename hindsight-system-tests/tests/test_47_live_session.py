@@ -7,6 +7,8 @@ records what the agent said it did with it, and at the end of the turn saves the
 the session's document, where extraction finds it like any retained document. (The suite's server
 saves every turn: ``HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS=1``.) The session keeps its turns too:
 they read back by ``seq``, typed by role, and a search of the bank's sessions finds them by their words.
+Two flag stories follow: a session that drops its turns once saved, and one that has thoughts
+but no document.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ import time
 import uuid
 
 import pytest
+from hindsight_client_api.exceptions import NotFoundException
 from hindsight_client_api.models import (
     FileChange,
     SessionAppendRequest,
@@ -149,3 +152,72 @@ async def test_a_watched_session_hears_the_decision_once_and_its_turn_is_saved(c
     # The watcher can be turned off later; the session goes on being saved.
     summary = await client.sessions.update_session(decided_bank, session, SessionUpdateRequest(thoughts=False))
     assert (summary.thoughts, summary.document, summary.turn_count) == (False, True, 2)
+
+
+async def test_saved_turns_are_dropped_from_the_log_and_kept_in_the_document(client, decided_bank, settled):
+    """drop_saved_turns: once the turn is saved into the session's document, its turns leave the log.
+    Reading them gives nothing and search no longer finds them; the document still holds the words."""
+    session = f"drop-{uuid.uuid4().hex[:8]}"
+    await client.sessions.append_session_events(
+        decided_bank,
+        session,
+        SessionAppendRequest(
+            session=SessionOptions(document=True, drop_saved_turns=True),
+            messages=[
+                SessionMessage.from_dict({"id": "1", "role": "user", "content": "Rename the zanzibar flag."}),
+                SessionMessage.from_dict({"id": "2", "role": "assistant", "content": "Renamed the zanzibar flag."}),
+            ],
+            turn_end=True,
+        ),
+    )
+    s = await _session_once(client, decided_bank, session, lambda s: s.saved_turns == 2, "save")
+    await settled(decided_bank)
+    assert (s.turn_count, s.saved_turns, s.unsaved_turns, s.drop_saved_turns) == (2, 2, 0, True)
+
+    turns = await client.sessions.list_session_turns(decided_bank, session)
+    assert turns.items == [] and not turns.more
+    assert (await client.sessions.search_sessions(decided_bank, q="zanzibar")).hits == []
+    doc = await client.documents.get_document(decided_bank, f"session:{session}")
+    assert [(t["role"], t["content"]) for t in map(json.loads, doc.original_text.splitlines())] == [
+        ("system", f"REF-ID: session:{session}"),
+        ("user", "Rename the zanzibar flag."),
+        ("assistant", "Renamed the zanzibar flag."),
+    ]
+
+    # The numbering goes on after the dropped turns.
+    await client.sessions.append_session_events(
+        decided_bank,
+        session,
+        SessionAppendRequest(messages=[SessionMessage.from_dict({"id": "3", "role": "user", "content": "Thanks."})]),
+    )
+    turns = await client.sessions.list_session_turns(decided_bank, session)
+    assert [(t.actual_instance.seq, t.actual_instance.content) for t in turns.items] == [(3, "Thanks.")]
+
+
+async def test_thoughts_without_a_document_check_the_bank_and_save_nothing(client, llm, decided_bank, settled):
+    """thoughts on, document off: the watcher still checks the work against the memories the bank
+    already has and sends its thought, and the conversation is never saved as a document."""
+    reflect_loop(llm, answer=NOTE, query="parse_quantity")
+    session = f"nodoc-{uuid.uuid4().hex[:8]}"
+    r = await client.sessions.append_session_events(
+        decided_bank,
+        session,
+        SessionAppendRequest(
+            session=SessionOptions(thoughts=True, document=False),
+            messages=[SessionMessage.from_dict({"id": "1", "role": "user", "content": REQUEST})],
+            turn_end=True,
+        ),
+    )
+    assert r.notes == []
+    s = await _session_once(client, decided_bank, session, lambda s: s.notes, "note")
+    assert [(n.trigger, n.text, n.turn_seq) for n in s.notes] == [("task", NOTE, 1)]
+    r = await client.sessions.append_session_events(decided_bank, session, SessionAppendRequest())
+    assert [n.text for n in r.notes] == [NOTE]
+
+    await settled(decided_bank)
+    s = await client.sessions.get_session(decided_bank, session)
+    assert (s.document, s.thoughts, s.turn_count, s.saved_turns, s.unsaved_turns) == (False, True, 1, 0, 1)
+    with pytest.raises(NotFoundException):
+        await client.documents.get_document(decided_bank, f"session:{session}")
+    turns = await client.sessions.list_session_turns(decided_bank, session)
+    assert [(t.actual_instance.seq, t.actual_instance.content) for t in turns.items] == [(1, REQUEST)]
