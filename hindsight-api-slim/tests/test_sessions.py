@@ -1486,6 +1486,13 @@ async def test_mcp_session_tools_list_search_and_read_within_hatchery_limits(mem
     assert read["turns"][1]["truncated"] and len(read["turns"][1]["content"]) < 32768
     assert read["turns"][2]["content"] == "The deploy waits on the cache warmup."
     assert "not found" in (await call("sessions_read", session_id="nope"))["error"]
+    # A bad date or cursor is the caller's mistake, named in the error, never silently ignored.
+    bad_date = await call("sessions_list", from_date="last tuesday")
+    assert bad_date["error"].startswith("from_date: Invalid timestamp format 'last tuesday'")
+    bad_end = await call("sessions_search", query="deploy", to_date="2026-13-45")
+    assert bad_end["error"].startswith("to_date: Invalid timestamp format")
+    bad_cursor = await call("sessions_list", cursor="page-2")
+    assert bad_cursor["error"] == "cursor: 'page-2' is not a cursor; pass the next_cursor of the previous page"
 
 
 async def test_a_long_turn_is_indexed_by_its_first_and_last_4kb(memory, request_context):

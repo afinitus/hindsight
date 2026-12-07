@@ -5531,10 +5531,15 @@ _SESSIONS_READ_BUDGET = 32768
 _SESSIONS_READ_MIN_TURN = 256
 
 
-def _aware(value: str | None) -> datetime | None:
+def _aware(name: str, value: str | None) -> datetime | None:
+    """An ISO 8601 date argument, UTC when it names no zone. A bad one is the caller's mistake: it
+    comes back as an error naming the argument, never ignored."""
     if not value:
         return None
-    parsed = parse_timestamp(value)
+    try:
+        parsed = parse_timestamp(value)
+    except ValueError as e:
+        raise _ToolError(f"{name}: {e}") from None
     if parsed is not None and parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed
@@ -5586,13 +5591,15 @@ async def _sessions_list(
     limit: int,
 ) -> dict[str, Any]:
     limit = max(1, min(limit, _SESSIONS_LIST_MAX))
+    if cursor and not cursor.isdigit():
+        raise _ToolError(f"cursor: {cursor!r} is not a cursor; pass the next_cursor of the previous page")
     offset = int(cursor) if cursor else 0
     page = await memory.sessions.list(
         bank,
         limit=limit,
         offset=offset,
-        start=_aware(from_date),
-        end=_aware(to_date),
+        start=_aware("from_date", from_date),
+        end=_aware("to_date", to_date),
         request_context=_get_request_context(config),
     )
     following = offset + len(page.items)
@@ -5621,8 +5628,8 @@ async def _sessions_search(
             query=query,
             limit=max(1, min(limit, _SESSIONS_SEARCH_MAX)),
             session_ids=session_ids,
-            start=_aware(from_date),
-            end=_aware(to_date),
+            start=_aware("from_date", from_date),
+            end=_aware("to_date", to_date),
             role=role,
         ),
         request_context=_get_request_context(config),
