@@ -135,7 +135,7 @@ For each fact:
    - `observation_text`: for repeats, changes or ends, the observation's text copied exactly. Unrelated → empty: `""`.
    - `text`: the observation after this fact.
      - unrelated or repeats → empty: `""`.
-     - the observation is marked `(stated after this fact)` or `"newer_than_input_facts": true` → the fact is older news: effect `"changes"` with `text` empty. The observation stays the current value, and the fact is added to it as its earlier state for you.
+     - the observation is marked `(stated after this fact)` or `"newer_than_input_facts": true` → the fact is older news. When it gives a different value: effect `"changes"` with `text` empty; the observation stays the current value, and the fact is added to it as its earlier state for you. When it says what the observation already says: `"repeats"`.
      - changes → the new value; you may keep the old one as history ("The billing-gateway service is owned by team Nimbus; earlier by team Atlas."). A vague reference → the same sentence with the value filled in ("Lena plans to move back to Sweden next spring.").
      - ends, for a group or list → it goes on, present tense, naming the members who REMAIN, then who left ("The rotation is Ana, Ben and Dev; Cleo left it on 3 May 2025.").
      - ends, anything else → the past tense with the date, keeping what it said ("Alice commuted to the Google office in Zurich until she left Google in April 2026."). Shown to be wrong → say it was wrong and what is true.
@@ -209,7 +209,7 @@ Output:
 ],
 "deletes": []}}
 
-Why: O1, F1's closest, is about billing-sink, not ledger-sink: unrelated. The rotation's membership (O2) and Cleo's Mondays (O3) end; O3 was not among the closest but mentions Cleo, so it is found by scanning. Cleo's city (O6), a closest one, is another facet: unrelated. The dog count (O4) is not touched by a named dog: unrelated. Svelte was stated after React, so F5 changes O5 with no text: Svelte stays the favorite and F5 is added as its earlier state. F6 has no closest observations and repeats F1.
+Why: O1, F1's closest, is about billing-sink, not ledger-sink: unrelated. The rotation's membership (O2) and Cleo's Mondays (O3) end; O3 was not among the closest but mentions Cleo, so it is found by scanning. Cleo's city (O6), a closest one, is another facet: unrelated. The dog count (O4) is not touched by a named dog: unrelated. F5 names another favorite than O5, which was stated after it, so F5 changes O5 with no text: Svelte stays the favorite and F5 is added as its earlier state. F6 has no closest observations and repeats F1.
 
 ### Text rules
 

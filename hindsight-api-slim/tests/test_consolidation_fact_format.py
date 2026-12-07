@@ -81,6 +81,42 @@ def test_a_repeat_is_evidence_with_the_text_unchanged() -> None:
     assert actions.creates == []  # adds: "no" drops what it wrote anyway
 
 
+def test_a_repeat_of_an_observation_stated_after_the_fact_adds_no_earlier_state() -> None:
+    # A repeat says nothing the observation does not: it is evidence, not an earlier value.
+    actions = _actions(
+        _answer(
+            {
+                "fact_id": "f1",
+                "kind": "lasting",
+                "existing": [_change("o-fav", "repeats")],
+                "adds": "no",
+                "new": ["dup"],
+            }
+        ),
+        later={("f1", "o-fav")},
+    )
+    assert [(u.text, u.source_fact_ids) for u in actions.updates] == [(POOL["o-fav"], ["f1"])]
+    assert actions.creates == []
+
+
+def test_an_older_fact_ending_a_later_observation_lands_as_its_earlier_state() -> None:
+    actions = _actions(
+        _answer({"fact_id": "f1", "kind": "lasting", "existing": [_change("o-fav", "ends")], "adds": "no"}),
+        later={("f1", "o-fav")},
+    )
+    assert [u.text for u in actions.updates] == ["The user's favorite framework is Svelte. (f1: Fact f1 says so)"]
+
+
+def test_the_stated_after_rule_sets_changes_for_a_different_value_and_repeats_for_the_same() -> None:
+    # Told only that a mark means "changes", models filed a fact that repeated a later
+    # observation as that observation's earlier state.
+    prompt = build_consolidation_system_prompt()
+    mark_rules = [line for line in prompt.splitlines() if line.strip().startswith("- the observation is marked")]
+    assert len(mark_rules) == 1
+    assert 'different value: effect `"changes"` with `text` empty' in mark_rules[0]
+    assert 'already says: `"repeats"`' in mark_rules[0]
+
+
 def test_a_change_rewrites_the_observation() -> None:
     actions = _actions(
         _answer(

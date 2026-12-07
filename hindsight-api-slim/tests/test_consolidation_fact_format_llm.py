@@ -9,6 +9,7 @@ call on one batch holding all three, and judges the writes it turns into.
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -80,3 +81,34 @@ async def test_real_model_ends_what_a_fact_makes_untrue_and_leaves_lookalikes_al
         ),
         context=("Existing observations: " + "; ".join(observations.values()) + ". New facts: " + " ".join(facts)),
     )
+
+
+@pytest.mark.asyncio
+async def test_real_model_keeps_an_older_repeat_out_of_the_earlier_states() -> None:
+    # Both observations were stated after both facts, so both are marked. The one the older fact
+    # repeats must not gain that fact as an earlier state; the one it contradicts must.
+    now = datetime.now(timezone.utc)
+    same, different = str(uuid.uuid4()), str(uuid.uuid4())
+    observations = {
+        same: "The team standup is at 9:30 every weekday.",
+        different: "The user's favorite framework is Svelte.",
+    }
+    pool = [MemoryFact(id=oid, text=t, fact_type="observation", mentioned_at=now) for oid, t in observations.items()]
+    stated = now - timedelta(days=30)
+    repeat = {"id": uuid.uuid4(), "text": "The team's standup happens at 9:30 each weekday.", "mentioned_at": stated}
+    older = {"id": uuid.uuid4(), "text": "The user's favorite framework is React.", "mentioned_at": stated}
+
+    result = await _consolidate_batch_with_llm(
+        llm_config=LLMConfig.from_env(),
+        memories=[{**repeat, "tags": []}, {**older, "tags": []}],
+        union_observations=pool,
+        union_source_facts={},
+        config=_get_raw_config(),
+        closest={str(repeat["id"]): [same], str(older["id"]): [different]},
+    )
+
+    assert result.failed is False, "the consolidation batch call failed outright"
+    updated = {u.observation_id: u.text for u in result.updates}
+    earlier_state = re.compile(r"\(\d{4}-\d{2}-\d{2} \d{2}:\d{2}: ")
+    assert not earlier_state.search(updated.get(same, observations[same])), updated.get(same)
+    assert earlier_state.search(updated.get(different, "")) and "React" in updated[different], updated.get(different)
