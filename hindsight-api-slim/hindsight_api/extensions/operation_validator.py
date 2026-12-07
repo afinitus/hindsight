@@ -521,6 +521,7 @@ class BankReadOperation(StrEnum):
     LIST_WEBHOOK_DELIVERIES = "list_webhook_deliveries"
     LIST_WEBHOOKS = "list_webhooks"
     SEARCH_KNOWLEDGE_BASE = "search_knowledge_base"
+    SEARCH_SESSIONS = "search_sessions"
 
 
 class BankWriteOperation(StrEnum):
@@ -558,6 +559,7 @@ class BankWriteOperation(StrEnum):
     SUBMIT_ASYNC_CONSOLIDATION = "submit_async_consolidation"
     SUBMIT_ASYNC_GRAPH_MAINTENANCE = "submit_async_graph_maintenance"
     SUBMIT_ASYNC_VECTOR_INDEX_MAINTENANCE = "submit_async_vector_index_maintenance"
+    UPDATE_SESSION = "update_session"
     UPDATE_BANK = "update_bank"
     UPDATE_BANK_CONFIG = "update_bank_config"
     UPDATE_BANK_DISPOSITION = "update_bank_disposition"

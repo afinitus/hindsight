@@ -45,7 +45,7 @@ _HALFVEC_INDEX_MAX = 4000
 def _search_vector_sql(text_sql: str) -> str | None:
     """What a passage's ``search_vector`` is written as on the configured text-search backend, or None
     where nothing is written: pg_textsearch and pgroonga index ``text`` itself, and pg_search's column
-    is generated (``migrations._add_kb_passages_search_column``, which fills existing rows the same way).
+    is generated (``migrations._add_single_text_search_column``, which fills existing rows the same way).
     Native stays the plain ``simple`` words it always was; vchord tokenizes as the memory tables do."""
     config = get_config()
     if config.text_search_extension == "native":

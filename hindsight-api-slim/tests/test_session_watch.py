@@ -265,7 +265,8 @@ def test_a_saved_reply_leaves_out_the_lines_about_notes():
     """Saved, the agent's 'per Hindsight note #129' lines came back as rules (beta)."""
     from datetime import UTC, datetime
 
-    from hindsight_api.engine.sessions.service import _turns_of
+    from hindsight_api.engine.sessions.models import AssistantTurn
+    from hindsight_api.engine.sessions.service import _saved_lines
 
     reply = (
         "Freed 12 GB from the build caches.\n"
@@ -273,12 +274,12 @@ def test_a_saved_reply_leaves_out_the_lines_about_notes():
         "> 🧠 *Hindsight thought #130, set aside* — the 15-folder list; does not apply: no drop.\n"
         "> 🧠 **From Hindsight memory (live session #131)** — K is 1024."
     )
-    turn = _turns_of("message", {"role": "assistant", "text": reply}, datetime.now(UTC))
-    assert turn is not None and turn.content == "Freed 12 GB from the build caches."
-    only = _turns_of(
-        "message", {"role": "assistant", "text": "> 🧠 *Hindsight thought #9, already done* — x"}, datetime.now(UTC)
-    )
-    assert only is None
+
+    def lines(text: str) -> list[str]:
+        return [x.content for x in _saved_lines(AssistantTurn(seq=1, id="a", at=datetime.now(UTC), content=text))]
+
+    assert lines(reply) == ["Freed 12 GB from the build caches."]
+    assert lines("> 🧠 *Hindsight thought #9, already done* — x") == []
 
 
 def test_the_file_a_request_points_to_becomes_part_of_the_request():

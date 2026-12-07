@@ -42,3 +42,17 @@ def kb_passages_search_key() -> str:
         "(length(bank_id)::text || ':' || bank_id || length(document_id)::text || ':' || document_id"
         " || ':' || idx::text)"
     )
+
+
+def session_turns_search_key() -> str:
+    """The same for a ``session_turns`` row, whose primary key is ``(bank_id, session_id, seq)``."""
+    return (
+        "(length(bank_id)::text || ':' || bank_id || length(session_id)::text || ':' || session_id || ':' || seq::text)"
+    )
+
+
+# Tables whose text search covers one plain ``text`` column in no language ('simple' words), keyed on
+# pg_search by a generated ``search_vector``: knowledge-bank passages, and session turns, which copied
+# the passages' layout. The reconcile (migrations.ensure_text_search_extension) and the BM25 arms
+# (engine/sql/postgresql.page_bm25_arm) treat them alike; the value is the table's pg_search key.
+SINGLE_TEXT_TABLES = {"kb_passages": kb_passages_search_key, "session_turns": session_turns_search_key}

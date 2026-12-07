@@ -54,8 +54,12 @@ from hindsight_api.engine.sessions.models import (
     SessionAppendResponse,
     SessionDetail,
     SessionListResponse,
-    SessionTranscriptResponse,
+    SessionSearchResponse,
+    SessionSummary,
+    SessionTurnsResponse,
+    SessionUpdateRequest,
 )
+from hindsight_api.engine.sessions.turns import TurnSearch
 from hindsight_api.extensions import AuthenticationError, PrecheckContext, PrecheckOperation
 from hindsight_api.pagination import TRIM_TO_GRAPH, TRIM_TO_PAGE, trim_to
 
@@ -7834,7 +7838,8 @@ def _register_routes(app: FastAPI):
             "The session is created on its first append.\n\n"
             "Safe to retry: each message carries the client's own `id`, and a message already stored is "
             "skipped. Messages are stored in the order sent, after the session's earlier ones.\n\n"
-            "With `live` on, each moment worth a check (a request, a plan, a command that changes "
+            "Each message is stored as a turn of the session, numbered by `seq`. "
+            "With `thoughts` on, each moment worth a check (a request, a plan, a command that changes "
             "things, an edit, a failure) queues one reflect in the background. The append never waits "
             "for it: its note comes back with a later append (one with no messages only fetches notes). `ack` is the "
             "`seq` of the last note this client delivered; the response carries the notes after it."
@@ -7890,6 +7895,41 @@ def _register_routes(app: FastAPI):
             raise _internal_error(e, f"/v1/default/banks/{bank_id}/sessions")
 
     @app.get(
+        "/v1/default/banks/{bank_id}/sessions/search",
+        response_model=SessionSearchResponse,
+        summary="Search sessions",
+        description="The turns of the bank's sessions whose words match `q`, best first (BM25 on the server's "
+        "text-search backend), each with the words around the match. Read the turns around a hit with "
+        "`GET .../sessions/{session_id}/turns`. Text search only: no embeddings.",
+        operation_id="search_sessions",
+        tags=["Sessions"],
+    )
+    async def api_search_sessions(
+        bank_id: str,
+        q: str = Query(min_length=1, max_length=2000, description="The words to find."),
+        session_ids: list[str] | None = Query(default=None, description="Only these sessions."),
+        start: datetime | None = Query(default=None, alias="from", description="Only turns from this time on."),
+        end: datetime | None = Query(default=None, alias="to", description="Only turns before this time."),
+        role: Literal["user", "assistant"] | None = Query(
+            default=None, description="Only what the user said, or only what the assistant said."
+        ),
+        limit: int = Query(default=25, ge=1, le=100, description="Max hits to return."),
+        request_context: RequestContext = Depends(get_request_context),
+    ):
+        try:
+            return await app.state.memory.sessions.search(
+                bank_id,
+                TurnSearch(query=q, limit=limit, session_ids=session_ids, start=start, end=end, role=role),
+                request_context=request_context,
+            )
+        except OperationValidationError as e:
+            raise HTTPException(status_code=e.status_code, detail=e.reason)
+        except (AuthenticationError, HTTPException):
+            raise
+        except Exception as e:
+            raise _internal_error(e, f"/v1/default/banks/{bank_id}/sessions/search")
+
+    @app.get(
         "/v1/default/banks/{bank_id}/sessions/{session_id}",
         response_model=SessionDetail,
         summary="Get a session",
@@ -7915,30 +7955,28 @@ def _register_routes(app: FastAPI):
             raise _internal_error(e, f"/v1/default/banks/{bank_id}/sessions/{session_id}")
 
     @app.get(
-        "/v1/default/banks/{bank_id}/sessions/{session_id}/transcript",
-        response_model=SessionTranscriptResponse,
-        summary="Read a session's conversation",
-        description="The conversation as the session saves it, newest first: what the user and the agent said, "
-        "and one line per tool call (the tool and its target, never its output). Read from the session's "
-        "document plus the lines waiting for the next save.",
-        operation_id="get_session_transcript",
+        "/v1/default/banks/{bank_id}/sessions/{session_id}/turns",
+        response_model=SessionTurnsResponse,
+        summary="Read a session's turns",
+        description="The session's turns in `seq` order, each typed by its role: what the user said, what the "
+        "assistant said and the tools it called, and each tool's output. Turns a save deleted "
+        "(`drop_saved_turns`) are not there.",
+        operation_id="list_session_turns",
         tags=["Sessions"],
     )
-    async def api_get_session_transcript(
+    async def api_list_session_turns(
         bank_id: str,
         session_id: str,
+        from_seq: int = Query(default=1, ge=1, description="The first turn to return."),
+        to_seq: int | None = Query(default=None, ge=1, description="The last turn to return."),
         limit: Annotated[
-            int, Query(ge=1, description="Max lines to return. Values above 1000 are trimmed to 1000."), TRIM_TO_PAGE
-        ] = 200,
-        offset: int = Query(default=0, ge=0),
-        until: datetime | None = Query(
-            default=None, description="Only the lines up to this time: what was happening at a moment or a thought"
-        ),
+            int, Query(ge=1, description="Max turns to return. Values above 1000 are trimmed to 1000."), TRIM_TO_PAGE
+        ] = 100,
         request_context: RequestContext = Depends(get_request_context),
     ):
         try:
-            return await app.state.memory.sessions.transcript(
-                bank_id, session_id, limit=limit, offset=offset, until=until, request_context=request_context
+            return await app.state.memory.sessions.read_turns(
+                bank_id, session_id, from_seq=from_seq, to_seq=to_seq, limit=limit, request_context=request_context
             )
         except SessionNotFoundError:
             raise HTTPException(status_code=404, detail="Session not found")
@@ -7947,13 +7985,39 @@ def _register_routes(app: FastAPI):
         except (AuthenticationError, HTTPException):
             raise
         except Exception as e:
-            raise _internal_error(e, f"/v1/default/banks/{bank_id}/sessions/{session_id}/transcript")
+            raise _internal_error(e, f"/v1/default/banks/{bank_id}/sessions/{session_id}/turns")
+
+    @app.patch(
+        "/v1/default/banks/{bank_id}/sessions/{session_id}",
+        response_model=SessionSummary,
+        summary="Change a session's flags",
+        description="Turn `document`, `thoughts`, `drop_saved_turns` or `index_tool_output` on or off. The flags "
+        "left out stay as they are.",
+        operation_id="update_session",
+        tags=["Sessions"],
+    )
+    async def api_update_session(
+        bank_id: str,
+        session_id: str,
+        request: SessionUpdateRequest = Body(...),
+        request_context: RequestContext = Depends(get_request_context),
+    ):
+        try:
+            return await app.state.memory.sessions.update(bank_id, session_id, request, request_context=request_context)
+        except SessionNotFoundError:
+            raise HTTPException(status_code=404, detail="Session not found")
+        except OperationValidationError as e:
+            raise HTTPException(status_code=e.status_code, detail=e.reason)
+        except (AuthenticationError, HTTPException):
+            raise
+        except Exception as e:
+            raise _internal_error(e, f"/v1/default/banks/{bank_id}/sessions/{session_id}")
 
     @app.delete(
         "/v1/default/banks/{bank_id}/sessions/{session_id}",
         response_model=DeleteResponse,
         summary="Delete a session",
-        description="Delete the session, with its notes and the turns not saved yet. The document it saved into "
+        description="Delete the session, with its notes and its turns. The document it saved into "
         "the bank stays (delete it as a document); memories extracted from it are not touched.",
         operation_id="delete_session",
         tags=["Sessions"],

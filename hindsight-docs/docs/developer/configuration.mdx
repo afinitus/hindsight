@@ -2834,14 +2834,23 @@ export HINDSIGHT_API_MCP_INSTRUCTIONS="Also store every action you take, includi
 
 ### Sessions
 
-How Hindsight paces its checks on a [live session](./api/sessions). Static (server-level).
+How Hindsight paces its checks and saves on a [session](./api/sessions). Static (server-level).
 
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `HINDSIGHT_API_SESSION_CHECK_QUIET_MS` | A session's moment is checked once the session has been quiet this long, so an agent's plan and the command right after it are one check, not two. The check waits in the queue meanwhile (no worker held). Measured by the database's clock, so it holds whichever server took the append and whichever worker runs the check. | `1000` |
 | `HINDSIGHT_API_SESSION_CHECK_MAX_WAIT_MS` | ...and at the latest this long after the moment appeared, so a session that never pauses is still checked. | `3000` |
-| `HINDSIGHT_API_SESSION_IDLE_MS` | A session that has been quiet this long is idle: the turns not yet saved are saved into its document. This covers a client that stops mid-turn, and is the only save for `retain: idle`. Also measured by the database's clock. | `600000` |
-| `HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS` | With `retain: turns`, a session is saved into its document once this many turns have ended since its last save, and when it goes idle. Each save appends to the document, so saving less often costs less extraction work. | `10` |
+| `HINDSIGHT_API_SESSION_IDLE_MS` | A session that has been quiet this long is idle: the turns not yet saved are saved into its document. This covers a client that stops mid-turn. Also measured by the database's clock. | `600000` |
+| `HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS` | With `document` on, a session is saved into its document once this many turns have ended since its last save, and when it goes idle. Each save appends to the document, so saving less often costs less extraction work. | `10` |
+
+A new session's flags, when its first append does not set them. **Hierarchical**: each can be overridden per bank (`session_document`, ...), and a session's own flags can be changed later with `PATCH .../sessions/{session_id}`. A session keeps the flags it was created with when the bank's change later.
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `HINDSIGHT_API_SESSION_DOCUMENT` | Save the session into its document, where memories are extracted from it. | `true` |
+| `HINDSIGHT_API_SESSION_THOUGHTS` | Follow the session live and send thoughts back when memory records a decision the work goes against. Works without `document`. | `false` |
+| `HINDSIGHT_API_SESSION_DROP_SAVED_TURNS` | Delete a session's turns once they are saved into its document, for clients that only want the memories. | `false` |
+| `HINDSIGHT_API_SESSION_INDEX_TOOL_OUTPUT` | Make tool outputs searchable. Off, they are still stored and read back, only not searched. | `true` |
 
 ### Distributed Workers
 

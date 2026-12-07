@@ -12977,6 +12977,10 @@ class MemoryEngine(MemoryEngineInterface):
                 else [f"{prefix}documents/", f"{prefix}attachments/", f"{prefix}files/"],
             )
 
+        # The sessions' turns, in a store of their own (the Postgres one's rows went with the bank row).
+        if delete_bank_profile and not fact_type:
+            await self.sessions.turns.bank_deleted(bank_id)
+
         # A store that keeps memories outside SQL was not touched by the deletes above (its
         # purge_bank_rows / delete_bank_memories_of_type leave its memories alone), so it must be
         # told to drop the bank's memories here, or they are orphaned. Runs after the

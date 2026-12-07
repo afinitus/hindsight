@@ -1171,6 +1171,11 @@ ENV_SESSION_CHECK_QUIET_MS = "HINDSIGHT_API_SESSION_CHECK_QUIET_MS"
 ENV_SESSION_CHECK_MAX_WAIT_MS = "HINDSIGHT_API_SESSION_CHECK_MAX_WAIT_MS"
 ENV_SESSION_IDLE_MS = "HINDSIGHT_API_SESSION_IDLE_MS"
 ENV_SESSION_SAVE_EVERY_TURNS = "HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS"
+# A session's flags when it is created without them (per bank)
+ENV_SESSION_DOCUMENT = "HINDSIGHT_API_SESSION_DOCUMENT"
+ENV_SESSION_THOUGHTS = "HINDSIGHT_API_SESSION_THOUGHTS"
+ENV_SESSION_DROP_SAVED_TURNS = "HINDSIGHT_API_SESSION_DROP_SAVED_TURNS"
+ENV_SESSION_INDEX_TOOL_OUTPUT = "HINDSIGHT_API_SESSION_INDEX_TOOL_OUTPUT"
 # How long a task shed for store backpressure is held before it is retried.
 ENV_BACKPRESSURE_DEFER_SECONDS = "HINDSIGHT_API_BACKPRESSURE_DEFER_SECONDS"
 ENV_OPERATION_RETENTION_DAYS = "HINDSIGHT_API_OPERATION_RETENTION_DAYS"
@@ -2400,6 +2405,12 @@ DEFAULT_SESSION_IDLE_MS = 600_000
 # last save (and when it goes idle). Each save appends to the document and re-chunks it, so saving
 # every turn paid that for every reply.
 DEFAULT_SESSION_SAVE_EVERY_TURNS = 10
+# A new session's flags, unless its first append sets them: saved into its document, no thoughts,
+# its turns kept after the save, tool outputs searchable.
+DEFAULT_SESSION_DOCUMENT = True
+DEFAULT_SESSION_THOUGHTS = False
+DEFAULT_SESSION_DROP_SAVED_TURNS = False
+DEFAULT_SESSION_INDEX_TOOL_OUTPUT = True
 DEFAULT_WORKER_MAX_SLOTS = 10  # Total concurrent tasks per worker
 # How long shutdown waits for in-flight tasks before cancelling them and handing their
 # rows back to 'pending'. Counted from SIGTERM. Drain + ~5s cancel + ~2s release must fit
@@ -4312,6 +4323,10 @@ class HindsightConfig:
     session_check_max_wait_ms: int
     session_idle_ms: int
     session_save_every_turns: int
+    session_document: bool
+    session_thoughts: bool
+    session_drop_saved_turns: bool
+    session_index_tool_output: bool
     worker_max_retries: int
     worker_task_retry_backoff_seconds: int
     worker_http_port: int
@@ -4683,6 +4698,11 @@ class HindsightConfig:
         "mcp_enabled_tools",
         # Instructions sent to MCP clients when they connect to the bank
         "mcp_server_instructions",
+        # A new session's flags (sessions/service.py), per bank
+        "session_document",
+        "session_thoughts",
+        "session_drop_saved_turns",
+        "session_index_tool_output",
         # Audit logging on/off, per bank. The actions allowlist and retention
         # window remain server-level and are deliberately not configurable.
         "audit_log_enabled",
@@ -6328,6 +6348,12 @@ class HindsightConfig:
             session_idle_ms=int(os.getenv(ENV_SESSION_IDLE_MS, str(DEFAULT_SESSION_IDLE_MS))),
             session_save_every_turns=max(
                 1, int(os.getenv(ENV_SESSION_SAVE_EVERY_TURNS, str(DEFAULT_SESSION_SAVE_EVERY_TURNS)))
+            ),
+            session_document=_parse_boolean_env(ENV_SESSION_DOCUMENT, DEFAULT_SESSION_DOCUMENT),
+            session_thoughts=_parse_boolean_env(ENV_SESSION_THOUGHTS, DEFAULT_SESSION_THOUGHTS),
+            session_drop_saved_turns=_parse_boolean_env(ENV_SESSION_DROP_SAVED_TURNS, DEFAULT_SESSION_DROP_SAVED_TURNS),
+            session_index_tool_output=_parse_boolean_env(
+                ENV_SESSION_INDEX_TOOL_OUTPUT, DEFAULT_SESSION_INDEX_TOOL_OUTPUT
             ),
             worker_max_retries=int(os.getenv(ENV_WORKER_MAX_RETRIES, str(DEFAULT_WORKER_MAX_RETRIES))),
             worker_task_retry_backoff_seconds=int(

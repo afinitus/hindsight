@@ -187,7 +187,7 @@ OWN_NOTE_MARK = re.compile(r"Note (#\d+ )?from this project's memory|Hindsight t
 class Pending(BaseModel):
     trigger: Trigger
     text: str = ""
-    seq: int = 0  # the log position of the event that made the moment
+    seq: int = 0  # the seq of the turn that made the moment
     at: str = ""  # when the watcher saw it (ISO)
 
 
@@ -198,6 +198,7 @@ class Passed(BaseModel):
     text: str
     at: str
     reason: str
+    seq: int = 0
 
 
 class WatchState(BaseModel):
@@ -336,7 +337,11 @@ def read_step(state: WatchState, step: Step, seq: int = 0, at: str = "") -> list
         # can be handed over at the end of the turn.
         if state.pending is not None and state.pending.trigger == "plan":
             p, state.pending = state.pending, None
-            return [Passed(trigger=p.trigger, text=p.text, at=p.at, reason="the turn ended before it was checked")]
+            return [
+                Passed(
+                    trigger=p.trigger, text=p.text, at=p.at, seq=p.seq, reason="the turn ended before it was checked"
+                )
+            ]
         return []
     if step.kind == "ask":
         # A system reminder or our own note rides in the user's turn too: neither is a new request.
@@ -403,7 +408,7 @@ def read_step(state: WatchState, step: Step, seq: int = 0, at: str = "") -> list
     seen = Pending(trigger=trigger, text=text, seq=seq, at=at)
 
     def passed(p: Pending, reason: str) -> list[Passed]:
-        return [Passed(trigger=p.trigger, text=p.text, at=p.at, reason=reason)]
+        return [Passed(trigger=p.trigger, text=p.text, at=p.at, seq=p.seq, reason=reason)]
 
     if spent:
         return passed(seen, "this request already had its thoughts")

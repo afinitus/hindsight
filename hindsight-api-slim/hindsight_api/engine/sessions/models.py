@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -67,16 +67,27 @@ class SessionOptions(BaseModel):
         description="The document the conversation is saved into. Defaults to `session:<session_id>`. "
         "Fixed once the session exists.",
     )
-    live: bool | None = Field(
+    document: bool | None = Field(
         default=None,
-        description="Hindsight follows the session live and may send notes back when memory records a decision "
-        "the work goes against. Off by default: the session is only saved.",
+        description="Save the conversation into its document, where memories are extracted from it: every few "
+        "turns (the server's `HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS`, 10 by default) and when the session goes "
+        "idle. The bank's `session_document` when unset (on by default).",
     )
-    retain: Literal["turns", "idle", "off"] | None = Field(
+    thoughts: bool | None = Field(
         default=None,
-        description="When the conversation is saved into its document: every few turns (the server's "
-        "`HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS`, 10 by default) and when the session goes idle (`turns`, the "
-        "default), only when the session goes idle (`idle`: one extraction for the whole session), or never (`off`).",
+        description="Hindsight follows the session live and may send thoughts back when memory records a decision "
+        "the work goes against. Works without `document`: it reads the bank's memories, not this session's. The "
+        "bank's `session_thoughts` when unset (off by default).",
+    )
+    drop_saved_turns: bool | None = Field(
+        default=None,
+        description="Delete the session's turns once they are saved into the document, for a client that only "
+        "wants the memories. The bank's `session_drop_saved_turns` when unset (off by default).",
+    )
+    index_tool_output: bool | None = Field(
+        default=None,
+        description="Make tool outputs searchable. Off, they are still stored and read back, only not searched. "
+        "The bank's `session_index_tool_output` when unset (on by default).",
     )
     tags: list[str] | None = Field(default=None, description="Tags the saved document gets.")
     context: str | None = Field(
@@ -164,8 +175,10 @@ class SessionAppendResponse(BaseModel):
 class SessionSummary(BaseModel):
     session_id: str
     document_id: str
-    live: bool
-    retain: str
+    document: bool = Field(description="The conversation is saved into its document.")
+    thoughts: bool = Field(description="Hindsight follows the session and may send thoughts back.")
+    drop_saved_turns: bool = Field(description="Turns are deleted once saved into the document.")
+    index_tool_output: bool = Field(description="Tool outputs are searchable.")
     message_count: int = Field(description="Messages the client sent.")
     check_count: int = Field(description="Moments the watcher checked against memory.")
     note_count: int
@@ -177,8 +190,9 @@ class SessionSummary(BaseModel):
         description="Notes the agent told the user it did not need or found wrong, each counted once: "
         "assistant lines carrying `🧠 Hindsight thought #<note number> — ...`."
     )
-    saved_turns: int = Field(description="Lines of the conversation saved into its document so far.")
-    unsaved_turns: int = Field(description="Lines waiting for the next save.")
+    turn_count: int = Field(description="Turns the session has stored, by `seq`: the last turn's `seq`.")
+    saved_turns: int = Field(description="Turns saved into its document so far.")
+    unsaved_turns: int = Field(description="Turns waiting for the next save.")
     acked_note: int = Field(description="The `seq` of the last note the client delivered.")
     checking: bool
     created_at: datetime
@@ -194,11 +208,13 @@ class SessionListResponse(BaseModel):
 
 
 class SessionSettings(BaseModel):
-    """What a session keeps of its options (the `settings` column): the defaults applied, later
-    appends' options merged over it."""
+    """What a session keeps of its options (the `settings` column): the bank's defaults when it was
+    created, later appends' options and PATCHes merged over it."""
 
-    live: bool = False
-    retain: Literal["turns", "idle", "off"] = "turns"
+    document: bool = True
+    thoughts: bool = False
+    drop_saved_turns: bool = False
+    index_tool_output: bool = True
     tags: list[str] | None = None
     context: str | None = None
     strategy: str | None = None
@@ -261,6 +277,7 @@ class NoteLog(BaseModel):
     text: str
     trigger: str = Field(description="What it answered: task, plan, command, edit or failure.")
     moment: str = Field(default="", description="The moment the check judged, in short (never code).")
+    turn_seq: int | None = Field(default=None, description="The `seq` of the turn that made the moment it judged.")
     gate: float | None = Field(
         default=None, description="The decision model's probability that the note was worth sending."
     )
@@ -282,6 +299,7 @@ class CheckRecord(BaseModel):
     started_at: datetime | None = Field(default=None, description="When the check began (after the settle wait).")
     trigger: str
     moment: str = Field(description="The moment in short: the request or command, or the file an edit touched.")
+    turn_seq: int | None = Field(default=None, description="The `seq` of the turn that made the moment.")
     outcome: str = Field(
         description="note, silent, repeat, dropped, error, `skipped: <why>` (taken but not checked), or "
         "`not checked: <why>` (set aside before a check: replaced by a newer moment, the request's thoughts used up)."
@@ -304,21 +322,59 @@ class SessionDetail(SessionSummary):
     notes: list[NoteLog] = Field(description="Oldest first.")
     recent_checks: list[CheckRecord] = Field(description="The latest checks, oldest first.")
     turns_since_save: int = Field(description="Turns ended since the last save.")
-    save_every_turns: int = Field(description="The save comes once this many turns have ended (`retain: turns`).")
+    save_every_turns: int = Field(description="The save comes once this many turns have ended (with `document`).")
 
 
-class TranscriptLine(BaseModel):
-    role: str = Field(description="user, assistant, or action (one line per tool call: the tool and its target).")
-    content: str
-    timestamp: datetime
-    saved: bool = Field(description="Already in the session's document; false while it waits for the next save.")
+class SessionUpdateRequest(BaseModel):
+    """The session's flags to change; the ones left out stay as they are."""
+
+    document: bool | None = None
+    thoughts: bool | None = None
+    drop_saved_turns: bool | None = None
+    index_tool_output: bool | None = None
 
 
-class SessionTranscriptResponse(BaseModel):
-    """The conversation as the session saves it: what was said, and one line per tool call (never its
-    output). Read from the session's document plus the lines not saved yet."""
+class _TurnBase(BaseModel):
+    seq: int = Field(description="Its position in the session, from 1.")
+    id: str = Field(description="The client's id for the message.")
+    at: datetime = Field(description="When the server received it.")
+    content: str = Field(default="", description="What was said, or the tool's output.")
 
-    items: list[TranscriptLine] = Field(description="Newest first.")
-    total: int
-    limit: int
-    offset: int
+
+class UserTurn(_TurnBase):
+    role: Literal["user"] = "user"
+
+
+class AssistantTurn(_TurnBase):
+    role: Literal["assistant"] = "assistant"
+    tool_calls: list[ToolCall] = Field(default_factory=list)
+
+
+class ToolTurn(_TurnBase):
+    role: Literal["tool"] = "tool"
+    tool_call_id: str = Field(default="", description="The call it answers.")
+    is_error: bool = False
+
+
+SessionTurn = Annotated[UserTurn | AssistantTurn | ToolTurn, Field(discriminator="role")]
+
+
+class SessionTurnsResponse(BaseModel):
+    """A page of the session's turns, in `seq` order."""
+
+    items: list[SessionTurn]
+    more: bool = Field(description="More turns follow in the range: read on from the last `seq` + 1.")
+
+
+class SessionSearchHit(BaseModel):
+    session_id: str
+    seq: int = Field(description="The turn's `seq`: read the turns around it.")
+    role: Literal["user", "assistant", "tool"]
+    at: datetime
+    snippet: str = Field(description="The words around the match.")
+    score: float = Field(description="Higher is better; comparable within one search only.")
+
+
+class SessionSearchResponse(BaseModel):
+    hits: list[SessionSearchHit] = Field(description="Best first.")
+    more: bool = Field(description="More turns matched than `limit`.")

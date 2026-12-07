@@ -43,9 +43,9 @@ OPERATIONAL_TABLES = ("async_operations", "graph_maintenance_queue", "entity_mai
 # Attachment bytes live in file storage, not in a column, so the rows travel with
 # the blobs they point at (``blobs/``) rather than on their own.
 ATTACHMENT_TABLES = ("attachments",)
-# Live conversations: carried with ``data`` (``data/<table>.json``), because a session only means
-# something next to the document it saves into.
-SESSION_TABLES = ("sessions",)
+# Live conversations and their turns: carried with ``data`` (``data/<table>.json``), because a
+# session only means something next to the document it saves into.
+SESSION_TABLES = ("sessions", "session_turns")
 
 
 @dataclass(frozen=True)

@@ -3,27 +3,30 @@
 The protocol is plain request/response, so any server instance can take any request:
 
 - **append** (``POST .../sessions/{id}/events``): the client sends what happened since its last
-  append, each message with its own id. One transaction updates the session's single row: new
-  messages (a retried one is found by its id and skipped) go into the watcher's state and, as
-  transcript lines, into the buffer of turns not saved yet; the response carries the notes the client
-  has not acknowledged. When the messages make a moment worth checking, a ``session_check``
-  operation is queued; the append never waits for it.
+  append, each message with its own id. One transaction updates the session's row and stores the new
+  messages (a retried one is found by its id and skipped) as turns, numbered by ``seq``, in the turn
+  store (``turns.py``); with ``thoughts`` on they also go into the watcher's state. The response
+  carries the notes the client has not acknowledged. When the messages make a moment worth checking,
+  a ``session_check`` operation is queued; the append never waits for it.
 - **check** (worker): takes the session's pending moment, asks reflect with ``abstain``, and when it
   writes a note asks the decision model whether the note is worth interrupting the agent for. One
   check runs per session at a time (the operation's serialization key); a check that finds new
   moments when it finishes takes them too, the latest and heaviest first.
-- **save** (worker): moves the buffered turns into the session's document, as an append to it, every
-  ``session_save_every_turns`` turns (``retain: turns``) and when the session goes idle. Memories are
-  extracted from the document as from any retained one.
+- **save** (worker): with ``document`` on, appends the turns after ``saved_seq`` to the session's
+  document every ``session_save_every_turns`` turns and when the session goes idle, as lines of what
+  was said and one line per tool call (tool output is left out). Memories are extracted from the
+  document as from any retained one. With ``drop_saved_turns`` the saved turns are then deleted.
 - **idle** (worker): a timer, not a save. Queued by an append that leaves turns unsaved, it waits in
   the queue until the session has been quiet for ``session_idle_ms`` and then queues a save. There is
   no "close": a client that stops sending (finished, or crashed mid-turn) is the same thing, and its
   last turns are saved either way.
 
-The row keeps no log: tool output and code are never stored, saved turns leave the buffer, and a
-check only counts its outcome. A per-event log came first; in beta it grew to 1.4 GB in six weeks,
-two thirds of it diff snapshots nothing but the UI read, and the UI could no longer load a long
-session. Everything a request needs is still in the database: no server remembers a session between
+The session row keeps no log: the turns are in their own table, and a check only counts its outcome.
+A per-event log in the row came first; in beta it grew to 1.4 GB in six weeks, two thirds of it diff
+snapshots nothing but the UI read, and the UI could no longer load a long session. Then the row
+buffered only the lines its next save would write, and the conversation could be read back only from
+the document; the turn table replaced that buffer, so a session can be read and searched by turn.
+Everything a request needs is still in the database: no server remembers a session between
 requests, and a check that dies mid-way is retried by the next worker that claims its operation.
 
 Check, save and idle are async operations run by the worker (``_submit_async_operation``), never
@@ -41,7 +44,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 
 from ...config import get_config
 from ...extensions import BankReadOperation, BankWriteOperation
@@ -67,19 +70,23 @@ from .models import (
     SessionNote,
     SessionNoteSource,
     SessionOptions,
+    SessionSearchResponse,
     SessionSettings,
     SessionSummary,
-    SessionTranscriptResponse,
+    SessionTurn,
+    SessionTurnsResponse,
+    SessionUpdateRequest,
     TraceMemory,
     TraceStep,
-    TranscriptLine,
 )
+from .turns import PostgresTurnStore, TurnSearch, TurnStore
 
 if TYPE_CHECKING:
     from ...models import RequestContext
     from ..memory_engine import MemoryEngine
 
 logger = logging.getLogger(__name__)
+_TURN: TypeAdapter[SessionTurn] = TypeAdapter(SessionTurn)
 
 CHECK_TASK = "session_check"
 SAVE_TASK = "session_save"
@@ -95,10 +102,14 @@ REFLECT_MAX_TOKENS = 600
 # on. Reflect's own limit is 300 s; in beta checks on a loaded machine took p90 97 s, p99 209 s, and
 # four ran the full 300 s.
 CHECK_TIMEOUT_S = 60
-# A turn that buffers this many lines without ending is saved anyway: in beta an agent working for
-# hours in one turn saved nothing until it ended (and the idle timer never fires while messages keep
-# coming), so a crash lost it all and the eventual save was one huge retain.
-SAVE_AT_LINES = 300
+# A turn that leaves this many turns unsaved without ending is saved anyway: in beta an agent working
+# for hours in one turn saved nothing until it ended (and the idle timer never fires while messages
+# keep coming), so a crash lost it all and the eventual save was one huge retain. Counted in stored
+# turns since the turn table: about two per tool call (the call and its output); it was 300 saved
+# lines, one per tool call.
+SAVE_AT_TURNS = 600
+# The most turns one save writes; a save that leaves more queues the next one.
+SAVE_MAX_TURNS = 2000
 # The ids of the latest messages, kept so a retried append stores nothing twice. A client resends
 # at most its last unacknowledged batch (the coding-agents plugin: 200 messages), so this covers it.
 SEEN_IDS_KEPT = 2000
@@ -230,17 +241,27 @@ def default_document_id(session_id: str) -> str:
     return f"session:{session_id}"
 
 
-def _settings_of(opts: SessionOptions | None, stored: Any = None) -> SessionSettings:
-    """The session's settings: what is stored (the `settings` column, parsed), with the options an
-    append carries merged over it; the defaults where neither sets a field."""
-    current = SessionSettings.model_validate(stored or {})
+_SETTING_FIELDS = (
+    "document",
+    "thoughts",
+    "drop_saved_turns",
+    "index_tool_output",
+    "tags",
+    "context",
+    "strategy",
+    "observation_scopes",
+)
+
+
+def _settings_of(
+    opts: SessionOptions | SessionUpdateRequest | None, stored: Any = None, defaults: SessionSettings | None = None
+) -> SessionSettings:
+    """The session's settings: what is stored (the `settings` column, parsed; the bank's defaults for a
+    new session), with the options an append or a PATCH carries merged over it."""
+    current = SessionSettings.model_validate(stored) if stored else (defaults or SessionSettings())
     if opts is None:
         return current
-    update = {
-        k: v
-        for k in ("live", "retain", "tags", "context", "strategy", "observation_scopes")
-        if (v := getattr(opts, k)) is not None
-    }
+    update = {k: v for k in _SETTING_FIELDS if (v := getattr(opts, k, None)) is not None}
     return current.model_copy(update=update)
 
 
@@ -283,23 +304,37 @@ def _without_note_lines(text: str) -> str:
     return "\n".join(line for line in text.split("\n") if not (CREDIT_RE.search(line) or DISMISS_RE.search(line)))
 
 
-def _turns_of(kind: str, payload: dict[str, Any], at: datetime) -> SavedTurn | None:
-    """One watched event as a saved transcript line, or None when it is not saved: what was said,
-    and one compact line per tool call. Tool output is left out."""
-    role = payload.get("role")
-    text = payload.get("text") or ""
-    if kind == "message" and role == "assistant":
-        text = _without_note_lines(text)
-    if kind == "message" and role in ("user", "assistant") and text.strip():
-        return SavedTurn(role=role, content=text, timestamp=at.isoformat())
-    if kind == "tool_call" and payload.get("tool"):
-        inp = payload.get("input")
-        return SavedTurn(
-            role="action",
-            content=_action_line(payload["tool"], inp if isinstance(inp, dict) else {}),
-            timestamp=at.isoformat(),
-        )
-    return None
+def _turn_of(m: SessionMessage, seq: int, at: datetime) -> SessionTurn | None:
+    """A message as the turn store keeps it, or None for a system message (not part of the
+    conversation). Tool output can carry a NUL (or a lone surrogate), which jsonb rejects: one such
+    message failed the whole append, and the client resent it on every append after."""
+    if m.role == "system":
+        return None
+    raw: dict[str, Any] = {"role": m.role, "seq": seq, "id": m.id, "at": at, "content": _text_of(m.content)}
+    if m.role == "assistant" and m.tool_calls:
+        raw["tool_calls"] = [c.model_dump() for c in m.tool_calls]
+    if m.role == "tool":
+        raw["tool_call_id"] = m.tool_call_id or ""
+        raw["is_error"] = m.is_error
+    return _TURN.validate_python(sanitize_value(raw))
+
+
+def _saved_lines(t: SessionTurn) -> list[SavedTurn]:
+    """A turn as the lines a save writes into the document: what was said, and one compact line per
+    tool call. Tool output is left out: mechanical noise for extraction."""
+    at = t.at.isoformat()
+    if t.role == "tool":
+        return []
+    text = _without_note_lines(t.content) if t.role == "assistant" else t.content
+    out = [SavedTurn(role=t.role, content=text, timestamp=at)] if text.strip() else []
+    if t.role == "assistant":
+        for c in t.tool_calls:
+            out.append(
+                SavedTurn(
+                    role="action", content=_action_line(c.function.name, _arguments(c.function.arguments)), timestamp=at
+                )
+            )
+    return out
 
 
 def _seen_at(m: W.Moment) -> datetime | None:
@@ -353,9 +388,9 @@ class FeedbackCounts(BaseModel):
 
 
 class SavePlan(BaseModel):
-    """A save in flight: how many buffered lines it covers and the retain operation it submits."""
+    """A save in flight: the last turn it covers and the retain operation it submits."""
 
-    count: int
+    to_seq: int
     operation_id: str
 
 
@@ -364,8 +399,19 @@ class SessionNotFoundError(LookupError):
 
 
 class SessionService:
-    def __init__(self, engine: MemoryEngine) -> None:
+    def __init__(self, engine: MemoryEngine, turns: TurnStore | None = None) -> None:
         self._engine = engine
+        self.turns = turns or PostgresTurnStore(engine._get_backend)
+
+    async def _defaults(self, bank_id: str, request_context: RequestContext) -> SessionSettings:
+        """A new session's flags: the bank's (hierarchical) session_* config."""
+        cfg = await self._engine._config_resolver.resolve_full_config(bank_id, request_context)
+        return SessionSettings(
+            document=cfg.session_document,
+            thoughts=cfg.session_thoughts,
+            drop_saved_turns=cfg.session_drop_saved_turns,
+            index_tool_output=cfg.session_index_tool_output,
+        )
 
     async def _authorize(
         self,
@@ -411,11 +457,12 @@ class SessionService:
         opts = request.session
         if not request.messages and not request.turn_end and opts is None and request.state is None:
             return await self._poll(bank_id, session_id, request.ack)
+        defaults = await self._defaults(bank_id, request_context)
         async with acquire_with_retry(backend) as conn:
             async with conn.transaction():
                 created_bank = await engine._ensure_bank_exists(bank_id, request_context, conn=conn)
                 # Create on first sight, then lock: concurrent first appends both insert-or-skip,
-                # and the row lock serializes everything after (the buffer, the watcher state).
+                # and the row lock serializes everything after (the turns' seq, the watcher state).
                 await conn.execute(
                     f"""
                     INSERT INTO {fq_table("sessions")}
@@ -426,13 +473,13 @@ class SessionService:
                     bank_id,
                     session_id,
                     (opts.document_id if opts and opts.document_id else default_document_id(session_id)),
-                    _settings_of(opts).model_dump_json(),
+                    _settings_of(opts, None, defaults).model_dump_json(),
                     json.dumps(opts.metadata if opts and opts.metadata else {}),
                 )
                 row = await conn.fetchrow(
                     f"""
-                    SELECT settings, metadata, watch_state, buffer, seen_ids, notes, acked_note, checking_since,
-                           last_turn_end, turns_since_save
+                    SELECT settings, metadata, watch_state, seen_ids, notes, acked_note, checking_since,
+                           last_turn_end, turns_since_save, last_seq, saved_seq
                     FROM {fq_table("sessions")}
                     WHERE bank_id = $1 AND session_id = $2
                     FOR UPDATE
@@ -446,7 +493,7 @@ class SessionService:
                     **(opts.metadata if opts and opts.metadata else {}),
                 }
                 state = W.WatchState.model_validate(conn.parse_json(row["watch_state"]) or {})
-                buffer = [SavedTurn.model_validate(t) for t in (conn.parse_json(row["buffer"]) or [])]
+                last_seq = int(row["last_seq"])
                 seen_ids: list[str] = conn.parse_json(row["seen_ids"]) or []
                 notes = _notes_of(conn, row["notes"])
                 at = _now()
@@ -460,22 +507,22 @@ class SessionService:
                         fresh.append(m)
                 feedback: dict[int, NoteFeedback] = {}
                 passed: list[W.Passed] = []
+                turns: list[SessionTurn] = []
                 for m in fresh:
+                    if (turn := _turn_of(m, last_seq + 1, at)) is not None:
+                        last_seq += 1
+                        turns.append(turn)
                     for event in _events_of(m):
                         kind = event.kind
-                        # Tool output can carry a NUL (or a lone surrogate), which jsonb rejects: one such
-                        # message failed the whole append, and the client resent it on every append after.
                         payload = sanitize_value(event.payload)
-                        if settings.live and (step := W.step_of(kind, payload["role"], payload)) is not None:
-                            passed += W.read_step(state, step, at=at.isoformat())
+                        if settings.thoughts and (step := W.step_of(kind, payload["role"], payload)) is not None:
+                            passed += W.read_step(state, step, seq=last_seq, at=at.isoformat())
                         if kind == "message" and payload["role"] == "assistant":
                             for n, fb in note_feedback(payload["text"]).items():
                                 if n not in feedback or fb.verdict == "used":
                                     feedback[n] = fb
-                        # Nothing is buffered for a session that never saves: kept, it would grow forever.
-                        if settings.retain != "off" and (turn := _turns_of(kind, payload, at)) is not None:
-                            buffer.append(turn)
-                if settings.live and request.state is not None and request.state.files is not None:
+                await self.turns.append(conn, bank_id, session_id, turns, index_tool_output=settings.index_tool_output)
+                if settings.thoughts and request.state is not None and request.state.files is not None:
                     W.read_files(state, request.state.files)
                 # A turn end is named after the last message it ends, so one sent again with nothing new
                 # in between (a retry, two hooks at the end of one turn) counts once.
@@ -486,8 +533,8 @@ class SessionService:
                     if ended != last_turn_end:
                         last_turn_end = ended
                         turns_since_save += 1
-                        if settings.live:
-                            passed += W.read_step(state, W.Step(kind="end"), at=at.isoformat())
+                        if settings.thoughts:
+                            passed += W.read_step(state, W.Step(kind="end"), seq=last_seq, at=at.isoformat())
                 counts = self._apply_feedback(state, notes, feedback)
                 await self._inherit(conn, bank_id, session_id, settings, state)
                 acked = max(int(row["acked_note"]), request.ack or 0)
@@ -503,7 +550,7 @@ class SessionService:
                     f"""
                     UPDATE {fq_table("sessions")}
                     SET watch_state = $3::jsonb, settings = $4::jsonb, metadata = $5::jsonb,
-                        buffer = $6::jsonb, seen_ids = $7::jsonb, notes = $8::jsonb,
+                        last_seq = $6, seen_ids = $7::jsonb, notes = $8::jsonb,
                         message_count = message_count + $9, acked_note = $10,
                         credit_count = credit_count + $11, dismissed_count = dismissed_count + $12,
                         turns_since_save = $13, last_turn_end = $14,
@@ -517,7 +564,7 @@ class SessionService:
                     state.model_dump_json(),
                     settings.model_dump_json(),
                     json.dumps(metadata),
-                    _dump(buffer),
+                    last_seq,
                     json.dumps((seen_ids + [m.id for m in fresh])[-SEEN_IDS_KEPT:]),
                     _dump(notes),
                     len(fresh),
@@ -539,22 +586,24 @@ class SessionService:
                                 seen_at=datetime.fromisoformat(p.at) if p.at else at,
                                 trigger=p.trigger,
                                 moment=W.moment_label(p.trigger, p.text),
+                                turn_seq=p.seq or None,
                                 outcome=f"not checked: {p.reason}",
                             )
                             for p in passed
                         ],
                         checked=False,
                     )
-                checking = settings.live and _checking(state.pending is not None, row["checking_since"])
+                checking = settings.thoughts and _checking(state.pending is not None, row["checking_since"])
         if created_bank:
             await engine._apply_default_bank_template(bank_id, request_context)
         # Only when this append brought something: the moment was queued by the append that made it.
-        if fresh and settings.live and state.pending is not None:
+        if fresh and settings.thoughts and state.pending is not None:
             await self._queue(CHECK_TASK, "session", bank_id, session_id, request_context)
-        due = turns_since_save >= get_config().session_save_every_turns or len(buffer) >= SAVE_AT_LINES
-        if settings.retain == "turns" and buffer and due:
+        unsaved = last_seq - int(row["saved_seq"])
+        due = turns_since_save >= get_config().session_save_every_turns or unsaved >= SAVE_AT_TURNS
+        if settings.document and unsaved and due:
             await self._queue_save(bank_id, session_id, request_context)
-        elif fresh and settings.retain != "off":
+        elif turns and settings.document:
             # At most one idle timer waits per session (dedupe): it covers every append after it.
             await self._queue(IDLE_TASK, "session-idle", bank_id, session_id, request_context)
         return SessionAppendResponse(notes=out, checking=checking)
@@ -608,7 +657,7 @@ class SessionService:
         "already done" muted all six right notes of the next attempt, though three earlier attempts had
         used that rule. What a run called wrong still carries.
         """
-        if not settings.live or state.inherited or len(state.goal) < INHERIT_MIN_GOAL_CHARS:
+        if not settings.thoughts or state.inherited or len(state.goal) < INHERIT_MIN_GOAL_CHARS:
             return
         state.inherited = True
         earlier = await conn.fetch(
@@ -671,7 +720,7 @@ class SessionService:
             pending = conn.parse_json(row["pending"]) is not None
             return SessionAppendResponse(
                 notes=_notes_after(notes, acked),
-                checking=settings.live and _checking(pending, row["checking_since"]),
+                checking=settings.thoughts and _checking(pending, row["checking_since"]),
             )
 
     async def _queue(self, task: str, key: str, bank_id: str, session_id: str, request_context: RequestContext) -> None:
@@ -716,14 +765,16 @@ class SessionService:
         async with acquire_with_retry(backend) as conn:
             row = await conn.fetchrow(
                 f"""
-                SELECT last_event_at, jsonb_array_length(buffer) AS unsaved, now() AS db_now
+                SELECT last_event_at, last_seq - saved_seq AS unsaved, settings, now() AS db_now
                 FROM {fq_table("sessions")} WHERE bank_id = $1 AND session_id = $2
                 """,
                 bank_id,
                 session_id,
             )
-        if row is None or not row["unsaved"] or row["last_event_at"] is None:
-            return
+            if row is None or not row["unsaved"] or row["last_event_at"] is None:
+                return
+            if not _settings_of(None, conn.parse_json(row["settings"])).document:
+                return
         idle_at = row["last_event_at"] + timedelta(milliseconds=get_config().session_idle_ms)
         if idle_at > row["db_now"]:
             if not self._engine._task_backend.can_defer:
@@ -823,6 +874,7 @@ class SessionService:
                                     seen_at=_seen_at(moment),
                                     trigger=moment.trigger,
                                     moment=W.moment_label(moment.trigger, moment.text),
+                                    turn_seq=moment.seq or None,
                                     outcome=f"skipped: {skip}",
                                 )
                             ],
@@ -954,6 +1006,7 @@ class SessionService:
             started_at=started_at,
             trigger=m.trigger,
             moment=W.moment_label(m.trigger, m.text),
+            turn_seq=m.seq or None,
             outcome=outcome,
             gate=gate.probability if gate else None,
             ms=int((time.monotonic() - t0) * 1000),
@@ -998,6 +1051,7 @@ class SessionService:
                             text=text,
                             trigger=m.trigger,
                             moment=record.moment,
+                            turn_seq=record.turn_seq,
                             gate=record.gate,
                             memory_ids=memory_ids,
                             source=source.source if source else None,
@@ -1128,14 +1182,18 @@ class SessionService:
     # ------------------------------------------------------------------ save (worker)
 
     async def run_save(self, task: dict[str, Any]) -> None:
-        """Move the buffered turns into the session's document.
+        """Append the turns after ``saved_seq`` to the session's document.
 
-        Three steps, each safe to repeat. (1) Under the session lock, plan the save: how many buffered
-        lines it covers and the retain operation id it will use, stored in ``save_plan``. A plan already
-        there (an earlier attempt that died) is reused as is: appends only add to the buffer's end, so
-        its head is still the same lines. (2) Submit the retain as an append to the document, with that
-        operation id: the server turns a resubmission of a known id into a no-op, so a retried save
-        never writes a turn twice. (3) Drop those lines from the buffer and clear the plan.
+        Three steps, each safe to repeat. (1) Under the session lock, plan the save: the last turn it
+        covers and the retain operation id it will use, stored in ``save_plan``. A plan already there
+        (an earlier attempt that died) is reused as is. (2) Read those turns from the turn store and
+        submit the retain as an append to the document, with that operation id: the server turns a
+        resubmission of a known id into a no-op, so a retried save never writes a turn twice. (3) Move
+        ``saved_seq`` past them and clear the plan; with ``drop_saved_turns``, delete them from the
+        store. The delete comes last: a save that dies before it still has its turns to resubmit.
+
+        The turns used to be buffered in the session row as the lines the save would write, and dropped
+        from it once saved; now the save reads them from the turn store by ``seq``.
         """
         bank_id: str = task["bank_id"]
         session_id: str = task["session_id"]
@@ -1145,7 +1203,7 @@ class SessionService:
             async with conn.transaction():
                 row = await conn.fetchrow(
                     f"""
-                    SELECT document_id, settings, metadata, created_at, buffer, saved_turns, save_plan
+                    SELECT document_id, settings, metadata, created_at, saved_turns, saved_seq, last_seq, save_plan
                     FROM {fq_table("sessions")} WHERE bank_id = $1 AND session_id = $2 FOR UPDATE
                     """,
                     bank_id,
@@ -1153,34 +1211,38 @@ class SessionService:
                 )
                 if row is None:
                     return
-                buffer = [SavedTurn.model_validate(t) for t in (conn.parse_json(row["buffer"]) or [])]
+                settings = _settings_of(None, conn.parse_json(row["settings"]))
+                saved_seq = int(row["saved_seq"])
                 stored = conn.parse_json(row["save_plan"])
                 if stored:
                     plan = SavePlan.model_validate(stored)
                 else:
-                    if not buffer:
+                    if not settings.document or int(row["last_seq"]) <= saved_seq:
                         return
-                    plan = SavePlan(count=len(buffer), operation_id=str(uuid.uuid4()))
+                    plan = SavePlan(
+                        to_seq=min(int(row["last_seq"]), saved_seq + SAVE_MAX_TURNS), operation_id=str(uuid.uuid4())
+                    )
                     await conn.execute(
                         f"UPDATE {fq_table('sessions')} SET save_plan = $3::jsonb WHERE bank_id = $1 AND session_id = $2",
                         bank_id,
                         session_id,
                         plan.model_dump_json(),
                     )
-            settings = _settings_of(None, conn.parse_json(row["settings"]))
             metadata = conn.parse_json(row["metadata"]) or {}
-        turns = buffer[: plan.count]
+        turns = await self.turns.read(
+            bank_id, session_id, from_seq=saved_seq + 1, to_seq=plan.to_seq, limit=SAVE_MAX_TURNS
+        )
+        lines = [line for t in turns for line in _saved_lines(t)]
         document_id: str = row["document_id"]
-        if turns:
+        if lines:
             if int(row["saved_turns"]) == 0:
                 # The document names itself, as the coding-agents transcripts always have: a reader of
                 # a memory's source can find the session it came from.
-                turns = [
-                    SavedTurn(role="system", content=f"REF-ID: {document_id}", timestamp=turns[0].timestamp),
-                    *turns,
-                ]
+                lines.insert(
+                    0, SavedTurn(role="system", content=f"REF-ID: {document_id}", timestamp=lines[0].timestamp)
+                )
             item: dict[str, Any] = {
-                "content": "\n".join(json.dumps(t.model_dump(), ensure_ascii=False) for t in turns),
+                "content": "\n".join(json.dumps(t.model_dump(), ensure_ascii=False) for t in lines),
                 "context": settings.context or DEFAULT_SAVE_CONTEXT,
                 "document_id": document_id,
                 "timestamp": row["created_at"].isoformat(),
@@ -1203,7 +1265,7 @@ class SessionService:
             async with conn.transaction():
                 current = await conn.fetchrow(
                     f"""
-                    SELECT save_plan, buffer FROM {fq_table("sessions")}
+                    SELECT save_plan, last_seq, settings FROM {fq_table("sessions")}
                     WHERE bank_id = $1 AND session_id = $2 FOR UPDATE
                     """,
                     bank_id,
@@ -1212,23 +1274,26 @@ class SessionService:
                 stored = conn.parse_json(current["save_plan"]) if current else None
                 if not stored or SavePlan.model_validate(stored).operation_id != plan.operation_id:
                     return
-                rest = (conn.parse_json(current["buffer"]) or [])[plan.count :]
                 await conn.execute(
                     f"""
                     UPDATE {fq_table("sessions")}
-                    SET buffer = $3::jsonb, saved_turns = saved_turns + $4, turns_since_save = 0, save_plan = NULL
+                    SET saved_seq = $3, saved_turns = saved_turns + $4, turns_since_save = 0, save_plan = NULL
                     WHERE bank_id = $1 AND session_id = $2
                     """,
                     bank_id,
                     session_id,
-                    json.dumps(rest),
-                    plan.count,
+                    plan.to_seq,
+                    plan.to_seq - saved_seq,
                 )
+                left = int(current["last_seq"]) > plan.to_seq
+                # A save capped at SAVE_MAX_TURNS hands the rest to the next one at once; turns that came
+                # after the plan wait for the usual turn count or the idle timer.
+                more = left and plan.to_seq - saved_seq >= SAVE_MAX_TURNS
                 # All saved: the idle timer waiting on this session has nothing left to do. Left in the
                 # queue it reads as unfinished work for ten minutes after every save (a bank that never
                 # settles), so it goes now. Under the session lock: an append that brings new turns
                 # either committed before (they are unsaved, the timer stays) or queues a new timer after.
-                if not rest:
+                if not left:
                     await conn.execute(
                         f"""
                         DELETE FROM {fq_table("async_operations")}
@@ -1238,14 +1303,20 @@ class SessionService:
                         bank_id,
                         session_id,
                     )
+            # Read again: a PATCH may have turned it on or off while the retain was submitted.
+            drop = _settings_of(None, conn.parse_json(current["settings"])).drop_saved_turns
+        if drop:
+            await self.turns.delete_up_to(bank_id, session_id, plan.to_seq)
+        if more:
+            await self._queue_save(bank_id, session_id, rc)
 
     # ------------------------------------------------------------------ reads
 
-    # The list reads only small columns: the buffer, notes and seen ids stay on disk.
+    # The list reads only small columns: the notes and seen ids stay on disk.
     _SUMMARY_COLUMNS = (
         "session_id, document_id, settings, metadata, watch_state->'pending' AS pending, message_count, "
-        "check_count, note_count, credit_count, dismissed_count, saved_turns, "
-        "jsonb_array_length(buffer) AS unsaved_turns, acked_note, checking_since, created_at, last_event_at"
+        "check_count, note_count, credit_count, dismissed_count, saved_turns, last_seq, saved_seq, "
+        "acked_note, checking_since, created_at, last_event_at"
     )
 
     def _summary(self, conn: Any, r: Any) -> SessionSummary:
@@ -1253,17 +1324,20 @@ class SessionService:
         return SessionSummary(
             session_id=r["session_id"],
             document_id=r["document_id"],
-            live=settings.live,
-            retain=settings.retain,
+            document=settings.document,
+            thoughts=settings.thoughts,
+            drop_saved_turns=settings.drop_saved_turns,
+            index_tool_output=settings.index_tool_output,
             message_count=int(r["message_count"]),
             check_count=int(r["check_count"]),
             note_count=int(r["note_count"]),
             credit_count=int(r["credit_count"]),
             dismissed_count=int(r["dismissed_count"]),
+            turn_count=int(r["last_seq"]),
             saved_turns=int(r["saved_turns"]),
-            unsaved_turns=int(r["unsaved_turns"]),
+            unsaved_turns=int(r["last_seq"]) - int(r["saved_seq"]),
             acked_note=int(r["acked_note"]),
-            checking=settings.live and _checking(conn.parse_json(r["pending"]) is not None, r["checking_since"]),
+            checking=settings.thoughts and _checking(conn.parse_json(r["pending"]) is not None, r["checking_since"]),
             created_at=r["created_at"],
             last_event_at=r["last_event_at"],
             metadata=conn.parse_json(r["metadata"]) or {},
@@ -1295,53 +1369,91 @@ class SessionService:
                 save_every_turns=get_config().session_save_every_turns,
             )
 
-    async def transcript(
+    async def _require(self, bank_id: str, session_id: str) -> None:
+        backend = await self._engine._get_backend()
+        async with acquire_with_retry(backend) as conn:
+            found = await conn.fetchval(
+                f"SELECT 1 FROM {fq_table('sessions')} WHERE bank_id = $1 AND session_id = $2", bank_id, session_id
+            )
+        if found is None:
+            raise SessionNotFoundError(session_id)
+
+    async def read_turns(
         self,
         bank_id: str,
         session_id: str,
         *,
-        limit: int = 200,
-        offset: int = 0,
-        until: datetime | None = None,
+        from_seq: int = 1,
+        to_seq: int | None = None,
+        limit: int = 100,
         request_context: RequestContext,
-    ) -> SessionTranscriptResponse:
-        """The conversation as saved: the session's document, then the lines waiting for the next save.
-        Newest first, so the first page is where the session is now. Read on demand: the session keeps
-        no copy of what it saved. ``until`` keeps only the lines up to that time: what was happening
-        when a moment was seen or a thought written."""
-        engine = self._engine
+    ) -> SessionTurnsResponse:
+        """The session's turns in ``seq`` order, from the turn store. Turns a save dropped
+        (``drop_saved_turns``) are gone: the range starts at the first one kept."""
         await self._authorize(bank_id, request_context, read=BankReadOperation.GET_SESSION)
-        backend = await engine._get_backend()
+        await self._require(bank_id, session_id)
+        turns = await self.turns.read(bank_id, session_id, from_seq=from_seq, to_seq=to_seq, limit=limit + 1)
+        return SessionTurnsResponse(items=turns[:limit], more=len(turns) > limit)
+
+    async def search(
+        self, bank_id: str, search: TurnSearch, *, request_context: RequestContext
+    ) -> SessionSearchResponse:
+        """The bank's session turns matching ``search.query``, best first (the configured text-search
+        backend's BM25, the same index code as the memories and the knowledge passages)."""
+        await self._authorize(bank_id, request_context, read=BankReadOperation.SEARCH_SESSIONS)
+        await self._engine._require_bank_exists(bank_id)
+        found = await self.turns.search(bank_id, search)
+        return SessionSearchResponse(hits=found.hits, more=found.more)
+
+    async def update(
+        self, bank_id: str, session_id: str, request: SessionUpdateRequest, *, request_context: RequestContext
+    ) -> SessionSummary:
+        """Change the session's flags. Turning ``document`` on later saves every turn the store still
+        has after ``saved_seq``; ``index_tool_output`` applies to the turns that come after."""
+        await self._authorize(bank_id, request_context, write=BankWriteOperation.UPDATE_SESSION)
+        backend = await self._engine._get_backend()
         async with acquire_with_retry(backend) as conn:
-            row = await conn.fetchrow(
-                f"SELECT document_id, buffer FROM {fq_table('sessions')} WHERE bank_id = $1 AND session_id = $2",
+            async with conn.transaction():
+                raw = await conn.fetchval(
+                    f"SELECT settings FROM {fq_table('sessions')} WHERE bank_id = $1 AND session_id = $2 FOR UPDATE",
+                    bank_id,
+                    session_id,
+                )
+                if raw is None:
+                    raise SessionNotFoundError(session_id)
+                settings = _settings_of(request, conn.parse_json(raw))
+                await conn.execute(
+                    f"""
+                    UPDATE {fq_table("sessions")} SET settings = $3::jsonb, updated_at = now()
+                    WHERE bank_id = $1 AND session_id = $2
+                    """,
+                    bank_id,
+                    session_id,
+                    settings.model_dump_json(),
+                )
+            r = await conn.fetchrow(
+                f"SELECT {self._SUMMARY_COLUMNS} FROM {fq_table('sessions')} WHERE bank_id = $1 AND session_id = $2",
                 bank_id,
                 session_id,
             )
-            if row is None:
-                raise SessionNotFoundError(session_id)
-            buffer = [SavedTurn.model_validate(t) for t in (conn.parse_json(row["buffer"]) or [])]
-        doc = await engine.get_document(row["document_id"], bank_id, request_context=request_context)
-        lines: list[TranscriptLine] = []
-        for raw in ((doc or {}).get("original_text") or "").split("\n"):
-            try:
-                turn = SavedTurn.model_validate_json(raw)
-            except ValueError:  # a line the save did not write (the document was retained some other way)
-                continue
-            if turn.role != "system":  # the document's own REF-ID line
-                lines.append(TranscriptLine(role=turn.role, content=turn.content, timestamp=turn.timestamp, saved=True))
-        lines += [TranscriptLine(role=t.role, content=t.content, timestamp=t.timestamp, saved=False) for t in buffer]
-        if until is not None:
-            until = until if until.tzinfo else until.replace(tzinfo=timezone.utc)
-            lines = [x for x in lines if x.timestamp <= until]
-        lines.reverse()
-        return SessionTranscriptResponse(
-            items=lines[offset : offset + limit], total=len(lines), limit=limit, offset=offset
-        )
+            summary = self._summary(conn, r)
+        if settings.document and summary.unsaved_turns:
+            await self._queue(IDLE_TASK, "session-idle", bank_id, session_id, request_context)
+        return summary
 
     async def list(
-        self, bank_id: str, *, limit: int = 50, offset: int = 0, q: str | None = None, request_context: RequestContext
+        self,
+        bank_id: str,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+        q: str | None = None,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        request_context: RequestContext,
     ) -> SessionListResponse:
+        """The bank's sessions, most recently active first. ``start`` / ``end`` keep the ones last
+        active in that window."""
         engine = self._engine
         await self._authorize(bank_id, request_context, read=BankReadOperation.LIST_SESSIONS)
         await engine._require_bank_exists(bank_id)  # 404, not an empty page, like the other bank reads
@@ -1357,6 +1469,12 @@ class SessionService:
                 args.append(json.dumps([{"number": int(number.group(1))}]))
                 where += f" OR notes @> ${len(args)}::jsonb"
             where += ")"
+        if start is not None:
+            args.append(start)
+            where += f" AND updated_at >= ${len(args)}"
+        if end is not None:
+            args.append(end)
+            where += f" AND updated_at < ${len(args)}"
         async with acquire_with_retry(backend) as conn:
             total = int(await conn.fetchval(f"SELECT COUNT(*) FROM {fq_table('sessions')} WHERE {where}", *args))
             rows = await conn.fetch(
@@ -1373,9 +1491,9 @@ class SessionService:
             )
 
     async def delete(self, bank_id: str, session_id: str, *, request_context: RequestContext) -> None:
-        """Delete the session: its notes and the turns not saved yet. The document it saved stays: that
-        is memory now, and is deleted as a document. A check or save still queued for it finds no
-        session and does nothing."""
+        """Delete the session: its notes and its turns. The document it saved stays: that is memory
+        now, and is deleted as a document. A check or save still queued for it finds no session and
+        does nothing."""
         engine = self._engine
         await self._authorize(bank_id, request_context, write=BankWriteOperation.DELETE_SESSION)
         backend = await engine._get_backend()
@@ -1385,3 +1503,4 @@ class SessionService:
             )
         if status.endswith(" 0"):
             raise SessionNotFoundError(session_id)
+        await self.turns.delete_session(bank_id, session_id)

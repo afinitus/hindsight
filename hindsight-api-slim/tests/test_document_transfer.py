@@ -3313,7 +3313,9 @@ async def test_invalidated_facts_survive_a_bank_copy(memory, request_context):
 
 
 async def _seed_session(memory, bank_id: str, session_id: str, document_id: str) -> None:
-    """A session mid-flight: two turns saved, one buffered, a note handed out, a save and a check running."""
+    from hindsight_api.engine.sessions.models import AssistantTurn
+
+    """A session mid-flight: two turns saved, one not yet, a note handed out, a save and a check running."""
     from hindsight_api.engine.schema import fq_table
 
     backend = await memory._get_backend()
@@ -3321,14 +3323,14 @@ async def _seed_session(memory, bank_id: str, session_id: str, document_id: str)
         await conn.execute(
             f"""
             INSERT INTO {fq_table("sessions")}
-                (bank_id, session_id, document_id, buffer, seen_ids, notes, checks, message_count, check_count,
-                 note_count, saved_turns, acked_note, last_note_number, save_plan, checking_since, pending_since)
-            VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6::jsonb, $7::jsonb, 3, 1, 1, 2, 1, 7, $8::jsonb, now(), now())
+                (bank_id, session_id, document_id, last_seq, saved_seq, seen_ids, notes, checks, message_count,
+                 check_count, note_count, saved_turns, acked_note, last_note_number, save_plan, checking_since,
+                 pending_since)
+            VALUES ($1, $2, $3, 3, 2, $4::jsonb, $5::jsonb, $6::jsonb, 3, 1, 1, 2, 1, 7, $7::jsonb, now(), now())
             """,
             bank_id,
             session_id,
             document_id,
-            json.dumps([{"role": "assistant", "content": "Booked the flight.", "timestamp": "2026-11-01T10:00:00Z"}]),
             json.dumps(["e1", "e2", "e3"]),
             json.dumps(
                 [
@@ -3343,7 +3345,18 @@ async def _seed_session(memory, bank_id: str, session_id: str, document_id: str)
                 ]
             ),
             json.dumps({"note": 1}),
-            json.dumps({"count": 1, "operation_id": str(uuid.uuid4())}),
+            json.dumps({"to_seq": 3, "operation_id": str(uuid.uuid4())}),
+        )
+        await memory.sessions.turns.append(
+            conn,
+            bank_id,
+            session_id,
+            [
+                AssistantTurn(
+                    seq=3, id="e3", at=datetime(2026, 11, 1, 10, tzinfo=timezone.utc), content="Booked the flight."
+                )
+            ],
+            index_tool_output=True,
         )
 
 
@@ -3359,7 +3372,8 @@ async def _session_row(memory, bank_id: str, session_id: str) -> Any:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("same_id", [True, False])
 async def test_sessions_survive_a_bank_copy_without_their_work_in_flight(memory, request_context, same_id):
-    """A session's buffer, notes and counts travel with the data; its planned save and running check stay behind."""
+    """A session's turns, notes and counts travel with the data; its planned save and running check stay behind."""
+    from hindsight_api.engine.sessions.turns import TurnSearch
     from hindsight_api.engine.transfer import export_bank
 
     source = _unique_bank("sess_src")
@@ -3380,7 +3394,13 @@ async def test_sessions_survive_a_bank_copy_without_their_work_in_flight(memory,
         assert session["document_id"] == "conversation:s1"
         counts = ("message_count", "check_count", "note_count", "saved_turns", "acked_note", "last_note_number")
         assert tuple(session[c] for c in counts) == (3, 1, 1, 2, 1, 7)
-        assert [t["content"] for t in json.loads(session["buffer"])] == ["Booked the flight."]
+        turns = await memory.sessions.read_turns(target, "s1", request_context=request_context)
+        assert [(t.seq, t.role, t.content) for t in turns.items] == [(3, "assistant", "Booked the flight.")]
+        # Searchable on the target: its own search index was written for the imported turns.
+        found = await memory.sessions.search(
+            target, TurnSearch(query="flight", limit=5), request_context=request_context
+        )
+        assert [(h.session_id, h.seq) for h in found.hits] == [("s1", 3)]
         assert json.loads(session["seen_ids"]) == ["e1", "e2", "e3"]
         assert [(n["number"], n["text"]) for n in json.loads(session["notes"])] == [(7, "Ivan prefers aisle seats.")]
         assert json.loads(session["checks"]) == {"note": 1}
