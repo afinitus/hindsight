@@ -39,8 +39,8 @@ class SessionSummary(BaseModel):
     credit_count: StrictInt = Field(description="Notes the agent told the user it used, each counted once: assistant lines carrying `**Thanks to Hindsight thought #<note number>**`.")
     dismissed_count: StrictInt = Field(description="Notes the agent told the user it did not need or found wrong, each counted once: assistant lines carrying `🧠 Hindsight thought #<note number> — ...`.")
     turn_count: StrictInt = Field(description="Turns the session has stored, by `seq`: the last turn's `seq`.")
-    saved_turns: StrictInt = Field(description="Turns saved into its document so far.")
-    unsaved_turns: StrictInt = Field(description="Turns waiting for the next save.")
+    saved_turns: StrictInt = Field(description="Turns saved into its document so far: the last saved turn's `seq` (turns, not document lines).")
+    unsaved_turns: StrictInt = Field(description="Turns after the last saved one, waiting for the next save.")
     acked_note: StrictInt = Field(description="The `seq` of the last note the client delivered.")
     checking: StrictBool
     created_at: datetime

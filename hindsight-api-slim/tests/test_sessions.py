@@ -1563,3 +1563,24 @@ async def test_native_search_ranks_the_newest_matches_only(memory, request_conte
         )
     found = await s.search(bank, TurnSearch(query="deploy", limit=10), request_context=request_context)
     assert [h.seq for h in found.hits] == [6, 5, 4] and not found.more
+
+
+async def test_the_summary_counts_saved_and_waiting_turns_by_seq(memory, request_context, monkeypatch):
+    """saved = the last saved turn's seq, waiting = the turns after it: turns, not document lines. A
+    session from before the turn table counted lines in its `saved_turns` column (19121 "saved" for
+    18153 turns on a live server), forged here with SQL since no API writes it."""
+    _env(monkeypatch, "HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS", "1")
+    _record_retains(memory, monkeypatch)
+    bank, s = _bank(), memory.sessions
+    turn = (
+        {"id": "1", "role": "user", "text": "hi"},
+        {"id": "2", "role": "assistant", "text": "hello"},
+        {"kind": "turn_end"},
+    )
+    await s.append(bank, "s1", _req(*turn), request_context=request_context)
+    await s.append(bank, "s1", _req({"id": "3", "role": "user", "text": "more"}), request_context=request_context)
+    backend = await memory._get_backend()
+    async with backend.acquire() as conn:
+        await conn.execute("UPDATE sessions SET saved_turns = 999 WHERE bank_id = $1", bank)
+    summary = await s.get(bank, "s1", request_context=request_context)
+    assert (summary.turn_count, summary.saved_turns, summary.unsaved_turns) == (3, 2, 1)

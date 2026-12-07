@@ -18239,11 +18239,12 @@ components:
           title: Turn Count
           type: integer
         saved_turns:
-          description: Turns saved into its document so far.
+          description: "Turns saved into its document so far: the last saved turn's\
+            \ `seq` (turns, not document lines)."
           title: Saved Turns
           type: integer
         unsaved_turns:
-          description: Turns waiting for the next save.
+          description: "Turns after the last saved one, waiting for the next save."
           title: Unsaved Turns
           type: integer
         acked_note:
@@ -18725,11 +18726,12 @@ components:
           title: Turn Count
           type: integer
         saved_turns:
-          description: Turns saved into its document so far.
+          description: "Turns saved into its document so far: the last saved turn's\
+            \ `seq` (turns, not document lines)."
           title: Saved Turns
           type: integer
         unsaved_turns:
-          description: Turns waiting for the next save.
+          description: "Turns after the last saved one, waiting for the next save."
           title: Unsaved Turns
           type: integer
         acked_note:

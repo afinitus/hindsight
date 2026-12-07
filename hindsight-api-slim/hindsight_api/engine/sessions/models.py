@@ -191,8 +191,10 @@ class SessionSummary(BaseModel):
         "assistant lines carrying `🧠 Hindsight thought #<note number> — ...`."
     )
     turn_count: int = Field(description="Turns the session has stored, by `seq`: the last turn's `seq`.")
-    saved_turns: int = Field(description="Turns saved into its document so far.")
-    unsaved_turns: int = Field(description="Turns waiting for the next save.")
+    saved_turns: int = Field(
+        description="Turns saved into its document so far: the last saved turn's `seq` (turns, not document lines)."
+    )
+    unsaved_turns: int = Field(description="Turns after the last saved one, waiting for the next save.")
     acked_note: int = Field(description="The `seq` of the last note the client delivered.")
     checking: bool
     created_at: datetime

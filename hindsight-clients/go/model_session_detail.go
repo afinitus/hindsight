@@ -43,9 +43,9 @@ type SessionDetail struct {
 	DismissedCount int32 `json:"dismissed_count"`
 	// Turns the session has stored, by `seq`: the last turn's `seq`.
 	TurnCount int32 `json:"turn_count"`
-	// Turns saved into its document so far.
+	// Turns saved into its document so far: the last saved turn's `seq` (turns, not document lines).
 	SavedTurns int32 `json:"saved_turns"`
-	// Turns waiting for the next save.
+	// Turns after the last saved one, waiting for the next save.
 	UnsavedTurns int32 `json:"unsaved_turns"`
 	// The `seq` of the last note the client delivered.
 	AckedNote int32 `json:"acked_note"`

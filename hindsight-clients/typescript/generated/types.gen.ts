@@ -8532,13 +8532,13 @@ export type SessionDetail = {
   /**
    * Saved Turns
    *
-   * Turns saved into its document so far.
+   * Turns saved into its document so far: the last saved turn's `seq` (turns, not document lines).
    */
   saved_turns: number;
   /**
    * Unsaved Turns
    *
-   * Turns waiting for the next save.
+   * Turns after the last saved one, waiting for the next save.
    */
   unsaved_turns: number;
   /**
@@ -8942,13 +8942,13 @@ export type SessionSummary = {
   /**
    * Saved Turns
    *
-   * Turns saved into its document so far.
+   * Turns saved into its document so far: the last saved turn's `seq` (turns, not document lines).
    */
   saved_turns: number;
   /**
    * Unsaved Turns
    *
-   * Turns waiting for the next save.
+   * Turns after the last saved one, waiting for the next save.
    */
   unsaved_turns: number;
   /**

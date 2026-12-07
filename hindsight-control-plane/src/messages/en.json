@@ -2950,7 +2950,7 @@
     "openDocument": "Open saved document",
     "startedAt": "Started {when}",
     "lastActivityAt": "Last activity {when}",
-    "savedTurns": "{saved} saved · {unsaved} waiting",
+    "savedTurns": "{saved} turns saved · {unsaved} waiting",
     "pollError": "Live updates paused, retrying: {message}",
     "request": "Current request",
     "noRequest": "No request yet.",

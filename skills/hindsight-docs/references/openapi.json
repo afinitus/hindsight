@@ -25816,12 +25816,12 @@
           "saved_turns": {
             "type": "integer",
             "title": "Saved Turns",
-            "description": "Turns saved into its document so far."
+            "description": "Turns saved into its document so far: the last saved turn's `seq` (turns, not document lines)."
           },
           "unsaved_turns": {
             "type": "integer",
             "title": "Unsaved Turns",
-            "description": "Turns waiting for the next save."
+            "description": "Turns after the last saved one, waiting for the next save."
           },
           "acked_note": {
             "type": "integer",
@@ -26415,12 +26415,12 @@
           "saved_turns": {
             "type": "integer",
             "title": "Saved Turns",
-            "description": "Turns saved into its document so far."
+            "description": "Turns saved into its document so far: the last saved turn's `seq` (turns, not document lines)."
           },
           "unsaved_turns": {
             "type": "integer",
             "title": "Unsaved Turns",
-            "description": "Turns waiting for the next save."
+            "description": "Turns after the last saved one, waiting for the next save."
           },
           "acked_note": {
             "type": "integer",

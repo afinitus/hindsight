@@ -1235,6 +1235,7 @@ class SessionService:
         lines = [line for t in turns for line in _saved_lines(t)]
         document_id: str = row["document_id"]
         if lines:
+            # The sessions' `saved_turns` column: anything ever saved, so the header is written once.
             if int(row["saved_turns"]) == 0:
                 # The document names itself, as the coding-agents transcripts always have: a reader of
                 # a memory's source can find the session it came from.
@@ -1315,7 +1316,7 @@ class SessionService:
     # The list reads only small columns: the notes and seen ids stay on disk.
     _SUMMARY_COLUMNS = (
         "session_id, document_id, settings, metadata, watch_state->'pending' AS pending, message_count, "
-        "check_count, note_count, credit_count, dismissed_count, saved_turns, last_seq, saved_seq, "
+        "check_count, note_count, credit_count, dismissed_count, last_seq, saved_seq, "
         "acked_note, checking_since, created_at, last_event_at"
     )
 
@@ -1334,7 +1335,9 @@ class SessionService:
             credit_count=int(r["credit_count"]),
             dismissed_count=int(r["dismissed_count"]),
             turn_count=int(r["last_seq"]),
-            saved_turns=int(r["saved_turns"]),
+            # Turns, by seq: the `saved_turns` column counted saved document lines before the turn
+            # table (19121 "saved" on a live session of 18153 turns), and now only tells the first save.
+            saved_turns=int(r["saved_seq"]),
             unsaved_turns=int(r["last_seq"]) - int(r["saved_seq"]),
             acked_note=int(r["acked_note"]),
             checking=settings.thoughts and _checking(conn.parse_json(r["pending"]) is not None, r["checking_since"]),
