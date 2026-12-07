@@ -272,7 +272,7 @@ function SessionsList({ onOpenSession }: { onOpenSession: (id: string) => void }
                     {relativeTime(s.last_event_at ?? s.created_at, locale, now)}
                   </TableCell>
                   <TableCell>
-                    {s.live ? (
+                    {s.thoughts ? (
                       <span className="inline-flex items-center gap-1 text-xs text-foreground">
                         <Eye className="h-3.5 w-3.5 text-primary" />
                         {t("liveOn")}

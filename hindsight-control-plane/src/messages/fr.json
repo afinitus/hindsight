@@ -2284,6 +2284,8 @@
       "sessions": {
         "list": "Impossible de lister les sessions",
         "get": "Impossible de charger la session",
+        "search": "Impossible de rechercher les sessions",
+        "update": "Impossible de mettre à jour la session",
         "close": "Impossible de fermer la session"
       }
     }
@@ -2946,7 +2948,6 @@
     "retainOff": "Non enregistrée",
     "retainOffHint": "Enregistrement désactivé : le client a créé cette session avec retain off",
     "retainTurns": "Enregistrée tous les quelques tours et en cas d'inactivité",
-    "retainIdle": "Enregistrée quand la session devient inactive",
     "pollError": "Mises à jour en direct en pause, nouvelle tentative : {message}",
     "request": "Demande actuelle",
     "noRequest": "Pas encore de demande.",
@@ -2987,7 +2988,6 @@
     "pipelineTitle": "Comment Hindsight a suivi cette session",
     "stageSkipped": "{count} ignorés, pourquoi",
     "savingTitle": "Enregistrement en mémoire",
-    "saveOnlyIdle": "Enregistré seulement quand la session devient inactive.",
     "nextSave": "{count, plural, =0 {Prochain enregistrement à la fin de ce tour.} one {Prochain enregistrement dans # tour.} other {Prochain enregistrement dans # tours.}}",
     "savingHint": "Ce qui a été dit et une ligne par appel d'outil (jamais sa sortie) vont dans le document de la session.",
     "roleUser": "Utilisateur",

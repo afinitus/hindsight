@@ -2284,6 +2284,8 @@
       "sessions": {
         "list": "Sitzungen konnten nicht geladen werden",
         "get": "Sitzung konnte nicht geladen werden",
+        "search": "Sitzungen konnten nicht durchsucht werden",
+        "update": "Sitzung konnte nicht aktualisiert werden",
         "close": "Sitzung konnte nicht geschlossen werden"
       }
     }
@@ -2946,7 +2948,6 @@
     "retainOff": "Nicht gespeichert",
     "retainOffHint": "Speichern ist aus: der Client hat diese Sitzung mit retain off erstellt",
     "retainTurns": "Alle paar Züge und bei Inaktivität gespeichert",
-    "retainIdle": "Gespeichert, sobald die Sitzung inaktiv wird",
     "pollError": "Live-Updates pausiert, neuer Versuch: {message}",
     "request": "Aktuelle Anfrage",
     "noRequest": "Noch keine Anfrage.",
@@ -2987,7 +2988,6 @@
     "pipelineTitle": "Wie Hindsight diese Sitzung verfolgt hat",
     "stageSkipped": "{count} übersprungen, warum",
     "savingTitle": "Ins Gedächtnis speichern",
-    "saveOnlyIdle": "Wird erst gespeichert, wenn die Sitzung ruht.",
     "nextSave": "{count, plural, =0 {Nächste Speicherung am Ende dieser Runde.} one {Nächste Speicherung nach # weiteren Runde.} other {Nächste Speicherung nach # weiteren Runden.}}",
     "savingHint": "Was gesagt wurde und eine Zeile pro Tool-Aufruf (nie die Ausgabe) kommen ins Dokument der Sitzung.",
     "roleUser": "Nutzer",

@@ -12,3 +12,14 @@ export async function GET(request: Request, { params }: Params) {
     "get"
   );
 }
+
+export async function PATCH(request: Request, { params }: Params) {
+  const { bankId, sessionId } = await params;
+  return proxySessionRequest(
+    request,
+    bankId,
+    `/sessions/${encodeURIComponent(sessionId)}`,
+    "PATCH",
+    "update"
+  );
+}

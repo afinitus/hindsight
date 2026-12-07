@@ -2284,6 +2284,8 @@
       "sessions": {
         "list": "Falha ao listar sessões",
         "get": "Falha ao obter a sessão",
+        "search": "Falha ao pesquisar sessões",
+        "update": "Falha ao atualizar a sessão",
         "close": "Falha ao fechar a sessão"
       }
     }
@@ -2946,7 +2948,6 @@
     "retainOff": "Não salva",
     "retainOffHint": "Salvamento desligado: o cliente criou esta sessão com retain off",
     "retainTurns": "Salva a cada poucos turnos e quando fica inativa",
-    "retainIdle": "Salva quando a sessão fica inativa",
     "pollError": "Atualizações ao vivo pausadas, tentando de novo: {message}",
     "request": "Pedido atual",
     "noRequest": "Ainda sem pedido.",
@@ -2987,7 +2988,6 @@
     "pipelineTitle": "Como o Hindsight acompanhou esta sessão",
     "stageSkipped": "{count} ignorados, por quê",
     "savingTitle": "Salvando na memória",
-    "saveOnlyIdle": "Salvo apenas quando a sessão fica ociosa.",
     "nextSave": "{count, plural, =0 {Próximo salvamento no fim deste turno.} one {Próximo salvamento após mais # turno.} other {Próximo salvamento após mais # turnos.}}",
     "savingHint": "O que foi dito e uma linha por chamada de ferramenta (nunca a saída) vão para o documento da sessão.",
     "roleUser": "Usuário",

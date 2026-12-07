@@ -2284,6 +2284,8 @@
       "sessions": {
         "list": "Failed to list sessions",
         "get": "Failed to get session",
+        "search": "Failed to search sessions",
+        "update": "Failed to update session",
         "close": "Failed to close session"
       }
     }
@@ -2946,7 +2948,6 @@
     "retainOff": "Not saved",
     "retainOffHint": "Saving is off: the client created this session with retain off",
     "retainTurns": "Saved every few turns and when idle",
-    "retainIdle": "Saved once the session goes idle",
     "pollError": "Live updates paused, retrying: {message}",
     "request": "Current request",
     "noRequest": "No request yet.",
@@ -2987,7 +2988,6 @@
     "pipelineTitle": "How Hindsight followed this session",
     "stageSkipped": "{count} skipped, why",
     "savingTitle": "Saving to memory",
-    "saveOnlyIdle": "Saved only once the session goes idle.",
     "nextSave": "{count, plural, =0 {Next save at the end of this turn.} one {Next save after # more turn.} other {Next save after # more turns.}}",
     "savingHint": "What was said and one line per tool call (never tool output) go into the session's document.",
     "roleUser": "User",

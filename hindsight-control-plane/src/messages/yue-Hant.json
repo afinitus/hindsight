@@ -2284,6 +2284,8 @@
       "sessions": {
         "list": "無法列出會話",
         "get": "無法獲取會話",
+        "search": "搜尋工作階段失敗",
+        "update": "更新工作階段失敗",
         "close": "無法關閉會話"
       }
     }
@@ -2946,7 +2948,6 @@
     "retainOff": "不儲存",
     "retainOffHint": "儲存已關閉：用戶端用 retain off 建立咗呢個會話",
     "retainTurns": "每隔幾輪同閒置時儲存",
-    "retainIdle": "會話閒置後儲存",
     "pollError": "即時更新暫停咗,重試緊:{message}",
     "request": "而家嘅請求",
     "noRequest": "仲未有請求。",
@@ -2987,7 +2988,6 @@
     "pipelineTitle": "Hindsight 點樣跟進呢個工作階段",
     "stageSkipped": "略過 {count} 次，原因",
     "savingTitle": "儲存到記憶",
-    "saveOnlyIdle": "淨係喺工作階段閒置時先儲存。",
     "nextSave": "{count, plural, =0 {呢輪完咗就下次儲存。} other {再過 # 輪下次儲存。}}",
     "savingHint": "講過嘅嘢同每次工具呼叫一行（從來唔包輸出）會寫入工作階段嘅文件。",
     "roleUser": "用戶",

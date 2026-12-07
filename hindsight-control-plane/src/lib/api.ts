@@ -95,10 +95,16 @@ export interface StatsSummary {
 export interface SessionSummary {
   session_id: string;
   document_id: string;
-  /** Hindsight follows the session live and may write notes to the agent. */
-  live: boolean;
-  /** When the conversation is saved into its document: "turns", "idle" or "off". */
-  retain: string;
+  /** The conversation is saved into its document (memories are extracted from it). */
+  document: boolean;
+  /** Hindsight follows the session live and may send thoughts back to the agent. */
+  thoughts: boolean;
+  /** Turns are deleted once saved into the document. */
+  drop_saved_turns: boolean;
+  /** Tool outputs are searchable. */
+  index_tool_output: boolean;
+  /** Turns the session has stored: the last turn's `seq`. */
+  turn_count: number;
   message_count: number;
   check_count: number;
   note_count: number;
@@ -106,9 +112,9 @@ export interface SessionSummary {
   credit_count: number;
   /** Notes the agent told the user it did not need or found wrong. */
   dismissed_count: number;
-  /** Lines of the conversation saved into its document so far. */
+  /** Turns saved into its document so far. */
   saved_turns: number;
-  /** Lines waiting for the next save. */
+  /** Turns waiting for the next save. */
   unsaved_turns: number;
   /** The `seq` of the last note the client delivered to the agent. */
   acked_note: number;
@@ -170,11 +176,63 @@ export interface SessionCheckRecord {
   gate?: number | null;
   ms?: number | null;
   note_number?: number | null;
+  /** The `seq` of the turn that made the moment. */
+  turn_seq?: number | null;
 }
 
-/** One line of the conversation as the session saves it. */
+/** One turn of a session, typed by its role. */
+interface SessionTurnBase {
+  seq: number;
+  /** The client's id for the message. */
+  id: string;
+  at: string;
+  content: string;
+}
+
+export type SessionTurn =
+  | (SessionTurnBase & { role: "user" })
+  | (SessionTurnBase & {
+      role: "assistant";
+      tool_calls?: Array<{
+        id: string;
+        type: "function";
+        function: { name: string; arguments: string | Record<string, unknown> };
+      }>;
+    })
+  | (SessionTurnBase & { role: "tool"; tool_call_id?: string; is_error?: boolean });
+
+/** A page of a session's turns, in `seq` order. */
+export interface SessionTurnsPage {
+  items: SessionTurn[];
+  /** More turns follow in the range: read on from the last `seq` + 1. */
+  more: boolean;
+}
+
+export interface SessionSearchHit {
+  session_id: string;
+  seq: number;
+  role: "user" | "assistant" | "tool";
+  at: string;
+  snippet: string;
+  score: number;
+}
+
+export interface SessionSearchResponse {
+  hits: SessionSearchHit[];
+  more: boolean;
+}
+
+/** The flags a session can change (PATCH); the ones left out stay. */
+export interface SessionFlags {
+  document?: boolean;
+  thoughts?: boolean;
+  drop_saved_turns?: boolean;
+  index_tool_output?: boolean;
+}
+
+/** One line of the conversation, one per turn (see getSessionTranscript). */
 export interface SessionTranscriptLine {
-  /** user, assistant, or action (one line per tool call, never its output). */
+  /** user, assistant, or action (a tool's turn). */
   role: string;
   content: string;
   timestamp: string;
@@ -202,7 +260,7 @@ export interface SessionDetail extends SessionSummary {
   recent_checks?: SessionCheckRecord[];
   /** Turns ended since the last save. */
   turns_since_save?: number;
-  /** A save comes once this many turns have ended (retain "turns"). */
+  /** A save comes once this many turns have ended (with `document` on). */
   save_every_turns?: number;
 }
 
@@ -1454,22 +1512,90 @@ export class ControlPlaneClient {
     );
   }
 
-  /** The session's conversation, newest first, one page at a time. */
-  /** `until` (ISO time) keeps only the lines written at or before it. */
+  /** A session's turns in `seq` order. */
+  async getSessionTurns(
+    bankId: string,
+    sessionId: string,
+    options: { fromSeq?: number; toSeq?: number; limit?: number } = {}
+  ) {
+    const params = new URLSearchParams();
+    if (options.fromSeq) params.set("from_seq", String(options.fromSeq));
+    if (options.toSeq) params.set("to_seq", String(options.toSeq));
+    if (options.limit) params.set("limit", String(options.limit));
+    return this.fetchApi<SessionTurnsPage>(
+      bankApi(bankId, `/sessions/${encodeURIComponent(sessionId)}/turns?${params}`),
+      undefined,
+      { suppressErrorToast: true }
+    );
+  }
+
+  /** Search what was said in the bank's sessions, best first. */
+  async searchSessions(
+    bankId: string,
+    q: string,
+    options: {
+      sessionIds?: string[];
+      from?: string;
+      to?: string;
+      role?: "user" | "assistant";
+      limit?: number;
+    } = {}
+  ) {
+    const params = new URLSearchParams({ q });
+    for (const id of options.sessionIds ?? []) params.append("session_ids", id);
+    if (options.from) params.set("from", options.from);
+    if (options.to) params.set("to", options.to);
+    if (options.role) params.set("role", options.role);
+    if (options.limit) params.set("limit", String(options.limit));
+    return this.fetchApi<SessionSearchResponse>(bankApi(bankId, `/sessions/search?${params}`));
+  }
+
+  /** Change a session's flags. */
+  async updateSession(bankId: string, sessionId: string, flags: SessionFlags) {
+    return this.fetchApi<SessionSummary>(
+      bankApi(bankId, `/sessions/${encodeURIComponent(sessionId)}`),
+      {
+        method: "PATCH",
+        body: JSON.stringify(flags),
+      }
+    );
+  }
+
+  /**
+   * The conversation newest first, one page at a time, one line per turn: what the session page
+   * reads until it moves to turns. Built from the session's turn count and its turns by seq (the
+   * transcript endpoint is gone); `until` (ISO time) keeps only the turns up to it.
+   */
   async getSessionTranscript(
     bankId: string,
     sessionId: string,
     offset = 0,
     limit = 200,
     until?: string
-  ) {
-    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
-    if (until) params.set("until", until);
-    return this.fetchApi<SessionTranscriptPage>(
-      bankApi(bankId, `/sessions/${encodeURIComponent(sessionId)}/transcript?${params}`),
-      undefined,
-      { suppressErrorToast: true }
-    );
+  ): Promise<SessionTranscriptPage> {
+    const session = await this.getSession(bankId, sessionId);
+    const total = session.turn_count;
+    const toSeq = total - offset;
+    const savedUpTo = total - session.unsaved_turns;
+    if (toSeq < 1) return { items: [], total, limit, offset };
+    const page = await this.getSessionTurns(bankId, sessionId, {
+      fromSeq: Math.max(1, toSeq - limit + 1),
+      toSeq,
+      limit,
+    });
+    const items = page.items
+      .filter((t) => !until || Date.parse(t.at) <= Date.parse(until))
+      .map((t) => ({
+        role: t.role === "tool" ? "action" : t.role,
+        content:
+          t.role === "assistant" && !t.content
+            ? (t.tool_calls ?? []).map((c) => c.function.name).join(", ")
+            : t.content,
+        timestamp: t.at,
+        saved: t.seq <= savedUpTo,
+      }))
+      .reverse();
+    return { items, total, limit, offset };
   }
 
   async getSession(bankId: string, sessionId: string) {

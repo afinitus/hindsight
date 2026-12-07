@@ -221,7 +221,7 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
   // Re-read only while the tab is visible and the session can still change.
   const follow =
     !!session &&
-    session.live &&
+    session.thoughts &&
     (session.checking ||
       (!!session.last_event_at && now - Date.parse(session.last_event_at) < FOLLOW_WINDOW_MS));
   useEffect(() => {
@@ -301,19 +301,15 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
             <span
               className={cn(
                 "rounded-full px-2.5 py-0.5 text-xs",
-                session.live
+                session.thoughts
                   ? "bg-emerald-500/15 font-medium text-emerald-700 dark:text-emerald-400"
                   : "border border-border text-muted-foreground"
               )}
             >
-              {session.live ? t("liveOnLong") : t("liveOffLong")}
+              {session.thoughts ? t("liveOnLong") : t("liveOffLong")}
             </span>
             <span className="rounded-full border border-border px-2.5 py-0.5 text-xs text-muted-foreground">
-              {session.retain === "turns"
-                ? t("retainTurns")
-                : session.retain === "idle"
-                  ? t("retainIdle")
-                  : t("retainOff")}
+              {session.document ? t("retainTurns") : t("retainOff")}
             </span>
             {session.checking && (
               <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
@@ -392,7 +388,7 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
               <Lightbulb className="h-6 w-6 text-muted-foreground/60" />
               <div className="text-sm font-medium">{t("timelineEmpty")}</div>
               <p className="max-w-md text-xs text-muted-foreground">
-                {session.live ? t("noNotesLive") : t("noNotesOff")}
+                {session.thoughts ? t("noNotesLive") : t("noNotesOff")}
               </p>
             </div>
           ) : (
@@ -683,7 +679,7 @@ function Pipeline({
         )}
       </Section>
       <Section title={t("savingTitle")}>
-        {session.retain === "off" ? (
+        {!session.document ? (
           <p className="text-sm text-muted-foreground">{t("retainOffHint")}</p>
         ) : (
           <>
@@ -691,11 +687,7 @@ function Pipeline({
               {t("savedTurns", { saved: session.saved_turns, unsaved: session.unsaved_turns })}
             </div>
             <p className="mt-1 text-[11px] text-muted-foreground">
-              {session.retain === "idle"
-                ? t("saveOnlyIdle")
-                : untilSave !== null
-                  ? t("nextSave", { count: untilSave })
-                  : t("retainTurns")}
+              {untilSave !== null ? t("nextSave", { count: untilSave }) : t("retainTurns")}
             </p>
             <p className="mt-1 text-[11px] text-muted-foreground">{t("savingHint")}</p>
           </>

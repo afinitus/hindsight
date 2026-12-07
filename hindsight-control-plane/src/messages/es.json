@@ -2284,6 +2284,8 @@
       "sessions": {
         "list": "No se pudieron listar las sesiones",
         "get": "No se pudo obtener la sesión",
+        "search": "No se pudieron buscar las sesiones",
+        "update": "No se pudo actualizar la sesión",
         "close": "No se pudo cerrar la sesión"
       }
     }
@@ -2946,7 +2948,6 @@
     "retainOff": "No se guarda",
     "retainOffHint": "Guardado desactivado: el cliente creó esta sesión con retain off",
     "retainTurns": "Se guarda cada pocos turnos y al quedar inactiva",
-    "retainIdle": "Se guarda cuando la sesión queda inactiva",
     "pollError": "Actualizaciones en vivo en pausa, reintentando: {message}",
     "request": "Petición actual",
     "noRequest": "Aún no hay petición.",
@@ -2987,7 +2988,6 @@
     "pipelineTitle": "Cómo siguió Hindsight esta sesión",
     "stageSkipped": "{count} omitidos, por qué",
     "savingTitle": "Guardado en memoria",
-    "saveOnlyIdle": "Se guarda solo cuando la sesión queda inactiva.",
     "nextSave": "{count, plural, =0 {Próximo guardado al final de este turno.} one {Próximo guardado tras # turno más.} other {Próximo guardado tras # turnos más.}}",
     "savingHint": "Lo que se dijo y una línea por llamada a herramienta (nunca su salida) van al documento de la sesión.",
     "roleUser": "Usuario",

@@ -11,18 +11,21 @@ export async function proxySessionRequest(
   request: Request,
   bankId: string,
   suffix: string,
-  method: "GET" | "POST",
-  errorKey: "list" | "get"
+  method: "GET" | "PATCH",
+  errorKey: "list" | "get" | "search" | "update"
 ): Promise<NextResponse> {
   const fallback = {
     list: "Failed to list sessions",
     get: "Failed to get session",
+    search: "Failed to search sessions",
+    update: "Failed to update session",
   }[errorKey];
   try {
     const query = new URL(request.url).searchParams.toString();
     const response = await fetch(dataplaneBankUrl(bankId, `${suffix}${query ? `?${query}` : ""}`), {
       method,
-      headers: getDataplaneHeaders(),
+      headers: { ...getDataplaneHeaders(), "Content-Type": "application/json" },
+      body: method === "GET" ? undefined : await request.text(),
     });
     const data = await response.json();
     if (!response.ok) {

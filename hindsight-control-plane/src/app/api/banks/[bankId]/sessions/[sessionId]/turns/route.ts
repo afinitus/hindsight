@@ -7,7 +7,7 @@ export async function GET(request: Request, { params }: Params) {
   return proxySessionRequest(
     request,
     bankId,
-    `/sessions/${encodeURIComponent(sessionId)}/transcript`,
+    `/sessions/${encodeURIComponent(sessionId)}/turns`,
     "GET",
     "get"
   );

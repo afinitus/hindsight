@@ -2284,6 +2284,8 @@
       "sessions": {
         "list": "세션 목록을 불러오지 못했습니다",
         "get": "세션을 불러오지 못했습니다",
+        "search": "세션을 검색하지 못했습니다",
+        "update": "세션을 업데이트하지 못했습니다",
         "close": "세션을 닫지 못했습니다"
       }
     }
@@ -2946,7 +2948,6 @@
     "retainOff": "저장 안 함",
     "retainOffHint": "저장 꺼짐: 클라이언트가 retain off로 이 세션을 만들었습니다",
     "retainTurns": "몇 턴마다, 그리고 유휴 시 저장",
-    "retainIdle": "세션이 유휴 상태가 되면 저장",
     "pollError": "실시간 업데이트 일시 중지, 다시 시도 중: {message}",
     "request": "현재 요청",
     "noRequest": "아직 요청이 없습니다.",
@@ -2987,7 +2988,6 @@
     "pipelineTitle": "Hindsight가 이 세션을 따라간 방식",
     "stageSkipped": "{count}건 건너뜀, 이유",
     "savingTitle": "기억에 저장",
-    "saveOnlyIdle": "세션이 유휴 상태가 될 때만 저장합니다.",
     "nextSave": "{count, plural, =0 {이번 턴이 끝나면 다음 저장.} other {#턴 더 지나면 다음 저장.}}",
     "savingHint": "오간 말과 도구 호출당 한 줄(출력은 제외)이 세션 문서에 들어갑니다.",
     "roleUser": "사용자",

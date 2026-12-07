@@ -2284,6 +2284,8 @@
       "sessions": {
         "list": "无法列出会话",
         "get": "无法获取会话",
+        "search": "搜索会话失败",
+        "update": "更新会话失败",
         "close": "无法关闭会话"
       }
     }
@@ -2946,7 +2948,6 @@
     "retainOff": "不保存",
     "retainOffHint": "保存已关闭：客户端以 retain off 创建了此会话",
     "retainTurns": "每隔几轮及空闲时保存",
-    "retainIdle": "会话空闲后保存",
     "pollError": "实时更新已暂停,正在重试:{message}",
     "request": "当前请求",
     "noRequest": "还没有请求。",
@@ -2987,7 +2988,6 @@
     "pipelineTitle": "Hindsight 如何跟进这个会话",
     "stageSkipped": "跳过 {count} 次，原因",
     "savingTitle": "保存到记忆",
-    "saveOnlyIdle": "仅在会话空闲时保存。",
     "nextSave": "{count, plural, =0 {本轮结束时下次保存。} other {再过 # 轮下次保存。}}",
     "savingHint": "说过的话以及每次工具调用一行（从不含输出）会写入会话的文档。",
     "roleUser": "用户",

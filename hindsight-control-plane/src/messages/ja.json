@@ -2284,6 +2284,8 @@
       "sessions": {
         "list": "セッションの一覧を取得できませんでした",
         "get": "セッションを取得できませんでした",
+        "search": "セッションを検索できませんでした",
+        "update": "セッションを更新できませんでした",
         "close": "セッションを閉じられませんでした"
       }
     }
@@ -2946,7 +2948,6 @@
     "retainOff": "保存しない",
     "retainOffHint": "保存はオフ: クライアントが retain off でこのセッションを作成しました",
     "retainTurns": "数ターンごととアイドル時に保存",
-    "retainIdle": "セッションがアイドルになったら保存",
     "pollError": "ライブ更新を一時停止中、再試行しています: {message}",
     "request": "現在のリクエスト",
     "noRequest": "まだリクエストはありません。",
@@ -2987,7 +2988,6 @@
     "pipelineTitle": "Hindsight がこのセッションをどう追ったか",
     "stageSkipped": "{count} 件スキップ（理由）",
     "savingTitle": "記憶への保存",
-    "saveOnlyIdle": "セッションがアイドルになったときだけ保存します。",
     "nextSave": "{count, plural, =0 {このターンの終わりに次の保存。} other {あと # ターンで次の保存。}}",
     "savingHint": "発言とツール呼び出しごとの 1 行（出力は含まない）がセッションのドキュメントに入ります。",
     "roleUser": "ユーザー",
