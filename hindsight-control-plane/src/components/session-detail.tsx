@@ -1510,7 +1510,9 @@ function TurnRow({
           ) : (
             <Wrench className="h-3 w-3 shrink-0" />
           )}
-          <span className="shrink-0 font-medium">{toolName ?? t("toolOutput")}</span>
+          <span className="max-w-[40%] shrink-0 truncate font-medium">
+            {toolName ?? t("toolOutput")}
+          </span>
           <span className="min-w-0 flex-1 truncate font-mono">{first}</span>
           {time}
         </button>
@@ -1559,7 +1561,7 @@ function ToolChips({
             className="inline-flex min-w-0 max-w-full items-center gap-1 rounded border border-border/60 bg-background px-1.5 py-0.5 text-xs"
           >
             <Wrench className="h-3 w-3 shrink-0 text-muted-foreground" />
-            <span className="shrink-0 font-medium">{chip.tool}</span>
+            <span className="max-w-[40%] shrink-0 truncate font-medium">{chip.tool}</span>
             {chip.target && (
               <span className="min-w-0 truncate font-mono text-muted-foreground">
                 {chip.target}
@@ -1651,7 +1653,10 @@ function CheckRow({
       <span className="shrink-0 text-muted-foreground">{triggerLabel(t, check.trigger)}</span>
       <span className="min-w-0 flex-1 truncate font-mono">{check.moment}</span>
       <span
-        className={cn("shrink-0 font-medium", head === "error" && "text-red-600 dark:text-red-400")}
+        className={cn(
+          "max-w-[45%] shrink-0 truncate font-medium",
+          head === "error" && "text-red-600 dark:text-red-400"
+        )}
       >
         {outcomeHead(check.outcome) === "skipped"
           ? t("outcome.skipped")
