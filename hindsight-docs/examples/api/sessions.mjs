@@ -26,7 +26,7 @@ const { data: appended } = await sdk.appendSessionEvents({
     client: apiClient,
     path: { bank_id: 'my-bank', session_id: sessionId },
     body: {
-        session: { live: true, retain: 'turns' },
+        session: { thoughts: true, document: true },
         messages: [
             { id: '1', role: 'user', content: 'Half cents round the wrong way.' },
             {
@@ -83,16 +83,17 @@ for (const note of s.notes) {
 }
 // [/docs:sessions-get]
 
-// [docs:sessions-transcript]
-// The conversation as saved: what the user and the assistant said, and one `action` line per
-// tool call (never its output). Newest first; `saved` is false for lines not saved yet.
-const { data: page } = await sdk.getSessionTranscript({
+// [docs:sessions-turns]
+// The turns in order, each typed by its role: what was said, the tools the assistant called,
+// and each tool's output. Read on from the last seq + 1 while `more` is true.
+const { data: page } = await sdk.listSessionTurns({
     client: apiClient,
     path: { bank_id: 'my-bank', session_id: sessionId },
-    query: { limit: 200, offset: 0 },
+    query: { from_seq: 1, limit: 100 },
 });
-for (const line of [...page.items].reverse()) {
-    console.log(`${line.role}: ${line.content}`, line.saved ? '' : '(not saved yet)');
+for (const turn of page.items) {
+    const calls = turn.role === 'assistant' ? (turn.tool_calls ?? []).map((c) => c.function.name) : [];
+    console.log(turn.seq, turn.role, turn.content, calls);
 }
 
 // Why each moment did or did not get a note: the latest checks, and the steps behind each note.
@@ -109,7 +110,30 @@ for (const note of detail.notes) {
         console.log(`  ${step.kind} (${step.ms}ms): ${step.detail}`);
     }
 }
-// [/docs:sessions-transcript]
+// [/docs:sessions-turns]
+
+// [docs:sessions-search]
+// The turns of the bank's sessions whose words match, best first, with the words around each
+// match. Filter by session, by time (`from` / `to`) and by role.
+const { data: found } = await sdk.searchSessions({
+    client: apiClient,
+    path: { bank_id: 'my-bank' },
+    query: { q: 'half cents rounding', role: 'user', limit: 25 },
+});
+for (const hit of found.hits) {
+    console.log(hit.session_id, hit.seq, hit.role, hit.snippet);
+}
+// [/docs:sessions-search]
+
+// [docs:sessions-update]
+// Change a session's flags later: here, stop the thoughts and keep saving the conversation.
+const { data: updated } = await sdk.updateSession({
+    client: apiClient,
+    path: { bank_id: 'my-bank', session_id: sessionId },
+    body: { thoughts: false },
+});
+console.log(updated.document, updated.thoughts, updated.drop_saved_turns, updated.index_tool_output);
+// [/docs:sessions-update]
 
 // [docs:sessions-list]
 const { data: sessions } = await sdk.listSessions({

@@ -25,7 +25,7 @@ EOF
 # [docs:sessions-append]
 # One message from the flags; --id makes a retry store nothing twice. The first append creates the session.
 hindsight session append my-bank "$SESSION_ID" --id 1 --role user --text "Half cents round the wrong way." \
-  --live --retain turns
+  --thoughts true
 
 # Several messages at once (tool calls too), from a JSON array of OpenAI-style messages.
 hindsight session append my-bank "$SESSION_ID" --messages-file "$MESSAGES_FILE"
@@ -49,13 +49,25 @@ hindsight session append my-bank "$SESSION_ID" --id 4 --role assistant --text "F
 hindsight session get my-bank "$SESSION_ID"
 # [/docs:sessions-get]
 
-# [docs:sessions-transcript]
-# The conversation as saved, oldest first: one line per message, one per tool call.
-hindsight session transcript my-bank "$SESSION_ID" --limit 200
+# [docs:sessions-turns]
+# The turns in order: what was said, the tools called, and each tool's output.
+hindsight session turns my-bank "$SESSION_ID" --from-seq 1 --limit 100
 
 # The latest checks, and each note's moment and gate score; --trace adds the steps behind each note.
 hindsight session get my-bank "$SESSION_ID" --trace
-# [/docs:sessions-transcript]
+# [/docs:sessions-turns]
+
+
+# [docs:sessions-search]
+# The turns of the bank's sessions whose words match, best first (--session, --from, --to, --role filter).
+hindsight session search my-bank "half cents rounding" --role user --limit 25
+# [/docs:sessions-search]
+
+
+# [docs:sessions-update]
+# Change a session's flags later: here, stop the thoughts and keep saving the conversation.
+hindsight session update my-bank "$SESSION_ID" --thoughts false
+# [/docs:sessions-update]
 
 
 # [docs:sessions-list]

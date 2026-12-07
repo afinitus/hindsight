@@ -2,9 +2,9 @@
 # Live sessions
 
 A **live session** is one conversation that your client streams into a bank while it happens: a
-coding agent's run, a support chat, an assistant's day. Hindsight saves it into memory every few
-turns and, with `live` on, follows it and sends notes back when memory
-holds something the agent must hear right now.
+coding agent's run, a support chat, an assistant's day. Hindsight keeps every turn of it, so you can
+read it back and search it; saves it into memory every few turns; and, with `thoughts` on, follows it
+and sends notes back when memory holds something the agent must hear right now.
 
 It turns retain and reflect into a three-way conversation: the user, your agent, and Hindsight
 following along.
@@ -41,23 +41,25 @@ Make sure you've completed the [Quick Start](./quickstart.md) to install the cli
 Your client does one thing: after something happens, it sends the new messages.
 
 - **Append.** `POST /v1/default/banks/{bank_id}/sessions/{session_id}/events` with the messages since
-  your last append. The first append creates the session. The response comes back in milliseconds
-  and carries any notes waiting for you.
-- **Follow.** With `live` on, each moment worth a look (a new request, a plan, a command that changes
+  your last append. The first append creates the session. Each message is stored as a **turn**,
+  numbered by `seq` (1, 2, 3, ...) in the session, tool outputs included. The response comes back in
+  milliseconds and carries any notes waiting for you.
+- **Follow.** With `thoughts` on, each moment worth a look (a new request, a plan, a command that changes
   things, a file edit, a failure) queues one memory check in the background. Your append never waits
   for it. A check runs one [reflect](./reflect.md) with `abstain`: most moments end silently, and a note is
   written only when memory records a decision the moment does not state or goes against. When a
   [decision model](../configuration.md#decision-model) is set, a written note is sent only if it judges
   the note worth interrupting the agent for.
-- **Save.** Every few turns (`HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS`, 10 by default; and every 300
-  lines of a turn that keeps going), and when the session goes idle, the new turns are appended to the
-  session's document, and memories are extracted from it like from any [retained](./retain.md) document.
+- **Save.** With `document` on, every few turns (`HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS`, 10 by
+  default; and every 600 turns of a turn that keeps going), and when the session goes idle, the new
+  turns are appended to the session's document, and memories are extracted from it like from any
+  [retained](./retain.md) document. Thoughts do not need the document: they read the bank's memories.
   There is no "close": a session is idle once it has been quiet for a while (10 minutes by default),
   so a client that finishes and a client that crashes mid-turn end the same way, with nothing lost.
 - **Read.** `GET .../sessions/{session_id}` returns the session: its counts, the request and files
   the checks read, how the checks ended, and every note with what the agent said it did with it.
-  The control plane's **Sessions** view shows the same. The session keeps no log of your messages:
-  tool output and code are never stored.
+  `GET .../sessions/{session_id}/turns` reads its turns, and `GET .../sessions/search` finds turns
+  across the bank's sessions by their words. The control plane's **Sessions** view shows the same.
 
 ### Safe to retry, any server
 
@@ -83,7 +85,7 @@ r = await client.sessions.append_session_events(
     "my-bank",
     session_id,
     SessionAppendRequest.from_dict({
-        "session": {"live": True, "retain": "turns"},
+        "session": {"thoughts": True, "document": True},
         "messages": [
             {"id": "1", "role": "user", "content": "Half cents round the wrong way."},
             {"id": "2", "role": "assistant", "tool_calls": [{
@@ -107,7 +109,7 @@ const { data: appended } = await sdk.appendSessionEvents({
     client: apiClient,
     path: { bank_id: 'my-bank', session_id: sessionId },
     body: {
-        session: { live: true, retain: 'turns' },
+        session: { thoughts: true, document: true },
         messages: [
             { id: '1', role: 'user', content: 'Half cents round the wrong way.' },
             {
@@ -127,7 +129,7 @@ console.log(appended.notes, appended.checking);
 ```bash
 # One message from the flags; --id makes a retry store nothing twice. The first append creates the session.
 hindsight session append my-bank "$SESSION_ID" --id 1 --role user --text "Half cents round the wrong way." \
-  --live --retain turns
+  --thoughts true
 
 # Several messages at once (tool calls too), from a JSON array of OpenAI-style messages.
 hindsight session append my-bank "$SESSION_ID" --messages-file "$MESSAGES_FILE"
@@ -140,8 +142,8 @@ hindsight session append my-bank "$SESSION_ID" --messages-file "$MESSAGES_FILE"
 // keeps already, each with your own id: sending one again (a retry after a lost response)
 // stores nothing twice. The first append creates the session.
 opts := hindsight.NewSessionOptions()
-opts.SetLive(true)
-opts.SetRetain("turns")
+opts.SetThoughts(true)
+opts.SetDocument(true)
 
 text := func(s string) hindsight.Content1 { return hindsight.Content1{String: &s} }
 ask := hindsight.NewSessionMessage("1", "user")
@@ -188,12 +190,16 @@ Hindsight recognizes tools by what their names say, whichever agent named them: 
 ### Session options
 
 Sent with an append (`session`), applied when the append creates the session; later appends that
-carry options update what they set.
+carry options update what they set. The four flags can also be changed later
+([below](#changing-a-sessions-flags)); unset, a new session takes the bank's `session_*`
+[config](../configuration.md#sessions).
 
 | Option | Meaning | Default |
 |---|---|---|
-| `live` | Hindsight follows the session and may send notes back; off, the session is only saved | `false` |
-| `retain` | When the conversation is saved: `turns` (every `HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS` turn ends, every 300 lines of a turn that keeps going, and when idle), `idle` (only when idle: one extraction for the whole session), or `off` | `turns` |
+| `document` | Save the conversation into its document, where memories are extracted (every `HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS` turn ends, and when idle) | `true` |
+| `thoughts` | Hindsight follows the session and may send notes back. Works without `document` | `false` |
+| `drop_saved_turns` | Delete the turns once they are saved into the document, for a client that only wants the memories | `false` |
+| `index_tool_output` | Make tool outputs searchable. Off, they are still stored and read back, only not searched | `true` |
 | `document_id` | The document it is saved into; fixed once the session exists | `session:<session_id>` |
 | `metadata` | Labels, copied onto the saved document. `harness` names the client (e.g. `claude-code`) and the Control Plane shows its logo | — |
 | `tags`, `context`, `strategy`, `observation_scopes` | Passed to the save's retain, as on [retain](./retain.md) | the bank's |
@@ -336,9 +342,10 @@ if _, _, err := client.SessionsAPI.AppendSessionEvents(ctx, "my-bank", sessionID
 }
 ```
 
-What is saved: what the user and the assistant said, and one short line per tool call (the tool and
-its main target, such as `Edit pay/rounding.py`). Tool output and `state` snapshots are not saved.
-Each save appends to the document, so its memories are extracted from the new turns only.
+What is saved into the document: what the user and the assistant said, and one short line per tool
+call (the tool and its main target, such as `Edit pay/rounding.py`). Tool output and `state`
+snapshots stay out of the document (the turns keep tool output). Each save appends the turns after
+the last saved one, so its memories are extracted from the new turns only.
 
 ## Reading a session
 
@@ -394,8 +401,9 @@ for _, note := range s.Notes {
 }
 ```
 
-Besides the counts of the list (`message_count`, `check_count`, `note_count`, `credit_count`,
-`dismissed_count`, `saved_turns`, `unsaved_turns`), a session has:
+Besides its flags (`document`, `thoughts`, `drop_saved_turns`, `index_tool_output`) and the counts
+of the list (`message_count`, `check_count`, `note_count`, `credit_count`, `dismissed_count`,
+`turn_count`, `saved_turns`, `unsaved_turns`), a session has:
 
 - `request`: the user's latest request, as the checks read it.
 - `files`: the files the work changed so far, from your latest `state`.
@@ -403,7 +411,8 @@ Besides the counts of the list (`message_count`, `check_count`, `note_count`, `c
   decision model held the note back), `repeat` (the memory was already told), `error`, and
   `skipped: <why>`.
 - `notes`, oldest first: each note's `seq`, `number`, `text`, `trigger` (what it answered: `task`,
-  `plan`, `command`, `edit` or `failure`), the `memory_ids` it used, its `source`, when it was written
+  `plan`, `command`, `edit` or `failure`), the `turn_seq` of the turn that made the moment, the
+  `memory_ids` it used, its `source`, when it was written
   (`created_at`) and first handed to your client (`handed_at`), and the agent's `feedback`: a `verdict`
   (`used`, `not_needed`, `wrong`) and the agent's own `reason`. Each note also has its `moment` (the
   request, command or file it answered), its `gate` (the decision model's probability of sending
@@ -411,34 +420,47 @@ Besides the counts of the list (`message_count`, `check_count`, `note_count`, `c
   with it, the `search_queries`, the `steps` it took (`kind`, `ms`, `detail`), the `memories` it
   read (`id`, `text`), its `answer`, the `quote_score`, and how long reflect and the gate took
   (`reflect_ms`, `gate_ms`).
-- `recent_checks`, oldest first: the latest 100 checks, each with when it ran (`at`), its `trigger`,
+- `recent_checks`, oldest first: the latest 200 checks, each with when it ran (`at`), the `turn_seq`
+  of the turn that made the moment (read the turns around it), its `trigger`,
   its `moment`, its `outcome`, its `gate` score, how long it took (`ms`), and the `note_number` it
   wrote, if any.
 - `turns_since_save` and `save_every_turns`: how many ended turns are waiting, and how many make a
-  save (`retain: turns`).
+  save (with `document` on).
 
-### Transcript and why a note came
+### Turns and why a note came
 
-`GET .../sessions/{session_id}/transcript` returns the conversation as saved: the user's and the
-assistant's text, and one `action` line per tool call (never its output). It reads the session's
-document plus the lines not saved yet (`saved: false`). Lines come newest first, paged with `limit`
-(default 200, at most 1000) and `offset`; `total` counts them all.
+`GET .../sessions/{session_id}/turns` returns the session's turns in `seq` order, from `from_seq`
+(default 1) to `to_seq`, at most `limit` (default 100, at most 1000); `more` says turns follow. Each
+turn has its `seq`, your message `id`, when the server got it (`at`) and its `content`, typed by its
+`role`:
+
+| `role` | Also has |
+|---|---|
+| `user` | — |
+| `assistant` | `tool_calls`: `[{id, type, function: {name, arguments}}]` |
+| `tool` | `tool_call_id`, `is_error`; `content` is the tool's output |
+
+A check and a note carry the `turn_seq` of the turn that made their moment: read the turns around
+it to see what was happening. Turns a save deleted (`drop_saved_turns`) are not there.
 
 ### Python
 
 ```python
-# The conversation as saved: what the user and the assistant said, and one `action` line per
-# tool call (never its output). Newest first; `saved` is false for lines not saved yet.
-page = await client.sessions.get_session_transcript("my-bank", session_id, limit=200, offset=0)
-for line in reversed(page.items):
-    print(f"{line.role}: {line.content}", "" if line.saved else "(not saved yet)")
+# The turns in order, each typed by its role: what was said, the tools the assistant called,
+# and each tool's output. Read on from the last seq + 1 while `more` is true.
+page = await client.sessions.list_session_turns("my-bank", session_id, from_seq=1, limit=100)
+for item in page.items:
+    turn = item.actual_instance
+    calls = [c.function.name for c in turn.tool_calls or []] if turn.role == "assistant" else []
+    print(turn.seq, turn.role, turn.content, calls)
 
-# Why each moment did or did not get a note: the latest checks, and the steps behind each note.
+# Why each moment did or did not get a note: the latest checks (with the seq of the turn that
+# made the moment), and the steps behind each note.
 s = await client.sessions.get_session("my-bank", session_id)
 for check in s.recent_checks:
-    print(check.at, check.trigger, check.moment, check.outcome, check.gate)
+    print(check.at, check.turn_seq, check.trigger, check.moment, check.outcome, check.gate)
 for note in s.notes:
-    print(f"#{note.number} at {note.moment!r}, gate {note.gate}")
+    print(f"#{note.number} at {note.moment!r} (turn {note.turn_seq}), gate {note.gate}")
     for step in note.trace.steps if note.trace else []:
         print(f"  {step.kind} ({step.ms}ms): {step.detail}")
 ```
@@ -446,15 +468,16 @@ for note in s.notes:
 ### Node.js
 
 ```javascript
-// The conversation as saved: what the user and the assistant said, and one `action` line per
-// tool call (never its output). Newest first; `saved` is false for lines not saved yet.
-const { data: page } = await sdk.getSessionTranscript({
+// The turns in order, each typed by its role: what was said, the tools the assistant called,
+// and each tool's output. Read on from the last seq + 1 while `more` is true.
+const { data: page } = await sdk.listSessionTurns({
     client: apiClient,
     path: { bank_id: 'my-bank', session_id: sessionId },
-    query: { limit: 200, offset: 0 },
+    query: { from_seq: 1, limit: 100 },
 });
-for (const line of [...page.items].reverse()) {
-    console.log(`${line.role}: ${line.content}`, line.saved ? '' : '(not saved yet)');
+for (const turn of page.items) {
+    const calls = turn.role === 'assistant' ? (turn.tool_calls ?? []).map((c) => c.function.name) : [];
+    console.log(turn.seq, turn.role, turn.content, calls);
 }
 
 // Why each moment did or did not get a note: the latest checks, and the steps behind each note.
@@ -476,8 +499,8 @@ for (const note of detail.notes) {
 ### CLI
 
 ```bash
-# The conversation as saved, oldest first: one line per message, one per tool call.
-hindsight session transcript my-bank "$SESSION_ID" --limit 200
+# The turns in order: what was said, the tools called, and each tool's output.
+hindsight session turns my-bank "$SESSION_ID" --from-seq 1 --limit 100
 
 # The latest checks, and each note's moment and gate score; --trace adds the steps behind each note.
 hindsight session get my-bank "$SESSION_ID" --trace
@@ -486,16 +509,22 @@ hindsight session get my-bank "$SESSION_ID" --trace
 ### Go
 
 ```go
-// The conversation as saved: what the user and the assistant said, and one `action` line per
-// tool call (never its output). Newest first; `Saved` is false for lines not saved yet.
-page, _, err := client.SessionsAPI.GetSessionTranscript(ctx, "my-bank", sessionID).
-	Limit(200).Offset(0).Execute()
+// The turns in order, each typed by its role: what was said, the tools the assistant called,
+// and each tool's output. Read on from the last seq + 1 while More is true.
+page, _, err := client.SessionsAPI.ListSessionTurns(ctx, "my-bank", sessionID).
+	FromSeq(1).Limit(100).Execute()
 if err != nil {
-	log.Fatalf("transcript: %v", err)
+	log.Fatalf("turns: %v", err)
 }
-for i := len(page.Items) - 1; i >= 0; i-- {
-	line := page.Items[i]
-	fmt.Printf("%s: %s (saved: %t)\n", line.Role, line.Content, line.Saved)
+for _, item := range page.Items {
+	switch {
+	case item.UserTurn != nil:
+		fmt.Println(item.UserTurn.Seq, "user:", item.UserTurn.GetContent())
+	case item.AssistantTurn != nil:
+		fmt.Println(item.AssistantTurn.Seq, "assistant:", item.AssistantTurn.GetContent(), len(item.AssistantTurn.ToolCalls), "tool calls")
+	case item.ToolTurn != nil:
+		fmt.Println(item.ToolTurn.Seq, "tool:", item.ToolTurn.GetContent())
+	}
 }
 
 // Why each moment did or did not get a note: the latest checks, and the steps behind each note.
@@ -514,6 +543,110 @@ for _, note := range detail.Notes {
 		}
 	}
 }
+```
+
+## Searching sessions
+
+`GET .../sessions/search?q=...` finds the turns of the bank's sessions whose words match, best
+first: BM25 on the server's [text-search backend](../configuration.md), the same index code as
+memory recall. Text only, no embeddings. Filters: `session_ids` (repeat it), `from` and `to` (the
+turn's time), `role` (`user` or `assistant`). Each hit has its `session_id`, `seq`, `role`, `at`, a
+`snippet` (the words around the match) and a `score` (higher is better, within one search); `more`
+says more turns matched than `limit` (default 25, at most 100). Tool outputs are searched too,
+unless the session has `index_tool_output` off.
+
+### Python
+
+```python
+# The turns of the bank's sessions whose words match, best first, with the words around each
+# match. Filter by session, by time (`var_from` / `to`) and by role.
+found = await client.sessions.search_sessions("my-bank", q="half cents rounding", role="user", limit=25)
+for hit in found.hits:
+    print(hit.session_id, hit.seq, hit.role, hit.snippet)
+```
+
+### Node.js
+
+```javascript
+// The turns of the bank's sessions whose words match, best first, with the words around each
+// match. Filter by session, by time (`from` / `to`) and by role.
+const { data: found } = await sdk.searchSessions({
+    client: apiClient,
+    path: { bank_id: 'my-bank' },
+    query: { q: 'half cents rounding', role: 'user', limit: 25 },
+});
+for (const hit of found.hits) {
+    console.log(hit.session_id, hit.seq, hit.role, hit.snippet);
+}
+```
+
+### CLI
+
+```bash
+# The turns of the bank's sessions whose words match, best first (--session, --from, --to, --role filter).
+hindsight session search my-bank "half cents rounding" --role user --limit 25
+```
+
+### Go
+
+```go
+// The turns of the bank's sessions whose words match, best first, with the words around each
+// match. Filter by session, by time (From / To) and by role.
+found, _, err := client.SessionsAPI.SearchSessions(ctx, "my-bank").
+	Q("half cents rounding").Role("user").Limit(25).Execute()
+if err != nil {
+	log.Fatalf("search: %v", err)
+}
+for _, hit := range found.Hits {
+	fmt.Println(hit.SessionId, hit.Seq, hit.Role, hit.Snippet)
+}
+```
+
+## Changing a session's flags
+
+`PATCH .../sessions/{session_id}` with any of `document`, `thoughts`, `drop_saved_turns` and
+`index_tool_output`; the ones left out stay. It returns the session's summary. Turning `document`
+on later saves the turns kept so far; `index_tool_output` applies to the turns that come after.
+
+### Python
+
+```python
+# Change a session's flags later: here, stop the thoughts and keep saving the conversation.
+s = await client.sessions.update_session("my-bank", session_id, SessionUpdateRequest(thoughts=False))
+print(s.document, s.thoughts, s.drop_saved_turns, s.index_tool_output)
+```
+
+### Node.js
+
+```javascript
+// Change a session's flags later: here, stop the thoughts and keep saving the conversation.
+const { data: updated } = await sdk.updateSession({
+    client: apiClient,
+    path: { bank_id: 'my-bank', session_id: sessionId },
+    body: { thoughts: false },
+});
+console.log(updated.document, updated.thoughts, updated.drop_saved_turns, updated.index_tool_output);
+```
+
+### CLI
+
+```bash
+# Change a session's flags later: here, stop the thoughts and keep saving the conversation.
+hindsight session update my-bank "$SESSION_ID" --thoughts false
+```
+
+### Go
+
+```go
+// Change a session's flags later: here, stop the thoughts and keep saving the conversation.
+flags := hindsight.SessionUpdateRequest{}
+flags.SetThoughts(false)
+updated, _, err := client.SessionsAPI.UpdateSession(ctx, "my-bank", sessionID).
+	SessionUpdateRequest(flags).Execute()
+if err != nil {
+	log.Fatalf("update: %v", err)
+}
+fmt.Println(updated.Document, updated.Thoughts, updated.DropSavedTurns, updated.IndexToolOutput)
 ```
 
 ## Listing and deleting
@@ -590,7 +723,8 @@ if _, _, err := client.SessionsAPI.DeleteSession(ctx, "my-bank", sessionID).Exec
 ## Access
 
 Sessions go through the same extension hooks as other bank reads and writes
-(`append_session_events`, `delete_session`; `list_sessions`, `get_session`). A caller confined to a tag scope is refused (`403`): the checks search the
+(`append_session_events`, `update_session`, `delete_session`; `list_sessions`, `get_session` (also
+for turns), `search_sessions`). A caller confined to a tag scope is refused (`403`): the checks search the
 whole bank, so the notes could carry memories outside the caller's tags.
 
 ## Configuration
@@ -600,10 +734,12 @@ whole bank, so the notes could carry memories outside the caller's tags.
 | `HINDSIGHT_API_SESSION_CHECK_QUIET_MS` | A moment is checked once the session has been quiet this long | `1000` |
 | `HINDSIGHT_API_SESSION_CHECK_MAX_WAIT_MS` | ...or at the latest this long after the moment appeared | `3000` |
 | `HINDSIGHT_API_SESSION_IDLE_MS` | A session quiet this long is idle: its turns not saved yet are saved | `600000` |
-| `HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS` | With `retain: turns`, the conversation is saved once this many turns have ended since the last save | `10` |
+| `HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS` | With `document` on, the conversation is saved once this many turns have ended since the last save | `10` |
+| `HINDSIGHT_API_SESSION_DOCUMENT`, `_THOUGHTS`, `_DROP_SAVED_TURNS`, `_INDEX_TOOL_OUTPUT` | A new session's flags when its first append does not set them; per bank as `session_document`, ... | `true`, `false`, `false`, `true` |
 
 The checks use reflect's [decision model](../configuration.md#decision-model) when one is set: most
 moments are then settled without an LLM call, and a written note must pass it to be sent.
 
 The coding-agents plugin streams every Claude Code and Codex session into a live session (see
-[Coding Agents](../../sdks/integrations/coding-agents.md)).
+[Coding Agents](../../sdks/integrations/coding-agents.md)). Agents can also read sessions through the
+[MCP server](../mcp-server.md): `sessions_list`, `sessions_search` and `sessions_read`.

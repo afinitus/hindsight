@@ -27,8 +27,8 @@ func main() {
 	// keeps already, each with your own id: sending one again (a retry after a lost response)
 	// stores nothing twice. The first append creates the session.
 	opts := hindsight.NewSessionOptions()
-	opts.SetLive(true)
-	opts.SetRetain("turns")
+	opts.SetThoughts(true)
+	opts.SetDocument(true)
 
 	text := func(s string) hindsight.Content1 { return hindsight.Content1{String: &s} }
 	ask := hindsight.NewSessionMessage("1", "user")
@@ -101,17 +101,23 @@ func main() {
 	}
 	// [/docs:sessions-get]
 
-	// [docs:sessions-transcript]
-	// The conversation as saved: what the user and the assistant said, and one `action` line per
-	// tool call (never its output). Newest first; `Saved` is false for lines not saved yet.
-	page, _, err := client.SessionsAPI.GetSessionTranscript(ctx, "my-bank", sessionID).
-		Limit(200).Offset(0).Execute()
+	// [docs:sessions-turns]
+	// The turns in order, each typed by its role: what was said, the tools the assistant called,
+	// and each tool's output. Read on from the last seq + 1 while More is true.
+	page, _, err := client.SessionsAPI.ListSessionTurns(ctx, "my-bank", sessionID).
+		FromSeq(1).Limit(100).Execute()
 	if err != nil {
-		log.Fatalf("transcript: %v", err)
+		log.Fatalf("turns: %v", err)
 	}
-	for i := len(page.Items) - 1; i >= 0; i-- {
-		line := page.Items[i]
-		fmt.Printf("%s: %s (saved: %t)\n", line.Role, line.Content, line.Saved)
+	for _, item := range page.Items {
+		switch {
+		case item.UserTurn != nil:
+			fmt.Println(item.UserTurn.Seq, "user:", item.UserTurn.GetContent())
+		case item.AssistantTurn != nil:
+			fmt.Println(item.AssistantTurn.Seq, "assistant:", item.AssistantTurn.GetContent(), len(item.AssistantTurn.ToolCalls), "tool calls")
+		case item.ToolTurn != nil:
+			fmt.Println(item.ToolTurn.Seq, "tool:", item.ToolTurn.GetContent())
+		}
 	}
 
 	// Why each moment did or did not get a note: the latest checks, and the steps behind each note.
@@ -130,7 +136,32 @@ func main() {
 			}
 		}
 	}
-	// [/docs:sessions-transcript]
+	// [/docs:sessions-turns]
+
+	// [docs:sessions-search]
+	// The turns of the bank's sessions whose words match, best first, with the words around each
+	// match. Filter by session, by time (From / To) and by role.
+	found, _, err := client.SessionsAPI.SearchSessions(ctx, "my-bank").
+		Q("half cents rounding").Role("user").Limit(25).Execute()
+	if err != nil {
+		log.Fatalf("search: %v", err)
+	}
+	for _, hit := range found.Hits {
+		fmt.Println(hit.SessionId, hit.Seq, hit.Role, hit.Snippet)
+	}
+	// [/docs:sessions-search]
+
+	// [docs:sessions-update]
+	// Change a session's flags later: here, stop the thoughts and keep saving the conversation.
+	flags := hindsight.SessionUpdateRequest{}
+	flags.SetThoughts(false)
+	updated, _, err := client.SessionsAPI.UpdateSession(ctx, "my-bank", sessionID).
+		SessionUpdateRequest(flags).Execute()
+	if err != nil {
+		log.Fatalf("update: %v", err)
+	}
+	fmt.Println(updated.Document, updated.Thoughts, updated.DropSavedTurns, updated.IndexToolOutput)
+	// [/docs:sessions-update]
 
 	// [docs:sessions-list]
 	sessions, _, err := client.SessionsAPI.ListSessions(ctx, "my-bank").Limit(20).Execute()

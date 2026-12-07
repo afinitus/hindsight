@@ -8,7 +8,7 @@ import os
 import uuid
 
 from hindsight_client import Hindsight
-from hindsight_client_api.models import SessionAppendRequest
+from hindsight_client_api.models import SessionAppendRequest, SessionUpdateRequest
 
 HINDSIGHT_URL = os.getenv("HINDSIGHT_API_URL", "http://localhost:8888")
 
@@ -28,7 +28,7 @@ async def main() -> None:
         "my-bank",
         session_id,
         SessionAppendRequest.from_dict({
-            "session": {"live": True, "retain": "turns"},
+            "session": {"thoughts": True, "document": True},
             "messages": [
                 {"id": "1", "role": "user", "content": "Half cents round the wrong way."},
                 {"id": "2", "role": "assistant", "tool_calls": [{
@@ -78,22 +78,39 @@ async def main() -> None:
         print(f"#{note.number} [{note.trigger}] {note.text}", note.feedback.verdict if note.feedback else "-")
     # [/docs:sessions-get]
 
-    # [docs:sessions-transcript]
-    # The conversation as saved: what the user and the assistant said, and one `action` line per
-    # tool call (never its output). Newest first; `saved` is false for lines not saved yet.
-    page = await client.sessions.get_session_transcript("my-bank", session_id, limit=200, offset=0)
-    for line in reversed(page.items):
-        print(f"{line.role}: {line.content}", "" if line.saved else "(not saved yet)")
+    # [docs:sessions-turns]
+    # The turns in order, each typed by its role: what was said, the tools the assistant called,
+    # and each tool's output. Read on from the last seq + 1 while `more` is true.
+    page = await client.sessions.list_session_turns("my-bank", session_id, from_seq=1, limit=100)
+    for item in page.items:
+        turn = item.actual_instance
+        calls = [c.function.name for c in turn.tool_calls or []] if turn.role == "assistant" else []
+        print(turn.seq, turn.role, turn.content, calls)
 
-    # Why each moment did or did not get a note: the latest checks, and the steps behind each note.
+    # Why each moment did or did not get a note: the latest checks (with the seq of the turn that
+    # made the moment), and the steps behind each note.
     s = await client.sessions.get_session("my-bank", session_id)
     for check in s.recent_checks:
-        print(check.at, check.trigger, check.moment, check.outcome, check.gate)
+        print(check.at, check.turn_seq, check.trigger, check.moment, check.outcome, check.gate)
     for note in s.notes:
-        print(f"#{note.number} at {note.moment!r}, gate {note.gate}")
+        print(f"#{note.number} at {note.moment!r} (turn {note.turn_seq}), gate {note.gate}")
         for step in note.trace.steps if note.trace else []:
             print(f"  {step.kind} ({step.ms}ms): {step.detail}")
-    # [/docs:sessions-transcript]
+    # [/docs:sessions-turns]
+
+    # [docs:sessions-search]
+    # The turns of the bank's sessions whose words match, best first, with the words around each
+    # match. Filter by session, by time (`var_from` / `to`) and by role.
+    found = await client.sessions.search_sessions("my-bank", q="half cents rounding", role="user", limit=25)
+    for hit in found.hits:
+        print(hit.session_id, hit.seq, hit.role, hit.snippet)
+    # [/docs:sessions-search]
+
+    # [docs:sessions-update]
+    # Change a session's flags later: here, stop the thoughts and keep saving the conversation.
+    s = await client.sessions.update_session("my-bank", session_id, SessionUpdateRequest(thoughts=False))
+    print(s.document, s.thoughts, s.drop_saved_turns, s.index_tool_output)
+    # [/docs:sessions-update]
 
     # [docs:sessions-list]
     sessions = await client.sessions.list_sessions("my-bank", limit=20)

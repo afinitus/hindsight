@@ -3,8 +3,19 @@
 # Sessions: Memory That Speaks Up
 
 Retain, recall and reflect all wait to be called. A **session** turns that around: your client streams
-a conversation into Hindsight while it happens, and Hindsight follows it and speaks up when memory
-holds something the agent should hear right now.
+a conversation into Hindsight while it happens. Hindsight keeps it as a log of turns you can read and
+search, saves it into memory, and, with `thoughts` on, follows it and speaks up when memory holds
+something the agent should hear right now.
+
+Three flags, set per session with a bank-level default, decide what a session does:
+
+| Flag | What it does | Default |
+|---|---|---|
+| `document` | Save the conversation into its document, where memories are extracted | on |
+| `thoughts` | Follow the work and send notes back (the watcher) | off |
+| `drop_saved_turns` | Delete the turns once saved, for a client that only wants the memories | off |
+
+A fourth, `index_tool_output`, decides whether tool outputs are searchable (on by default).
 
 This page explains how a session works and why it is built this way. For the endpoints and code,
 see the [Sessions API](./api/sessions.md).
@@ -66,6 +77,11 @@ ready, so the client delivers them on its next step.
 A coding agent also sends **which files it changed**, with lines added and removed. Never the code
 itself: the session needs to know *where* the work is, not to store it.
 
+Every message is stored as a **turn**, numbered by `seq` in the session (see
+[the log](#the-log-every-turn-kept-and-searchable)). The steps 2 to 5 below are the watcher: they
+run only with `thoughts` on, and do not need `document`, as they read the bank's memories, not this
+session's.
+
 ### 2. Hindsight picks the moments worth a check
 
 Hindsight reads each message and keeps a small picture of the session: the user's current request,
@@ -123,34 +139,55 @@ feature. A note that was used changed what the agent did.
 
 ### 6. The conversation becomes memory
 
-The session collects the conversation as plain lines: what the user and the agent said, and one short
-line per tool call (the tool and its target, never its output). Every few turns (10 by default) and
-when the session goes quiet (10 minutes by default), those lines are appended to the session's
-document and extracted like any [retained](./retain.md) document. From then on, what was decided in this
-session can advise the next one.
+With `document` on, every few turns (10 by default) and when the session goes quiet (10 minutes by
+default), the turns after the last saved one are appended to the session's document as plain lines:
+what the user and the agent said, and one short line per tool call (the tool and its target, never
+its output). The document is extracted like any [retained](./retain.md) document, and its chunks are
+what a note's source quote comes from. From then on, what was decided in this session can advise
+the next one. With `drop_saved_turns`, the saved turns are then deleted from the log.
 
 There is no "close" call. A client that finishes and a client that crashes mid-turn look the same:
 the session goes quiet, and its last turns are saved either way.
 
 ---
 
-## What a session stores, and what it doesn't
+## The log: every turn kept, and searchable
 
-A session is **one database row**:
+The turns live in a **turn store** of their own, behind a small interface (append, read a range,
+search, delete up to a turn, delete a session), so another engine can hold them. The default is one
+Postgres table, `session_turns`, one row per message:
 
-- the turns not saved yet. A save moves them into the document and drops them from the row, so the row
-  stays small however long the session runs;
+- a few fixed columns: bank, session, `seq`, role, time;
+- `text`: the searchable words (what was said, or a tool's output), indexed on the server's
+  [text-search backend](./configuration.md) exactly like the knowledge-bank passages (native `tsvector`,
+  pg_search, pg_textsearch, pgroonga or VectorChord), and switched with them;
+- `data`: the rest of the message (your id, the tool calls, the call a tool output answers). A tool
+  output with `index_tool_output` off is kept here instead of in `text`, so it is read back but in no
+  index. Nothing is stored twice.
+
+Reading is by `seq`: a check or a note carries the `seq` of the turn that made its moment, so the
+turns around it show what was happening. Search ranks the bank's turns by BM25, filtered by session,
+time and role, and returns the words around each match. Agents reach the same through the
+[MCP server](./mcp-server.md): `sessions_list`, `sessions_search`, `sessions_read`.
+
+## What the session row stores
+
+Besides its turns, a session is **one database row**:
+
+- its flags, and where the save is: the last turn stored (`last_seq`) and the last one saved
+  (`saved_seq`). A save reads the turns between the two from the turn store;
 - the ids of the latest messages, so a retried send stores nothing twice;
 - the watcher's picture of the work (request, last steps, files changed, what it already said);
 - the notes, each with the agent's verdict and the steps that made it (the searches reflect ran, the
   memories it read, the decision model's score);
-- a short record of the latest 100 checks: when, what for, how each ended;
+- a short record of the latest 200 checks: when, what for, which turn, how each ended;
 - counters: messages, checks and how each ended, notes used and dismissed.
 
-It keeps **no log**: no tool output, no code, and nothing older than the latest 100 checks. An earlier design kept every
-event in its own table. It grew to 1.4 GB in six weeks on one machine, two thirds of it snapshots of
-code changes that only the UI read, and the UI could no longer open a long session. Everything the
-session needs to work is in the row; everything worth keeping for the long run is in the document.
+The row keeps no log. An earlier design kept every event, diffs included, in a table: it grew to
+1.4 GB in six weeks on one machine, two thirds of it snapshots of code changes that only the UI
+read, and the UI could no longer open a long session. Then the row buffered only the lines its next
+save would write, and the conversation could be read back only from the document. The turn table
+keeps each message once, with no diffs, and replaced that buffer.
 
 ---
 
@@ -161,7 +198,7 @@ session needs to work is in the row; everything worth keeping for the long run i
 - **Retries are free.** Each message has the client's own id; a message seen before is skipped. The
   client acknowledges the last note it delivered, and the server keeps the highest acknowledgement it
   ever got, so a client that lost its state is not handed every old note again.
-- **A save never writes a turn twice.** Before saving, the session records how many lines the save
+- **A save never writes a turn twice.** Before saving, the session records the last turn the save
   covers and the operation id it will use. A retried save reuses both, and the server turns a repeated
   operation id into a no-op.
 - **Background work is queued, never threaded.** Checks, saves and the idle timer are async operations
@@ -193,5 +230,5 @@ It does not help a one-shot question in a fresh conversation: there is no work t
 [reflect](./reflect.md) or [recall](./retrieval.md) there. The two combine well: look up what the task needs
 at the start, and let the session catch what only shows up later.
 
-Today the coding-agents integration uses sessions on Claude Code and Codex, opt-in with
+Today the coding-agents integration uses sessions on Claude Code and Codex; thoughts are opt-in with
 `autoInject: "live"`.
