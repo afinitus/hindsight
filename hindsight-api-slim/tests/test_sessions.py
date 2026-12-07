@@ -1486,3 +1486,37 @@ async def test_mcp_session_tools_list_search_and_read_within_hatchery_limits(mem
     assert read["turns"][1]["truncated"] and len(read["turns"][1]["content"]) < 32768
     assert read["turns"][2]["content"] == "The deploy waits on the cache warmup."
     assert "not found" in (await call("sessions_read", session_id="nope"))["error"]
+
+
+async def test_a_long_turn_is_indexed_by_its_first_and_last_4kb(memory, request_context):
+    """The cap keeps the index small and ranking fast (_text_search.session_turns_indexed_text): a word
+    only in the middle of a long tool output is not found, its head and tail are, and the turn reads
+    back whole."""
+    bank, s = _bank(), memory.sessions
+    output = "headword " + "filler " * 2000 + "middleword " + "filler " * 2000 + "tailword"
+    tool = {"id": "1", "role": "tool", "kind": "tool_result", "call_id": "c", "text": output}
+    await s.append(bank, "s1", _req(tool), request_context=request_context)
+
+    async def seqs(q: str) -> list[int]:
+        found = await s.search(bank, TurnSearch(query=q, limit=5), request_context=request_context)
+        return [h.seq for h in found.hits]
+
+    assert await seqs("headword") == [1] and await seqs("tailword") == [1]
+    assert await seqs("middleword") == []
+    assert await _turns(memory, bank, "s1", request_context) == [("tool", output)]
+
+
+async def test_the_native_turn_index_is_bank_scoped_with_no_pending_list(memory):
+    """GIN over (bank_id, search_vector) with btree_gin, fastupdate off: see
+    _text_search.create_session_turns_native_index for why."""
+    from hindsight_api.config import get_config
+
+    if get_config().text_search_extension != "native":
+        pytest.skip("the native index only")
+    backend = await memory._get_backend()
+    async with backend.acquire() as conn:
+        indexdef = await conn.fetchval(
+            "SELECT indexdef FROM pg_indexes WHERE indexname = 'idx_session_turns_text_search' "
+            "AND schemaname = current_schema()"
+        )
+    assert "USING gin (bank_id, search_vector)" in indexdef and "fastupdate=off" in indexdef

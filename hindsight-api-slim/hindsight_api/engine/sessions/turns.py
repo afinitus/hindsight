@@ -21,7 +21,7 @@ from typing import Any, Literal
 
 from pydantic import TypeAdapter
 
-from ..._text_search import text_search_index_name
+from ..._text_search import session_turns_indexed_text, text_search_index_name
 from ...config import get_config
 from ..db.ops_postgresql import pg_search_vector_expr
 from ..db_utils import acquire_with_retry, as_connection
@@ -88,11 +88,18 @@ class TurnStore(ABC):
 def _search_vector_sql(text_sql: str) -> str | None:
     """What a turn's ``search_vector`` is written as on the configured backend, or None where nothing is
     written (pg_textsearch and pgroonga index ``text`` itself; pg_search's column is generated). The
-    same 'simple' words as the knowledge passages (knowledge/store.py)."""
+    same 'simple' words as the knowledge passages (knowledge/store.py), over the capped text
+    (``session_turns_indexed_text``: a long turn's first and last 4 KB).
+
+    Stored, not an expression index: ranking then reads the vector instead of recomputing it for every
+    match, which measured 45x slower at 1M turns."""
     config = get_config()
+    capped = session_turns_indexed_text(text_sql)
     if config.text_search_extension == "native":
-        return f"to_tsvector('simple', coalesce({text_sql}, ''))"
-    return pg_search_vector_expr(config, text_col=text_sql, context_col=None, signals_col=None, native_inline=False)
+        return f"to_tsvector('simple', {capped})"
+    return pg_search_vector_expr(
+        config, text_col=f"({capped})", context_col=None, signals_col=None, native_inline=False
+    )
 
 
 @dataclass
@@ -132,7 +139,8 @@ class PostgresTurnStore(TurnStore):
         columns = "bank_id, session_id, seq, role, created_at, text, data"
         values = "$1, $2, $3, $4, $5, $6, $7::jsonb"
         # Oracle has no search_vector: its Oracle Text index reads ``text`` itself.
-        vector = None if conn.backend_type == "oracle" else _search_vector_sql("$6")
+        # Typed: the capped-text expression names the bind three times, and octet_length is overloaded.
+        vector = None if conn.backend_type == "oracle" else _search_vector_sql("$6::text")
         if vector:
             columns += ", search_vector"
             values += f", {vector}"
@@ -208,10 +216,12 @@ class PostgresTurnStore(TurnStore):
             if backend_type == "oracle":
                 snippet = f"DBMS_LOB.SUBSTR(t.text, {_SNIPPET_CHARS}, 1)"
             else:
-                # Whatever the backend matched with, the snippet is cut around the query's plain words.
+                # Whatever the backend matched with, the snippet is cut around the query's plain words, from
+                # the indexed (capped) text: the words a hit can come from, and cutting from the whole
+                # text cost +170 ms p50 on long tool outputs.
                 args.append(" | ".join(tokens))
                 snippet = (
-                    f"ts_headline('simple', t.text, to_tsquery('simple', ${len(args)}), "
+                    f"ts_headline('simple', {session_turns_indexed_text('t.text')}, to_tsquery('simple', ${len(args)}), "
                     f'\'MaxWords={_SNIPPET_WORDS}, MinWords={_SNIPPET_WORDS // 2}, StartSel="", StopSel=""\')'
                 )
             args.append(search.limit + 1)

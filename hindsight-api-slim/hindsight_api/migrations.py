@@ -42,7 +42,12 @@ from ._pg_extensions import (
     relocate_extension_to_public,
 )
 from ._pg_search import normalize_pg_search_tokenizer, pg_search_bm25_columns
-from ._text_search import SINGLE_TEXT_TABLES, mental_models_text_document, text_search_index_name
+from ._text_search import (
+    SINGLE_TEXT_TABLES,
+    create_session_turns_native_index,
+    mental_models_text_document,
+    text_search_index_name,
+)
 from ._vector_index import (
     bootstrap_extension,
     configured_vector_extension,
@@ -1206,6 +1211,9 @@ def _create_text_search_index(
     """
     index_name = text_search_index_name(table_name)
     single = table_name in SINGLE_TEXT_TABLES
+    # pg_textsearch, pgroonga and pg_search index session turns' whole ``text``, not the capped part
+    # native and vchord index (_text_search.session_turns_indexed_text): capping them means an
+    # expression index whose expression every query repeats, and the cap was measured on native only.
     if single and text_search_extension == "pg_textsearch":
         conn.execute(
             text(
@@ -1291,6 +1299,8 @@ def _create_text_search_index(
                 WITH (key_field='id')
             """)
         )
+    elif table_name == "session_turns":  # native, the same index the migration builds
+        create_session_turns_native_index(conn, f"{schema_name}.")
     else:  # native
         logger.info(f"Creating GIN index on {table_name}")
         conn.execute(
