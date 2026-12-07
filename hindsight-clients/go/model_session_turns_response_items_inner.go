@@ -12,7 +12,6 @@ package hindsight
 
 import (
 	"encoding/json"
-	"gopkg.in/validator.v2"
 	"fmt"
 )
 
@@ -21,8 +20,6 @@ type SessionTurnsResponseItemsInner struct {
 	AssistantTurn *AssistantTurn
 	ToolTurn *ToolTurn
 	UserTurn *UserTurn
-	// Raw holds a shape added on the server after this client was built.
-	Raw *json.RawMessage
 }
 
 // AssistantTurnAsSessionTurnsResponseItemsInner is a convenience function that returns AssistantTurn wrapped in SessionTurnsResponseItemsInner
@@ -50,72 +47,86 @@ func UserTurnAsSessionTurnsResponseItemsInner(v *UserTurn) SessionTurnsResponseI
 // Unmarshal JSON data into one of the pointers in the struct
 func (dst *SessionTurnsResponseItemsInner) UnmarshalJSON(data []byte) error {
 	var err error
-	match := 0
-	// try to unmarshal data into AssistantTurn
-	err = newStrictDecoder(data).Decode(&dst.AssistantTurn)
-	if err == nil {
-		jsonAssistantTurn, _ := json.Marshal(dst.AssistantTurn)
-		if string(jsonAssistantTurn) == "{}" { // empty struct
+	// use discriminator value to speed up the lookup
+	var jsonDict map[string]interface{}
+	err = newStrictDecoder(data).Decode(&jsonDict)
+	if err != nil {
+		return fmt.Errorf("failed to unmarshal JSON into map for the discriminator lookup")
+	}
+
+	// check if the discriminator value is 'assistant'
+	if jsonDict["role"] == "assistant" {
+		// try to unmarshal JSON data into AssistantTurn
+		err = json.Unmarshal(data, &dst.AssistantTurn)
+		if err == nil {
+			return nil // data stored in dst.AssistantTurn, return on the first match
+		} else {
 			dst.AssistantTurn = nil
-		} else {
-			if err = validator.Validate(dst.AssistantTurn); err != nil {
-				dst.AssistantTurn = nil
-			} else {
-				match++
-			}
+			return fmt.Errorf("failed to unmarshal SessionTurnsResponseItemsInner as AssistantTurn: %s", err.Error())
 		}
-	} else {
-		dst.AssistantTurn = nil
 	}
 
-	// try to unmarshal data into ToolTurn
-	err = newStrictDecoder(data).Decode(&dst.ToolTurn)
-	if err == nil {
-		jsonToolTurn, _ := json.Marshal(dst.ToolTurn)
-		if string(jsonToolTurn) == "{}" { // empty struct
+	// check if the discriminator value is 'tool'
+	if jsonDict["role"] == "tool" {
+		// try to unmarshal JSON data into ToolTurn
+		err = json.Unmarshal(data, &dst.ToolTurn)
+		if err == nil {
+			return nil // data stored in dst.ToolTurn, return on the first match
+		} else {
 			dst.ToolTurn = nil
-		} else {
-			if err = validator.Validate(dst.ToolTurn); err != nil {
-				dst.ToolTurn = nil
-			} else {
-				match++
-			}
+			return fmt.Errorf("failed to unmarshal SessionTurnsResponseItemsInner as ToolTurn: %s", err.Error())
 		}
-	} else {
-		dst.ToolTurn = nil
 	}
 
-	// try to unmarshal data into UserTurn
-	err = newStrictDecoder(data).Decode(&dst.UserTurn)
-	if err == nil {
-		jsonUserTurn, _ := json.Marshal(dst.UserTurn)
-		if string(jsonUserTurn) == "{}" { // empty struct
+	// check if the discriminator value is 'user'
+	if jsonDict["role"] == "user" {
+		// try to unmarshal JSON data into UserTurn
+		err = json.Unmarshal(data, &dst.UserTurn)
+		if err == nil {
+			return nil // data stored in dst.UserTurn, return on the first match
+		} else {
 			dst.UserTurn = nil
-		} else {
-			if err = validator.Validate(dst.UserTurn); err != nil {
-				dst.UserTurn = nil
-			} else {
-				match++
-			}
+			return fmt.Errorf("failed to unmarshal SessionTurnsResponseItemsInner as UserTurn: %s", err.Error())
 		}
-	} else {
-		dst.UserTurn = nil
 	}
 
-	if match > 1 { // more than 1 match
-		// reset to nil
-		dst.AssistantTurn = nil
-		dst.ToolTurn = nil
-		dst.UserTurn = nil
-
-		return fmt.Errorf("data matches more than one schema in oneOf(SessionTurnsResponseItemsInner)")
-	} else if match == 1 {
-		return nil // exactly one match
-	} else { // no match
-		raw := append(json.RawMessage(nil), data...)
-		dst.Raw = &raw
-		return nil
+	// check if the discriminator value is 'AssistantTurn'
+	if jsonDict["role"] == "AssistantTurn" {
+		// try to unmarshal JSON data into AssistantTurn
+		err = json.Unmarshal(data, &dst.AssistantTurn)
+		if err == nil {
+			return nil // data stored in dst.AssistantTurn, return on the first match
+		} else {
+			dst.AssistantTurn = nil
+			return fmt.Errorf("failed to unmarshal SessionTurnsResponseItemsInner as AssistantTurn: %s", err.Error())
+		}
 	}
+
+	// check if the discriminator value is 'ToolTurn'
+	if jsonDict["role"] == "ToolTurn" {
+		// try to unmarshal JSON data into ToolTurn
+		err = json.Unmarshal(data, &dst.ToolTurn)
+		if err == nil {
+			return nil // data stored in dst.ToolTurn, return on the first match
+		} else {
+			dst.ToolTurn = nil
+			return fmt.Errorf("failed to unmarshal SessionTurnsResponseItemsInner as ToolTurn: %s", err.Error())
+		}
+	}
+
+	// check if the discriminator value is 'UserTurn'
+	if jsonDict["role"] == "UserTurn" {
+		// try to unmarshal JSON data into UserTurn
+		err = json.Unmarshal(data, &dst.UserTurn)
+		if err == nil {
+			return nil // data stored in dst.UserTurn, return on the first match
+		} else {
+			dst.UserTurn = nil
+			return fmt.Errorf("failed to unmarshal SessionTurnsResponseItemsInner as UserTurn: %s", err.Error())
+		}
+	}
+
+	return nil
 }
 
 // Marshal data from the first non-nil pointers in the struct to JSON
@@ -130,10 +141,6 @@ func (src SessionTurnsResponseItemsInner) MarshalJSON() ([]byte, error) {
 
 	if src.UserTurn != nil {
 		return json.Marshal(&src.UserTurn)
-	}
-
-	if src.Raw != nil {
-		return *src.Raw, nil
 	}
 
 	return nil, nil // no data in oneOf schemas
