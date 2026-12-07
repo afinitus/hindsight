@@ -193,22 +193,29 @@ def _arguments(raw: str | dict[str, Any]) -> dict[str, Any]:
     return parsed if isinstance(parsed, dict) else {"arguments": raw[:MAX_EVENT_TEXT]}
 
 
-def _events_of(m: SessionMessage) -> list[tuple[str, dict[str, Any]]]:
+class _Event(BaseModel):
+    """One thing a message holds, as the watcher reads it: what was said, a tool call, a tool result."""
+
+    kind: str
+    payload: dict[str, Any]
+
+
+def _events_of(m: SessionMessage) -> list[_Event]:
     """A message as the watcher reads it: what was said, each tool call, each tool result."""
     text = _text_of(m.content)
     if m.role == "tool":
         payload: dict[str, Any] = {"role": "tool", "call_id": m.tool_call_id or "", "text": text}
         if m.is_error:
             payload["is_error"] = True
-        return [("tool_result", payload)]
-    out: list[tuple[str, dict[str, Any]]] = []
+        return [_Event(kind="tool_result", payload=payload)]
+    out: list[_Event] = []
     if text.strip():
-        out.append(("message", {"role": m.role, "text": text}))
+        out.append(_Event(kind="message", payload={"role": m.role, "text": text}))
     for c in m.tool_calls or []:
         out.append(
-            (
-                "tool_call",
-                {
+            _Event(
+                kind="tool_call",
+                payload={
                     "role": "assistant",
                     "tool": c.function.name,
                     "call_id": c.id,
@@ -454,10 +461,11 @@ class SessionService:
                 feedback: dict[int, NoteFeedback] = {}
                 passed: list[W.Passed] = []
                 for m in fresh:
-                    for kind, raw in _events_of(m):
+                    for event in _events_of(m):
+                        kind = event.kind
                         # Tool output can carry a NUL (or a lone surrogate), which jsonb rejects: one such
                         # message failed the whole append, and the client resent it on every append after.
-                        payload = sanitize_value(raw)
+                        payload = sanitize_value(event.payload)
                         if settings.live and (step := W.step_of(kind, payload["role"], payload)) is not None:
                             passed += W.read_step(state, step, at=at.isoformat())
                         if kind == "message" and payload["role"] == "assistant":
