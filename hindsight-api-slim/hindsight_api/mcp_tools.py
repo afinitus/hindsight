@@ -42,6 +42,7 @@ from hindsight_api.models import RequestContext
 from hindsight_api.pagination import TRIM_TO_PAGE, trim_to
 
 if TYPE_CHECKING:
+    from hindsight_api.engine.sessions.models import SessionTurn
     from hindsight_api.knowledge.service import KnowledgeService
 
 _TAG_GROUP_LIST_ADAPTER = TypeAdapter(list[TagGroup])
@@ -5539,20 +5540,40 @@ def _aware(value: str | None) -> datetime | None:
     return parsed
 
 
-def _clip_turn(turn: dict[str, Any], allowed: int) -> int:
-    """Cut the turn's text (its content, then each tool call's arguments) to ``allowed`` characters
-    in all, in place, marking it ``truncated``. Returns the characters it keeps."""
-    used = 0
-    texts: list[tuple[dict[str, Any], str]] = [(turn, "content")]
-    texts += [(c["function"], "arguments") for c in turn.get("tool_calls") or []]
-    for holder, key in texts:
-        value = holder[key] if isinstance(holder[key], str) else json.dumps(holder[key])
-        room = max(allowed - used, 0)
-        if len(value) > room:
-            holder[key] = value[:room]
-            turn["truncated"] = True
-        used += min(len(value), room)
-    return used
+@dataclass
+class _ClippedTurn:
+    turn: "SessionTurn"
+    kept: int  # characters of text it keeps
+    truncated: bool
+
+
+def _clip_turn(turn: "SessionTurn", allowed: int) -> _ClippedTurn:
+    """Cut the turn's text (its content, then each tool call's arguments) to ``allowed`` characters in all."""
+    from .engine.sessions.models import AssistantTurn
+
+    kept = 0
+
+    def cut(value: str) -> str:
+        nonlocal kept
+        value = value[: max(allowed - kept, 0)]
+        kept += len(value)
+        return value
+
+    content = cut(turn.content)
+    truncated = content != turn.content
+    clipped = turn.model_copy(update={"content": content})
+    if isinstance(turn, AssistantTurn):
+        calls = []
+        for c in turn.tool_calls:
+            args = c.function.arguments
+            text = args if isinstance(args, str) else json.dumps(args)
+            short = cut(text)
+            if short != text:
+                truncated = True
+                c = c.model_copy(update={"function": c.function.model_copy(update={"arguments": short})})
+            calls.append(c)
+        clipped = clipped.model_copy(update={"tool_calls": calls})
+    return _ClippedTurn(turn=clipped, kept=kept, truncated=truncated)
 
 
 async def _sessions_list(
@@ -5631,11 +5652,13 @@ async def _sessions_read(
         )
     except SessionNotFoundError:
         raise _ToolError(f"Session '{session_id}' not found") from None
-    turns = [t.model_dump(mode="json") for t in page.items]
+    turns: list[dict[str, Any]] = []
     left = _SESSIONS_READ_BUDGET
-    for turn in turns:
-        left -= _clip_turn(turn, max(left, _SESSIONS_READ_MIN_TURN))
-    return {"turns": turns, "more": page.more, "truncated": any(t.get("truncated") for t in turns)}
+    for t in page.items:
+        clipped = _clip_turn(t, max(left, _SESSIONS_READ_MIN_TURN))
+        left -= clipped.kept
+        turns.append({**clipped.turn.model_dump(mode="json"), **({"truncated": True} if clipped.truncated else {})})
+    return {"turns": turns, "more": page.more, "truncated": any("truncated" in t for t in turns)}
 
 
 _SESSIONS_LIST_DOC = """
