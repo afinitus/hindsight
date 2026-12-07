@@ -6885,13 +6885,12 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "maximum": 100,
               "minimum": 1,
-              "description": "Max hits to return.",
+              "description": "Max hits to return. Values above 100 are trimmed to 100.",
               "default": 25,
               "title": "Limit"
             },
-            "description": "Max hits to return."
+            "description": "Max hits to return. Values above 100 are trimmed to 100."
           },
           {
             "name": "authorization",

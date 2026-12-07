@@ -786,7 +786,7 @@ func (r ApiSearchSessionsRequest) Role(role string) ApiSearchSessionsRequest {
 	return r
 }
 
-// Max hits to return.
+// Max hits to return. Values above 100 are trimmed to 100.
 func (r ApiSearchSessionsRequest) Limit(limit int32) ApiSearchSessionsRequest {
 	r.limit = &limit
 	return r

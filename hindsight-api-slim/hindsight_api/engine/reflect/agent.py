@@ -2271,7 +2271,12 @@ def _drop_shown_evidence(
 
     Only the round's own searches: a ``read_mental_models`` or ``expand`` the LLM asked for in the
     same turn is a deliberate re-read and passes untouched.
+
+    Filtered against what earlier rounds showed, never against this round's other searches: those
+    run side by side, and a memory two of them return must stay in both, or the evidence pick could
+    no longer take each search's best in turn (_round_robin): the second search came back empty.
     """
+    earlier = set(shown)
     out: list[Any] = []
     for tc, result in zip(tool_calls, tool_results):
         if _normalize_tool_name(tc.name) not in _ROUND_TOOLS or not isinstance(result, tuple):
@@ -2283,11 +2288,11 @@ def _drop_shown_evidence(
             continue
         for key in _EVIDENCE_LISTS:
             if isinstance(data.get(key), list):
-                fresh = [i for i in data[key] if not (isinstance(i, dict) and (key, str(i.get("id"))) in shown)]
+                fresh = [i for i in data[key] if not (isinstance(i, dict) and (key, str(i.get("id"))) in earlier)]
                 shown.update((key, str(i["id"])) for i in fresh if isinstance(i, dict) and "id" in i)
                 data[key] = fresh
         if isinstance(data.get("chunks"), dict):
-            data["chunks"] = {cid: c for cid, c in data["chunks"].items() if ("chunks", str(cid)) not in shown}
+            data["chunks"] = {cid: c for cid, c in data["chunks"].items() if ("chunks", str(cid)) not in earlier}
             shown.update(("chunks", str(cid)) for cid in data["chunks"])
         out.append((data, *result[1:]))
     return out

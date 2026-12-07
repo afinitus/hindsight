@@ -4751,15 +4751,14 @@ paths:
           nullable: true
           type: string
         style: form
-      - description: Max hits to return.
+      - description: Max hits to return. Values above 100 are trimmed to 100.
         explode: true
         in: query
         name: limit
         required: false
         schema:
           default: 25
-          description: Max hits to return.
-          maximum: 100
+          description: Max hits to return. Values above 100 are trimmed to 100.
           minimum: 1
           title: Limit
           type: integer

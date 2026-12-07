@@ -1637,7 +1637,7 @@ class SessionsApi:
         var_from: Annotated[Optional[datetime], Field(description="Only turns from this time on.")] = None,
         to: Annotated[Optional[datetime], Field(description="Only turns before this time.")] = None,
         role: Annotated[Optional[StrictStr], Field(description="Only what the user said, or only what the assistant said.")] = None,
-        limit: Annotated[Optional[Annotated[int, Field(le=100, strict=True, ge=1)]], Field(description="Max hits to return.")] = None,
+        limit: Annotated[Optional[Annotated[int, Field(strict=True, ge=1)]], Field(description="Max hits to return. Values above 100 are trimmed to 100.")] = None,
         authorization: Optional[StrictStr] = None,
         _request_timeout: Union[
             None,
@@ -1668,7 +1668,7 @@ class SessionsApi:
         :type to: datetime
         :param role: Only what the user said, or only what the assistant said.
         :type role: str
-        :param limit: Max hits to return.
+        :param limit: Max hits to return. Values above 100 are trimmed to 100.
         :type limit: int
         :param authorization:
         :type authorization: str
@@ -1733,7 +1733,7 @@ class SessionsApi:
         var_from: Annotated[Optional[datetime], Field(description="Only turns from this time on.")] = None,
         to: Annotated[Optional[datetime], Field(description="Only turns before this time.")] = None,
         role: Annotated[Optional[StrictStr], Field(description="Only what the user said, or only what the assistant said.")] = None,
-        limit: Annotated[Optional[Annotated[int, Field(le=100, strict=True, ge=1)]], Field(description="Max hits to return.")] = None,
+        limit: Annotated[Optional[Annotated[int, Field(strict=True, ge=1)]], Field(description="Max hits to return. Values above 100 are trimmed to 100.")] = None,
         authorization: Optional[StrictStr] = None,
         _request_timeout: Union[
             None,
@@ -1764,7 +1764,7 @@ class SessionsApi:
         :type to: datetime
         :param role: Only what the user said, or only what the assistant said.
         :type role: str
-        :param limit: Max hits to return.
+        :param limit: Max hits to return. Values above 100 are trimmed to 100.
         :type limit: int
         :param authorization:
         :type authorization: str
@@ -1829,7 +1829,7 @@ class SessionsApi:
         var_from: Annotated[Optional[datetime], Field(description="Only turns from this time on.")] = None,
         to: Annotated[Optional[datetime], Field(description="Only turns before this time.")] = None,
         role: Annotated[Optional[StrictStr], Field(description="Only what the user said, or only what the assistant said.")] = None,
-        limit: Annotated[Optional[Annotated[int, Field(le=100, strict=True, ge=1)]], Field(description="Max hits to return.")] = None,
+        limit: Annotated[Optional[Annotated[int, Field(strict=True, ge=1)]], Field(description="Max hits to return. Values above 100 are trimmed to 100.")] = None,
         authorization: Optional[StrictStr] = None,
         _request_timeout: Union[
             None,
@@ -1860,7 +1860,7 @@ class SessionsApi:
         :type to: datetime
         :param role: Only what the user said, or only what the assistant said.
         :type role: str
-        :param limit: Max hits to return.
+        :param limit: Max hits to return. Values above 100 are trimmed to 100.
         :type limit: int
         :param authorization:
         :type authorization: str

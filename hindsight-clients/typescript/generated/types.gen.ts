@@ -13807,7 +13807,7 @@ export type SearchSessionsData = {
     /**
      * Limit
      *
-     * Max hits to return.
+     * Max hits to return. Values above 100 are trimmed to 100.
      */
     limit?: number;
   };

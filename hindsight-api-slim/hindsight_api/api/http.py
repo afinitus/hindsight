@@ -7913,7 +7913,9 @@ def _register_routes(app: FastAPI):
         role: Literal["user", "assistant"] | None = Query(
             default=None, description="Only what the user said, or only what the assistant said."
         ),
-        limit: int = Query(default=25, ge=1, le=100, description="Max hits to return."),
+        limit: Annotated[
+            int, Query(ge=1, description="Max hits to return. Values above 100 are trimmed to 100."), trim_to(100)
+        ] = 25,
         request_context: RequestContext = Depends(get_request_context),
     ):
         try:

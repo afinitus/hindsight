@@ -1472,26 +1472,26 @@ async def test_mcp_session_tools_list_search_and_read_within_hatchery_limits(mem
     assert set(tools) == {"sessions_list", "sessions_search", "sessions_read"}
     assert ("bank_id" in tools["sessions_read"].parameters["properties"]) is multi_bank
 
-    async def call(name: str, **args) -> dict:
+    async def use_tool(name: str, **args) -> dict:
         result = await tools[name].fn(**args)
         return json.loads(result) if multi_bank else result
 
-    listed = await call("sessions_list", limit=500)
+    listed = await use_tool("sessions_list", limit=500)
     assert [x["session_id"] for x in listed["sessions"]] == ["s1"] and listed["next_cursor"] is None
-    found = await call("sessions_search", query="deploy warmup", role="assistant")
+    found = await use_tool("sessions_search", query="deploy warmup", role="assistant")
     assert [(h["session_id"], h["seq"]) for h in found["hits"]] == [("s1", 3)]
-    read = await call("sessions_read", session_id="s1", limit=500)
+    read = await use_tool("sessions_read", session_id="s1", limit=500)
     assert [t["seq"] for t in read["turns"]] == [1, 2, 3] and not read["more"] and read["truncated"]
     # The long output is cut to the budget left; the turn after it still gets its minimum share.
     assert read["turns"][1]["truncated"] and len(read["turns"][1]["content"]) < 32768
     assert read["turns"][2]["content"] == "The deploy waits on the cache warmup."
-    assert "not found" in (await call("sessions_read", session_id="nope"))["error"]
+    assert "not found" in (await use_tool("sessions_read", session_id="nope"))["error"]
     # A bad date or cursor is the caller's mistake, named in the error, never silently ignored.
-    bad_date = await call("sessions_list", from_date="last tuesday")
+    bad_date = await use_tool("sessions_list", from_date="last tuesday")
     assert bad_date["error"].startswith("from_date: Invalid timestamp format 'last tuesday'")
-    bad_end = await call("sessions_search", query="deploy", to_date="2026-13-45")
+    bad_end = await use_tool("sessions_search", query="deploy", to_date="2026-13-45")
     assert bad_end["error"].startswith("to_date: Invalid timestamp format")
-    bad_cursor = await call("sessions_list", cursor="page-2")
+    bad_cursor = await use_tool("sessions_list", cursor="page-2")
     assert bad_cursor["error"] == "cursor: 'page-2' is not a cursor; pass the next_cursor of the previous page"
 
 
