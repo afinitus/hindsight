@@ -15,6 +15,7 @@ import {
   pipelineCounts,
   reachedStart,
   relativeTime,
+  sessionConfigSlice,
   sessionFlow,
   thoughtSummary,
   toolChip,
@@ -360,6 +361,17 @@ describe("search", () => {
     expect(r.from).toBe(new Date("2026-12-01T00:00:00").toISOString());
     expect(r.to).toBe(new Date("2026-12-04T00:00:00").toISOString());
     expect(dayRange("", "")).toEqual({ from: undefined, to: undefined });
+  });
+});
+
+describe("bank session defaults", () => {
+  it("reads only the bank's own on/off overrides", () => {
+    expect(sessionConfigSlice({ session_thoughts: true, session_document: "yes" })).toEqual({
+      session_document: null,
+      session_thoughts: true,
+      session_drop_saved_turns: null,
+      session_index_tool_output: null,
+    });
   });
 });
 

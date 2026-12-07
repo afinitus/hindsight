@@ -8,6 +8,31 @@ import type {
 } from "@/lib/api";
 
 /**
+ * The bank's defaults for new sessions, edited in the bank config's Sessions section, each
+ * with its message-key prefix (`${key}Label`, `${key}Description`). Tri-state like the
+ * recall fields: null inherits the server default, true/false overrides it for this bank. A
+ * session's own flags (set on its first append, or changed on its page) win over them.
+ */
+export const SESSION_CONFIG_FIELDS = [
+  ["session_document", "sessionDocument"],
+  ["session_thoughts", "sessionThoughts"],
+  ["session_drop_saved_turns", "sessionDropSavedTurns"],
+  ["session_index_tool_output", "sessionIndexToolOutput"],
+] as const;
+
+export type SessionConfigEdits = Record<(typeof SESSION_CONFIG_FIELDS)[number][0], boolean | null>;
+
+/** The bank's own session overrides; a field it does not override is null (inherit). */
+export function sessionConfigSlice(overrides: Record<string, unknown>): SessionConfigEdits {
+  const edits = {} as SessionConfigEdits;
+  for (const [field] of SESSION_CONFIG_FIELDS) {
+    const value = overrides[field];
+    edits[field] = typeof value === "boolean" ? value : null;
+  }
+  return edits;
+}
+
+/**
  * A session is "live" (green, pulsing) while its client wrote within this window, otherwise
  * idle. There is no "closed": a session that stopped is idle, and the server saves its
  * last turns once it has been idle a while (HINDSIGHT_API_SESSION_IDLE_MS).

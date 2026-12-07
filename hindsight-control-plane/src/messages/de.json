@@ -712,7 +712,18 @@
     "kbMediaType_image": "Bilder",
     "kbMediaType_audio": "Audio",
     "kbMediaType_video": "Video",
-    "kbMediaType_text": "Text"
+    "kbMediaType_text": "Text",
+    "sessionsTitle": "Sitzungen",
+    "sessionsDescription": "Standardwerte für neue Sitzungen, die Clients in diese Bank streamen. Ein Client kann beim Start eigene setzen, und die Seite jeder Sitzung kann sie später ändern.",
+    "sessionsFailedToSave": "Sitzungseinstellungen konnten nicht gespeichert werden",
+    "sessionDocumentLabel": "Als Erinnerungen speichern",
+    "sessionDocumentDescription": "Alle paar Beiträge und bei Ruhe kommt die Unterhaltung ins Dokument der Sitzung, und daraus werden Erinnerungen.",
+    "sessionThoughtsLabel": "Gedanken",
+    "sessionThoughtsDescription": "Hindsight verfolgt die Sitzung und sagt dem Agenten im richtigen Moment, was das Gedächtnis weiß.",
+    "sessionDropSavedTurnsLabel": "Gespeicherte Beiträge löschen",
+    "sessionDropSavedTurnsDescription": "Beiträge werden aus der Sitzung gelöscht, sobald sie im Dokument sind, damit sie nicht doppelt liegen.",
+    "sessionIndexToolOutputLabel": "Tool-Ausgaben durchsuchen",
+    "sessionIndexToolOutputDescription": "Tool-Ausgaben sind per Sitzungssuche auffindbar. Aus: sie bleiben gespeichert, aber die Suche überspringt sie."
   },
   "bankOperations": {
     "title": "Hintergrundoperationen",

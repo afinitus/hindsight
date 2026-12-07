@@ -712,7 +712,18 @@
     "kbMediaType_image": "画像",
     "kbMediaType_audio": "音声",
     "kbMediaType_video": "動画",
-    "kbMediaType_text": "テキスト"
+    "kbMediaType_text": "テキスト",
+    "sessionsTitle": "セッション",
+    "sessionsDescription": "クライアントがこのバンクに送る新しいセッションの既定値。クライアントは開始時に独自の値を設定でき、各セッションのページで後から変更できます。",
+    "sessionsFailedToSave": "セッション設定を保存できませんでした",
+    "sessionDocumentLabel": "メモリーとして保存",
+    "sessionDocumentDescription": "数ターンごとと待機時に、会話がセッションのドキュメントに入り、そこからメモリーが作られます。",
+    "sessionThoughtsLabel": "ソート",
+    "sessionThoughtsDescription": "Hindsight がセッションを追い、適切なときにメモリーが知っていることをエージェントに伝えます。",
+    "sessionDropSavedTurnsLabel": "保存済みのターンを削除",
+    "sessionDropSavedTurnsDescription": "ドキュメントに入ったターンはセッションから削除され、二重に残りません。",
+    "sessionIndexToolOutputLabel": "ツール出力を検索",
+    "sessionIndexToolOutputDescription": "ツールの出力をセッション検索で見つけられます。オフ: 保存はされますが、検索の対象外です。"
   },
   "bankOperations": {
     "title": "バックグラウンド操作",

@@ -712,7 +712,18 @@
     "kbMediaType_image": "Images",
     "kbMediaType_audio": "Audio",
     "kbMediaType_video": "Vidéo",
-    "kbMediaType_text": "Texte"
+    "kbMediaType_text": "Texte",
+    "sessionsTitle": "Sessions",
+    "sessionsDescription": "Valeurs par défaut des nouvelles sessions que les clients envoient dans cette banque. Un client peut fixer les siennes au début d'une session, et la page de chaque session peut les changer ensuite.",
+    "sessionsFailedToSave": "Échec de l'enregistrement des réglages des sessions",
+    "sessionDocumentLabel": "Enregistrer en souvenirs",
+    "sessionDocumentDescription": "Tous les quelques tours et en cas d'inactivité, la conversation va dans le document de la session et des souvenirs en sont tirés.",
+    "sessionThoughtsLabel": "Pensées",
+    "sessionThoughtsDescription": "Hindsight suit la session et dit à l'agent ce que sait la mémoire au bon moment.",
+    "sessionDropSavedTurnsLabel": "Supprimer les tours enregistrés",
+    "sessionDropSavedTurnsDescription": "Les tours sont supprimés de la session une fois dans le document, pour ne pas les garder deux fois.",
+    "sessionIndexToolOutputLabel": "Chercher dans la sortie des outils",
+    "sessionIndexToolOutputDescription": "La sortie des outils peut être trouvée par la recherche de sessions. Désactivé : elle est gardée, mais la recherche l'ignore."
   },
   "bankOperations": {
     "title": "Opérations en arrière-plan",

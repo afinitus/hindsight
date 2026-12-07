@@ -712,7 +712,18 @@
     "kbMediaType_image": "Imagens",
     "kbMediaType_audio": "Áudio",
     "kbMediaType_video": "Vídeo",
-    "kbMediaType_text": "Texto"
+    "kbMediaType_text": "Texto",
+    "sessionsTitle": "Sessões",
+    "sessionsDescription": "Padrões para novas sessões que os clientes enviam a este banco. Um cliente pode definir os seus ao iniciar uma sessão, e a página de cada sessão pode mudá-los depois.",
+    "sessionsFailedToSave": "Falha ao salvar as configurações de sessões",
+    "sessionDocumentLabel": "Salvar como memórias",
+    "sessionDocumentDescription": "A cada poucos turnos e quando ociosa, a conversa vai para o documento da sessão e dele saem memórias.",
+    "sessionThoughtsLabel": "Pensamentos",
+    "sessionThoughtsDescription": "O Hindsight acompanha a sessão e diz ao agente o que a memória sabe no momento certo.",
+    "sessionDropSavedTurnsLabel": "Apagar turnos já salvos",
+    "sessionDropSavedTurnsDescription": "Os turnos são apagados da sessão quando já estão no documento, para não ficarem duplicados.",
+    "sessionIndexToolOutputLabel": "Pesquisar a saída das ferramentas",
+    "sessionIndexToolOutputDescription": "A saída das ferramentas pode ser encontrada na pesquisa de sessões. Desligado: ela fica guardada, mas a pesquisa a ignora."
   },
   "bankOperations": {
     "title": "Operações em Segundo Plano",

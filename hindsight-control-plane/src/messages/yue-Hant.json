@@ -712,7 +712,18 @@
     "kbMediaType_image": "圖片",
     "kbMediaType_audio": "音訊",
     "kbMediaType_video": "影片",
-    "kbMediaType_text": "文字"
+    "kbMediaType_text": "文字",
+    "sessionsTitle": "工作階段",
+    "sessionsDescription": "用戶端傳送到此記憶庫的新工作階段的預設值。用戶端可在開始工作階段時自行設定，每個工作階段的頁面之後也可以變更。",
+    "sessionsFailedToSave": "儲存工作階段設定失敗",
+    "sessionDocumentLabel": "儲存為記憶",
+    "sessionDocumentDescription": "每隔幾輪以及閒置時，對話會寫入工作階段的文件，並從中產生記憶。",
+    "sessionThoughtsLabel": "想法",
+    "sessionThoughtsDescription": "Hindsight 跟隨工作階段，在合適的時機告訴代理記憶中知道的內容。",
+    "sessionDropSavedTurnsLabel": "儲存後刪除輪次",
+    "sessionDropSavedTurnsDescription": "輪次寫入文件後即從工作階段中刪除，不會重複保存。",
+    "sessionIndexToolOutputLabel": "搜尋工具輸出",
+    "sessionIndexToolOutputDescription": "工具輸出可以透過工作階段搜尋找到。關閉：仍會保存，但搜尋會略過。"
   },
   "bankOperations": {
     "title": "背景作業",
