@@ -526,7 +526,7 @@
     "mcpGroupOperations": "操作",
     "mcpGroupTags": "標籤",
     "mcpGroupPages": "頁面",
-    "mcpGroupSessions": "工作階段",
+    "mcpGroupSessions": "會話",
     "retainSectionDescription": "預設擷取設定和命名策略。在 retain 請求中傳入策略名稱，可逐項覆寫預設值。",
     "defaultStrategyLabel": "預設策略",
     "defaultStrategyDescription": "當請求未指定策略時自動應用。",
@@ -713,17 +713,17 @@
     "kbMediaType_audio": "音訊",
     "kbMediaType_video": "影片",
     "kbMediaType_text": "文字",
-    "sessionsTitle": "工作階段",
-    "sessionsDescription": "用戶端傳送到此記憶庫的新工作階段的預設值。用戶端可在開始工作階段時自行設定，每個工作階段的頁面之後也可以變更。",
-    "sessionsFailedToSave": "儲存工作階段設定失敗",
+    "sessionsTitle": "會話",
+    "sessionsDescription": "用戶端傳送到此記憶庫的新會話的預設值。用戶端可在開始會話時自行設定，每個會話的頁面之後也可以變更。",
+    "sessionsFailedToSave": "儲存會話設定失敗",
     "sessionDocumentLabel": "儲存為記憶",
-    "sessionDocumentDescription": "每隔幾輪以及閒置時，對話會寫入工作階段的文件，並從中產生記憶。",
+    "sessionDocumentDescription": "每隔幾輪以及閒置時，對話會寫入會話的文件，並從中產生記憶。",
     "sessionThoughtsLabel": "想法",
-    "sessionThoughtsDescription": "Hindsight 跟隨工作階段，在合適的時機告訴代理記憶中知道的內容。",
+    "sessionThoughtsDescription": "Hindsight 跟隨會話，在合適的時機把記憶裡的相關內容告訴代理。",
     "sessionDropSavedTurnsLabel": "儲存後刪除輪次",
-    "sessionDropSavedTurnsDescription": "輪次寫入文件後即從工作階段中刪除，不會重複保存。",
+    "sessionDropSavedTurnsDescription": "輪次寫入文件後即從會話中刪除，不會重複保存。",
     "sessionIndexToolOutputLabel": "搜尋工具輸出",
-    "sessionIndexToolOutputDescription": "工具輸出可以透過工作階段搜尋找到。關閉：仍會保存，但搜尋會略過。"
+    "sessionIndexToolOutputDescription": "工具輸出可以透過會話搜尋找到。關閉時：仍會保存，但搜尋會略過。"
   },
   "bankOperations": {
     "title": "背景作業",
@@ -2295,8 +2295,8 @@
       "sessions": {
         "list": "無法列出會話",
         "get": "無法獲取會話",
-        "search": "搜尋工作階段失敗",
-        "update": "更新工作階段失敗",
+        "search": "搜尋會話失敗",
+        "update": "更新會話失敗",
         "close": "無法關閉會話"
       }
     }
@@ -2925,7 +2925,7 @@
   "sessionsView": {
     "title": "會話",
     "description": "智慧體即時寫入此記憶庫的對話,以及 Hindsight 在過程中告訴它們的內容。",
-    "searchPlaceholder": "搜尋說過的話、工作階段 ID 或想法 (#123)",
+    "searchPlaceholder": "搜尋說過的話、會話 ID 或想法 (#123)",
     "sessionCount": "{count, plural, other {# 個會話}}",
     "empty": "還沒有會話",
     "emptySearch": "沒有與此搜尋相符的會話",
@@ -2950,7 +2950,7 @@
     "openDocument": "開啟已儲存的文件",
     "startedAt": "開始於 {when}",
     "lastActivityAt": "最後活動 {when}",
-    "savedTurns": "已儲存 {saved} · 等待中 {unsaved}",
+    "savedTurns": "已儲存 {saved} 輪 · 等待中 {unsaved} 輪",
     "pollError": "即時更新已暫停,正在重試:{message}",
     "request": "目前請求",
     "noRequest": "還沒有請求。",
@@ -2959,7 +2959,7 @@
     "noChanges": "還沒有變更。",
     "activityEmpty": "尚無",
     "noNotesLive": "當記憶裡有代理應該知道的事情時，Hindsight 會在這裡寫下一個想法。",
-    "noNotesOff": "想法已關閉：Hindsight 不跟隨此工作階段，也不向代理傳送任何內容。",
+    "noNotesOff": "想法已關閉：Hindsight 不跟隨此會話，也不向代理傳送任何內容。",
     "writtenAt": "{when}寫下",
     "handedAt": "{when}交給代理",
     "trigger": {
@@ -3109,7 +3109,7 @@
       "skipped": "{reason, select, none {Hindsight 收到了這個時刻，但沒有檢查。} other {Hindsight 收到了這個時刻，但沒有檢查：{reason}。}}",
       "notChecked": "{reason, select, none {Hindsight 在檢查前把它擱置了。} other {Hindsight 把它擱置了：{reason}。}}"
     },
-    "timelineHintOff": "最新的在前：使用者和代理說了什麼，以及每個工具的輸出。",
+    "timelineHintOff": "最新在前：使用者和代理說的話，以及每個工具的輸出。",
     "thoughtsOn": "想法已開啟",
     "thoughtsOff": "想法已關閉",
     "documentOn": "儲存為記憶",
@@ -3117,42 +3117,42 @@
     "turnCount": "{count, plural, other {# 輪}}",
     "tabThoughts": "想法",
     "tabSettings": "設定",
-    "turnsError": "無法載入對話輪次。({message})",
-    "loadNewer": "載入更新的輪次",
+    "turnsError": "無法載入輪次。({message})",
+    "loadNewer": "載入較新的輪次",
     "turnsShown": "已載入 {total} 輪中的 {shown} 輪",
     "turnsDropped": "較早的輪次儲存到文件後已被刪除。",
-    "thoughtsOffTitle": "此工作階段的想法已關閉",
-    "thoughtsOffHint": "Hindsight 不跟隨此工作階段，也不向代理傳送任何內容。在設定中開啟想法即可查看它如何跟隨。",
-    "flagsTitle": "此工作階段",
+    "thoughtsOffTitle": "此會話的想法已關閉",
+    "thoughtsOffHint": "Hindsight 不跟隨此會話，也不向代理傳送任何內容。在設定中開啟想法，即可看到它如何跟隨會話。",
+    "flagsTitle": "此會話",
     "flagsError": "變更未儲存：{message}",
     "flag": {
       "document": {
         "label": "儲存為記憶",
-        "hint": "每隔幾輪以及閒置時，對話會寫入工作階段的文件，並從中產生記憶。"
+        "hint": "每隔幾輪以及閒置時，對話會寫入會話的文件，並從中產生記憶。"
       },
       "thoughts": {
         "label": "想法",
-        "hint": "Hindsight 跟隨工作階段，在合適的時機告訴代理記憶中知道的內容。"
+        "hint": "Hindsight 跟隨會話，在合適的時機把記憶裡的相關內容告訴代理。"
       },
       "dropSavedTurns": {
         "label": "儲存後刪除輪次",
-        "hint": "輪次寫入文件後即從工作階段中刪除，不會重複保存。"
+        "hint": "輪次寫入文件後即從會話中刪除，不會重複保存。"
       },
       "indexToolOutput": {
         "label": "搜尋工具輸出",
-        "hint": "工具輸出可以被搜尋到。關閉：仍會保存，但搜尋會略過。"
+        "hint": "工具輸出可以被搜尋到。關閉時：仍會保存，但搜尋會略過。"
       }
     },
     "toolOutput": "工具輸出",
-    "noOutput": "(無輸出)",
+    "noOutput": "（無輸出）",
     "showAll": "{count, plural, other {顯示全部 # 個字元}}",
     "filterFrom": "從",
     "filterTo": "到",
-    "filterRole": "說話者",
+    "filterRole": "發言者",
     "roleAny": "任何人",
-    "filterSession": "工作階段",
-    "sessionAny": "所有工作階段",
-    "sessionsMatching": "工作階段：",
-    "hitsMore": "{count, plural, other {僅顯示最佳的 # 輪：縮小搜尋範圍以查看其他結果。}}"
+    "filterSession": "會話",
+    "sessionAny": "所有會話",
+    "sessionsMatching": "會話：",
+    "hitsMore": "{count, plural, other {僅顯示最相關的 # 輪：縮小搜尋範圍以查看其他結果。}}"
   }
 }

@@ -717,13 +717,13 @@
     "sessionsDescription": "Padrões para novas sessões que os clientes enviam a este banco. Um cliente pode definir os seus ao iniciar uma sessão, e a página de cada sessão pode mudá-los depois.",
     "sessionsFailedToSave": "Falha ao salvar as configurações de sessões",
     "sessionDocumentLabel": "Salvar como memórias",
-    "sessionDocumentDescription": "A cada poucos turnos e quando ociosa, a conversa vai para o documento da sessão e dele saem memórias.",
+    "sessionDocumentDescription": "A cada poucos turnos e quando ociosa, a conversa vai para o documento da sessão e a partir dele são criadas memórias.",
     "sessionThoughtsLabel": "Pensamentos",
     "sessionThoughtsDescription": "O Hindsight acompanha a sessão e diz ao agente o que a memória sabe no momento certo.",
-    "sessionDropSavedTurnsLabel": "Apagar turnos já salvos",
+    "sessionDropSavedTurnsLabel": "Apagar turnos depois de salvos",
     "sessionDropSavedTurnsDescription": "Os turnos são apagados da sessão quando já estão no documento, para não ficarem duplicados.",
-    "sessionIndexToolOutputLabel": "Pesquisar a saída das ferramentas",
-    "sessionIndexToolOutputDescription": "A saída das ferramentas pode ser encontrada na pesquisa de sessões. Desligado: ela fica guardada, mas a pesquisa a ignora."
+    "sessionIndexToolOutputLabel": "Pesquisar na saída das ferramentas",
+    "sessionIndexToolOutputDescription": "A saída das ferramentas aparece na pesquisa de sessões. Desativado: ela continua guardada, mas a pesquisa a ignora."
   },
   "bankOperations": {
     "title": "Operações em Segundo Plano",
@@ -2925,7 +2925,7 @@
   "sessionsView": {
     "title": "Sessões",
     "description": "Conversas ao vivo que os agentes enviam para este banco, e o que o Hindsight lhes disse pelo caminho.",
-    "searchPlaceholder": "Pesquise o que foi dito, um id de sessão ou um pensamento (#123)",
+    "searchPlaceholder": "Pesquisar o que foi dito, um ID de sessão ou um pensamento (#123)",
     "sessionCount": "{count, plural, one {# sessão} other {# sessões}}",
     "empty": "Ainda não há sessões",
     "emptySearch": "Nenhuma sessão corresponde a esta pesquisa",
@@ -2950,7 +2950,7 @@
     "openDocument": "Abrir documento salvo",
     "startedAt": "Iniciada {when}",
     "lastActivityAt": "Última atividade {when}",
-    "savedTurns": "{saved} salvas · {unsaved} pendentes",
+    "savedTurns": "{saved} turnos salvos · {unsaved} pendentes",
     "pollError": "Atualizações ao vivo pausadas, tentando de novo: {message}",
     "request": "Pedido atual",
     "noRequest": "Ainda sem pedido.",
@@ -2959,7 +2959,7 @@
     "noChanges": "Ainda sem alterações.",
     "activityEmpty": "Nada ainda",
     "noNotesLive": "O Hindsight escreve aqui um pensamento quando a memória guarda algo que o agente deveria saber.",
-    "noNotesOff": "Os pensamentos estão desligados: o Hindsight não acompanha esta sessão nem envia nada ao agente.",
+    "noNotesOff": "Os pensamentos estão desativados: o Hindsight não acompanha esta sessão nem envia nada ao agente.",
     "writtenAt": "escrita {when}",
     "handedAt": "entregue ao agente {when}",
     "trigger": {
@@ -3110,8 +3110,8 @@
       "notChecked": "{reason, select, none {O Hindsight deixou de lado antes de verificar.} other {O Hindsight deixou de lado: {reason}.}}"
     },
     "timelineHintOff": "Mais recentes primeiro: o que o usuário e o agente disseram, e a saída de cada ferramenta.",
-    "thoughtsOn": "Pensamentos ligados",
-    "thoughtsOff": "Pensamentos desligados",
+    "thoughtsOn": "Pensamentos ativados",
+    "thoughtsOff": "Pensamentos desativados",
     "documentOn": "Salva como memórias",
     "documentOff": "Não salva como memórias",
     "turnCount": "{count, plural, one {# turno} other {# turnos}}",
@@ -3121,26 +3121,26 @@
     "loadNewer": "Carregar turnos mais novos",
     "turnsShown": "{shown} de {total} turnos carregados",
     "turnsDropped": "Os turnos mais antigos foram apagados ao serem salvos no documento.",
-    "thoughtsOffTitle": "Os pensamentos estão desligados nesta sessão",
-    "thoughtsOffHint": "O Hindsight não acompanha esta sessão nem envia nada ao agente. Ligue os pensamentos em Configurações para ver como ele acompanha.",
+    "thoughtsOffTitle": "Os pensamentos estão desativados nesta sessão",
+    "thoughtsOffHint": "O Hindsight não acompanha esta sessão nem envia nada ao agente. Ative os pensamentos em Configurações para ver como ele acompanha.",
     "flagsTitle": "Esta sessão",
     "flagsError": "A alteração não foi salva: {message}",
     "flag": {
       "document": {
         "label": "Salvar como memórias",
-        "hint": "A cada poucos turnos e quando ociosa, a conversa vai para o documento da sessão e dele saem memórias."
+        "hint": "A cada poucos turnos e quando ociosa, a conversa vai para o documento da sessão e a partir dele são criadas memórias."
       },
       "thoughts": {
         "label": "Pensamentos",
         "hint": "O Hindsight acompanha a sessão e diz ao agente o que a memória sabe no momento certo."
       },
       "dropSavedTurns": {
-        "label": "Apagar turnos já salvos",
+        "label": "Apagar turnos depois de salvos",
         "hint": "Os turnos são apagados da sessão quando já estão no documento, para não ficarem duplicados."
       },
       "indexToolOutput": {
-        "label": "Pesquisar a saída das ferramentas",
-        "hint": "A saída das ferramentas pode ser encontrada na pesquisa. Desligado: ela fica guardada, mas a pesquisa a ignora."
+        "label": "Pesquisar na saída das ferramentas",
+        "hint": "A saída das ferramentas aparece na pesquisa. Desativado: ela continua guardada, mas a pesquisa a ignora."
       }
     },
     "toolOutput": "Saída da ferramenta",

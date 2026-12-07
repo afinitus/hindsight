@@ -716,14 +716,14 @@
     "sessionsTitle": "セッション",
     "sessionsDescription": "クライアントがこのバンクに送る新しいセッションの既定値。クライアントは開始時に独自の値を設定でき、各セッションのページで後から変更できます。",
     "sessionsFailedToSave": "セッション設定を保存できませんでした",
-    "sessionDocumentLabel": "メモリーとして保存",
-    "sessionDocumentDescription": "数ターンごとと待機時に、会話がセッションのドキュメントに入り、そこからメモリーが作られます。",
-    "sessionThoughtsLabel": "ソート",
-    "sessionThoughtsDescription": "Hindsight がセッションを追い、適切なときにメモリーが知っていることをエージェントに伝えます。",
+    "sessionDocumentLabel": "メモリとして保存",
+    "sessionDocumentDescription": "数ターンごと、およびアイドル時に、会話がセッションのドキュメントに追加され、そこからメモリが作られます。",
+    "sessionThoughtsLabel": "考え",
+    "sessionThoughtsDescription": "Hindsight がセッションを追い、適切なタイミングで記憶にあることをエージェントに伝えます。",
     "sessionDropSavedTurnsLabel": "保存済みのターンを削除",
     "sessionDropSavedTurnsDescription": "ドキュメントに入ったターンはセッションから削除され、二重に残りません。",
     "sessionIndexToolOutputLabel": "ツール出力を検索",
-    "sessionIndexToolOutputDescription": "ツールの出力をセッション検索で見つけられます。オフ: 保存はされますが、検索の対象外です。"
+    "sessionIndexToolOutputDescription": "ツールの出力をセッション検索で見つけられます。オフ：保存はされますが、検索の対象外になります。"
   },
   "bankOperations": {
     "title": "バックグラウンド操作",
@@ -2925,7 +2925,7 @@
   "sessionsView": {
     "title": "セッション",
     "description": "エージェントがこのバンクにライブで送る会話と、その途中で Hindsight が伝えた内容です。",
-    "searchPlaceholder": "発言、セッションID、またはソート(#123)を検索",
+    "searchPlaceholder": "発言、セッションID、または考え（#123）を検索",
     "sessionCount": "{count, plural, other {# 件のセッション}}",
     "empty": "セッションはまだありません",
     "emptySearch": "この検索に一致するセッションはありません",
@@ -2950,7 +2950,7 @@
     "openDocument": "保存されたドキュメントを開く",
     "startedAt": "開始: {when}",
     "lastActivityAt": "最終アクティビティ {when}",
-    "savedTurns": "保存済み {saved} · 待機中 {unsaved}",
+    "savedTurns": "保存済み {saved} ターン · 待機中 {unsaved} ターン",
     "pollError": "ライブ更新を一時停止中、再試行しています: {message}",
     "request": "現在のリクエスト",
     "noRequest": "まだリクエストはありません。",
@@ -2959,7 +2959,7 @@
     "noChanges": "まだ変更はありません。",
     "activityEmpty": "まだありません",
     "noNotesLive": "エージェントが知るべきことが記憶にあると、Hindsight はここに考えを書きます。",
-    "noNotesOff": "ソートはオフです: Hindsight はこのセッションを追わず、エージェントに何も送りません。",
+    "noNotesOff": "考えはオフです：Hindsight はこのセッションを追わず、エージェントに何も送りません。",
     "writtenAt": "{when} に作成",
     "handedAt": "{when} にエージェントへ渡しました",
     "trigger": {
@@ -3109,30 +3109,30 @@
       "skipped": "{reason, select, none {Hindsight はこのタイミングを受け取りましたがチェックしませんでした。} other {Hindsight はこのタイミングを受け取りましたがチェックしませんでした：{reason}。}}",
       "notChecked": "{reason, select, none {Hindsight はチェック前に外しました。} other {Hindsight は外しました：{reason}。}}"
     },
-    "timelineHintOff": "新しい順: ユーザーとエージェントの発言、各ツールの出力。",
-    "thoughtsOn": "ソート オン",
-    "thoughtsOff": "ソート オフ",
-    "documentOn": "メモリーとして保存",
-    "documentOff": "メモリーとして保存しない",
+    "timelineHintOff": "新しい順：ユーザーとエージェントの発言、各ツールの出力。",
+    "thoughtsOn": "考え：オン",
+    "thoughtsOff": "考え：オフ",
+    "documentOn": "メモリとして保存する",
+    "documentOff": "メモリとして保存しない",
     "turnCount": "{count, plural, other {# ターン}}",
-    "tabThoughts": "ソート",
+    "tabThoughts": "考え",
     "tabSettings": "設定",
     "turnsError": "ターンを読み込めませんでした。({message})",
     "loadNewer": "新しいターンを読み込む",
     "turnsShown": "{total} ターン中 {shown} を読み込み済み",
     "turnsDropped": "古いターンはドキュメントに保存された時点で削除されました。",
-    "thoughtsOffTitle": "このセッションではソートがオフです",
-    "thoughtsOffHint": "Hindsight はこのセッションを追わず、エージェントに何も送りません。設定でソートをオンにすると、その様子が見られます。",
+    "thoughtsOffTitle": "このセッションでは考えがオフです",
+    "thoughtsOffHint": "Hindsight はこのセッションを追わず、エージェントに何も送りません。設定で考えをオンにすると、Hindsight がセッションを追う様子が見られます。",
     "flagsTitle": "このセッション",
-    "flagsError": "変更は保存されませんでした: {message}",
+    "flagsError": "変更は保存されませんでした：{message}",
     "flag": {
       "document": {
-        "label": "メモリーとして保存",
-        "hint": "数ターンごとと待機時に、会話がセッションのドキュメントに入り、そこからメモリーが作られます。"
+        "label": "メモリとして保存",
+        "hint": "数ターンごと、およびアイドル時に、会話がセッションのドキュメントに追加され、そこからメモリが作られます。"
       },
       "thoughts": {
-        "label": "ソート",
-        "hint": "Hindsight がセッションを追い、適切なときにメモリーが知っていることをエージェントに伝えます。"
+        "label": "考え",
+        "hint": "Hindsight がセッションを追い、適切なタイミングで記憶にあることをエージェントに伝えます。"
       },
       "dropSavedTurns": {
         "label": "保存済みのターンを削除",
@@ -3140,19 +3140,19 @@
       },
       "indexToolOutput": {
         "label": "ツール出力を検索",
-        "hint": "ツールの出力を検索で見つけられます。オフ: 保存はされますが、検索の対象外です。"
+        "hint": "ツールの出力を検索で見つけられます。オフ：保存はされますが、検索の対象外になります。"
       }
     },
     "toolOutput": "ツール出力",
-    "noOutput": "(出力なし)",
+    "noOutput": "（出力なし）",
     "showAll": "{count, plural, other {全 # 文字を表示}}",
     "filterFrom": "開始",
     "filterTo": "終了",
     "filterRole": "発言者",
-    "roleAny": "全員",
+    "roleAny": "すべて",
     "filterSession": "セッション",
     "sessionAny": "すべてのセッション",
-    "sessionsMatching": "セッション:",
+    "sessionsMatching": "セッション：",
     "hitsMore": "{count, plural, other {上位 # ターンのみ表示しています。ほかを見るには検索を絞り込んでください。}}"
   }
 }

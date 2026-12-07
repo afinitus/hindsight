@@ -717,13 +717,13 @@
     "sessionsDescription": "Valores por defecto para las nuevas sesiones que los clientes envían a este banco. Un cliente puede fijar los suyos al iniciar una sesión, y la página de cada sesión puede cambiarlos después.",
     "sessionsFailedToSave": "No se pudieron guardar los ajustes de sesiones",
     "sessionDocumentLabel": "Guardar como memorias",
-    "sessionDocumentDescription": "Cada pocos turnos y al quedar inactiva, la conversación va al documento de la sesión y de ahí salen memorias.",
+    "sessionDocumentDescription": "Cada pocos turnos y cuando está inactiva, la conversación pasa al documento de la sesión y a partir de él se crean memorias.",
     "sessionThoughtsLabel": "Pensamientos",
     "sessionThoughtsDescription": "Hindsight sigue la sesión y le dice al agente lo que sabe la memoria en el momento justo.",
-    "sessionDropSavedTurnsLabel": "Borrar turnos ya guardados",
+    "sessionDropSavedTurnsLabel": "Borrar turnos una vez guardados",
     "sessionDropSavedTurnsDescription": "Los turnos se borran de la sesión cuando ya están en el documento, para no guardarlos dos veces.",
     "sessionIndexToolOutputLabel": "Buscar en la salida de herramientas",
-    "sessionIndexToolOutputDescription": "La salida de las herramientas se puede encontrar al buscar en sesiones. Desactivado: se guarda, pero la búsqueda la ignora."
+    "sessionIndexToolOutputDescription": "La salida de las herramientas aparece en la búsqueda de sesiones. Desactivado: se guarda, pero la búsqueda la omite."
   },
   "bankOperations": {
     "title": "Operaciones en segundo plano",
@@ -2925,7 +2925,7 @@
   "sessionsView": {
     "title": "Sesiones",
     "description": "Conversaciones en vivo que los agentes envían a este banco, y lo que Hindsight les dijo por el camino.",
-    "searchPlaceholder": "Busca lo que se dijo, un id de sesión o un pensamiento (#123)",
+    "searchPlaceholder": "Buscar lo que se dijo, un ID de sesión o un pensamiento (#123)",
     "sessionCount": "{count, plural, one {# sesión} other {# sesiones}}",
     "empty": "Aún no hay sesiones",
     "emptySearch": "Ninguna sesión coincide con esta búsqueda",
@@ -2950,7 +2950,7 @@
     "openDocument": "Abrir documento guardado",
     "startedAt": "Iniciada {when}",
     "lastActivityAt": "Última actividad {when}",
-    "savedTurns": "{saved} guardadas · {unsaved} pendientes",
+    "savedTurns": "{saved} turnos guardados · {unsaved} pendientes",
     "pollError": "Actualizaciones en vivo en pausa, reintentando: {message}",
     "request": "Petición actual",
     "noRequest": "Aún no hay petición.",
@@ -3128,19 +3128,19 @@
     "flag": {
       "document": {
         "label": "Guardar como memorias",
-        "hint": "Cada pocos turnos y al quedar inactiva, la conversación va al documento de la sesión y de ahí salen memorias."
+        "hint": "Cada pocos turnos y cuando está inactiva, la conversación pasa al documento de la sesión y a partir de él se crean memorias."
       },
       "thoughts": {
         "label": "Pensamientos",
         "hint": "Hindsight sigue la sesión y le dice al agente lo que sabe la memoria en el momento justo."
       },
       "dropSavedTurns": {
-        "label": "Borrar turnos ya guardados",
+        "label": "Borrar turnos una vez guardados",
         "hint": "Los turnos se borran de la sesión cuando ya están en el documento, para no guardarlos dos veces."
       },
       "indexToolOutput": {
         "label": "Buscar en la salida de herramientas",
-        "hint": "La salida de las herramientas se puede buscar. Desactivado: se guarda, pero la búsqueda la ignora."
+        "hint": "La salida de las herramientas aparece en la búsqueda. Desactivado: se guarda, pero la búsqueda la omite."
       }
     },
     "toolOutput": "Salida de herramienta",

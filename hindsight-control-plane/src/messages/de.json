@@ -717,13 +717,13 @@
     "sessionsDescription": "Standardwerte für neue Sitzungen, die Clients in diese Bank streamen. Ein Client kann beim Start eigene setzen, und die Seite jeder Sitzung kann sie später ändern.",
     "sessionsFailedToSave": "Sitzungseinstellungen konnten nicht gespeichert werden",
     "sessionDocumentLabel": "Als Erinnerungen speichern",
-    "sessionDocumentDescription": "Alle paar Beiträge und bei Ruhe kommt die Unterhaltung ins Dokument der Sitzung, und daraus werden Erinnerungen.",
+    "sessionDocumentDescription": "Alle paar Runden und bei Leerlauf wandert das Gespräch ins Dokument der Sitzung, und daraus entstehen Erinnerungen.",
     "sessionThoughtsLabel": "Gedanken",
     "sessionThoughtsDescription": "Hindsight verfolgt die Sitzung und sagt dem Agenten im richtigen Moment, was das Gedächtnis weiß.",
-    "sessionDropSavedTurnsLabel": "Gespeicherte Beiträge löschen",
-    "sessionDropSavedTurnsDescription": "Beiträge werden aus der Sitzung gelöscht, sobald sie im Dokument sind, damit sie nicht doppelt liegen.",
+    "sessionDropSavedTurnsLabel": "Runden nach dem Speichern löschen",
+    "sessionDropSavedTurnsDescription": "Runden werden aus der Sitzung gelöscht, sobald sie im Dokument stehen, damit sie nicht doppelt gespeichert sind.",
     "sessionIndexToolOutputLabel": "Tool-Ausgaben durchsuchen",
-    "sessionIndexToolOutputDescription": "Tool-Ausgaben sind per Sitzungssuche auffindbar. Aus: sie bleiben gespeichert, aber die Suche überspringt sie."
+    "sessionIndexToolOutputDescription": "Tool-Ausgaben sind über die Sitzungssuche auffindbar. Aus: Sie bleiben gespeichert, aber die Suche überspringt sie."
   },
   "bankOperations": {
     "title": "Hintergrundoperationen",
@@ -2950,7 +2950,7 @@
     "openDocument": "Gespeichertes Dokument öffnen",
     "startedAt": "Begonnen {when}",
     "lastActivityAt": "Letzte Aktivität {when}",
-    "savedTurns": "{saved} gespeichert · {unsaved} ausstehend",
+    "savedTurns": "{saved} Runden gespeichert · {unsaved} ausstehend",
     "pollError": "Live-Updates pausiert, neuer Versuch: {message}",
     "request": "Aktuelle Anfrage",
     "noRequest": "Noch keine Anfrage.",
@@ -3114,33 +3114,33 @@
     "thoughtsOff": "Gedanken aus",
     "documentOn": "Als Erinnerungen gespeichert",
     "documentOff": "Nicht als Erinnerungen gespeichert",
-    "turnCount": "{count, plural, one {# Beitrag} other {# Beiträge}}",
+    "turnCount": "{count, plural, one {# Runde} other {# Runden}}",
     "tabThoughts": "Gedanken",
     "tabSettings": "Einstellungen",
-    "turnsError": "Die Beiträge konnten nicht geladen werden. ({message})",
-    "loadNewer": "Neuere Beiträge laden",
-    "turnsShown": "{shown} von {total} Beiträgen geladen",
-    "turnsDropped": "Ältere Beiträge wurden gelöscht, sobald sie im Dokument gespeichert waren.",
+    "turnsError": "Die Runden konnten nicht geladen werden. ({message})",
+    "loadNewer": "Neuere Runden laden",
+    "turnsShown": "{shown} von {total} Runden geladen",
+    "turnsDropped": "Ältere Runden wurden gelöscht, nachdem sie im Dokument gespeichert waren.",
     "thoughtsOffTitle": "Gedanken sind für diese Sitzung aus",
-    "thoughtsOffHint": "Hindsight verfolgt diese Sitzung nicht und schickt dem Agenten nichts. Schalte Gedanken in den Einstellungen ein, um zu sehen, wie es mitliest.",
+    "thoughtsOffHint": "Hindsight verfolgt diese Sitzung nicht und schickt dem Agenten nichts. Schalte Gedanken in den Einstellungen ein, um zu sehen, wie Hindsight mitliest.",
     "flagsTitle": "Diese Sitzung",
     "flagsError": "Die Änderung wurde nicht gespeichert: {message}",
     "flag": {
       "document": {
         "label": "Als Erinnerungen speichern",
-        "hint": "Alle paar Beiträge und bei Ruhe kommt die Unterhaltung ins Dokument der Sitzung, und daraus werden Erinnerungen."
+        "hint": "Alle paar Runden und bei Leerlauf wandert das Gespräch ins Dokument der Sitzung, und daraus entstehen Erinnerungen."
       },
       "thoughts": {
         "label": "Gedanken",
         "hint": "Hindsight verfolgt die Sitzung und sagt dem Agenten im richtigen Moment, was das Gedächtnis weiß."
       },
       "dropSavedTurns": {
-        "label": "Gespeicherte Beiträge löschen",
-        "hint": "Beiträge werden aus der Sitzung gelöscht, sobald sie im Dokument sind, damit sie nicht doppelt liegen."
+        "label": "Runden nach dem Speichern löschen",
+        "hint": "Runden werden aus der Sitzung gelöscht, sobald sie im Dokument stehen, damit sie nicht doppelt gespeichert sind."
       },
       "indexToolOutput": {
         "label": "Tool-Ausgaben durchsuchen",
-        "hint": "Tool-Ausgaben sind per Suche auffindbar. Aus: sie bleiben gespeichert, aber die Suche überspringt sie."
+        "hint": "Tool-Ausgaben sind über die Suche auffindbar. Aus: Sie bleiben gespeichert, aber die Suche überspringt sie."
       }
     },
     "toolOutput": "Tool-Ausgabe",
@@ -3148,11 +3148,11 @@
     "showAll": "{count, plural, other {Alle # Zeichen zeigen}}",
     "filterFrom": "Von",
     "filterTo": "Bis",
-    "filterRole": "Wer sprach",
+    "filterRole": "Sprecher",
     "roleAny": "Alle",
     "filterSession": "Sitzung",
     "sessionAny": "Alle Sitzungen",
     "sessionsMatching": "Sitzungen:",
-    "hitsMore": "{count, plural, other {Nur die besten # Beiträge werden gezeigt: grenze die Suche ein, um weitere zu sehen.}}"
+    "hitsMore": "{count, plural, other {Nur die # besten Runden werden angezeigt: Grenze die Suche ein, um weitere zu sehen.}}"
   }
 }
