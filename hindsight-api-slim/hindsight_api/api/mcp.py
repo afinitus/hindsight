@@ -176,6 +176,9 @@ def create_mcp_server(memory: MemoryEngine, multi_bank: bool = True, knowledge_b
             "create_page",
             "update_page_node",
             "delete_page_node",
+            "sessions_list",
+            "sessions_search",
+            "sessions_read",
         }
     )
     base_tools: frozenset[str] | None = None if multi_bank else _SINGLE_BANK_TOOLS

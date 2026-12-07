@@ -1437,3 +1437,52 @@ async def test_a_moment_set_aside_before_any_check_is_kept_with_why(memory, requ
     assert (checked.trigger, checked.outcome) == ("command", "silent")
     assert checked.seen_at <= checked.started_at <= checked.at
     assert detail.checks == {"not checked: replaced by a newer command": 1, "silent": 1} and detail.check_count == 1
+
+
+@pytest.mark.parametrize("multi_bank", [True, False])
+async def test_mcp_session_tools_list_search_and_read_within_hatchery_limits(memory, request_context, multi_bank):
+    from fastmcp import FastMCP
+
+    from hindsight_api.api.mcp import _get_mcp_tools
+    from hindsight_api.mcp_tools import MCPToolsConfig, register_mcp_tools
+
+    bank, s = _bank(), memory.sessions
+    long_output = "x" * 40_000
+    await s.append(
+        bank,
+        "s1",
+        _req(
+            {"id": "1", "role": "user", "text": "Why is the deploy slow?"},
+            {"id": "2", "role": "tool", "kind": "tool_result", "call_id": "c", "text": long_output},
+            {"id": "3", "role": "assistant", "text": "The deploy waits on the cache warmup."},
+        ),
+        request_context=request_context,
+    )
+    mcp = FastMCP("test")
+    register_mcp_tools(
+        mcp,
+        memory,
+        MCPToolsConfig(
+            bank_id_resolver=lambda: bank,
+            include_bank_id_param=multi_bank,
+            tools={"sessions_list", "sessions_search", "sessions_read"},
+        ),
+    )
+    tools = _get_mcp_tools(mcp)
+    assert set(tools) == {"sessions_list", "sessions_search", "sessions_read"}
+    assert ("bank_id" in tools["sessions_read"].parameters["properties"]) is multi_bank
+
+    async def call(name: str, **args) -> dict:
+        result = await tools[name].fn(**args)
+        return json.loads(result) if multi_bank else result
+
+    listed = await call("sessions_list", limit=500)
+    assert [x["session_id"] for x in listed["sessions"]] == ["s1"] and listed["next_cursor"] is None
+    found = await call("sessions_search", query="deploy slow", role="assistant")
+    assert [(h["session_id"], h["seq"]) for h in found["hits"]] == [("s1", 3)]
+    read = await call("sessions_read", session_id="s1", limit=500)
+    assert [t["seq"] for t in read["turns"]] == [1, 2, 3] and not read["more"] and read["truncated"]
+    # The long output is cut to the budget left; the turn after it still gets its minimum share.
+    assert read["turns"][1]["truncated"] and len(read["turns"][1]["content"]) < 32768
+    assert read["turns"][2]["content"] == "The deploy waits on the cache warmup."
+    assert "not found" in (await call("sessions_read", session_id="nope"))["error"]

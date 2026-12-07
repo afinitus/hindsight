@@ -526,6 +526,7 @@
     "mcpGroupOperations": "Operaciones",
     "mcpGroupTags": "Etiquetas",
     "mcpGroupPages": "Páginas",
+    "mcpGroupSessions": "Sesiones",
     "retainSectionDescription": "Configuración de extracción predeterminada y estrategias con nombre. Pasa un nombre de estrategia en las solicitudes de retención para anular los valores predeterminados por elemento.",
     "defaultStrategyLabel": "Estrategia predeterminada",
     "defaultStrategyDescription": "Se aplica automáticamente cuando no se especifica una estrategia en una solicitud.",

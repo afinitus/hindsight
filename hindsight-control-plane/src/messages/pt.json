@@ -526,6 +526,7 @@
     "mcpGroupOperations": "Operações",
     "mcpGroupTags": "Tags",
     "mcpGroupPages": "Páginas",
+    "mcpGroupSessions": "Sessões",
     "retainSectionDescription": "Configurações de extração padrão e estratégias nomeadas. Passe um nome de estratégia nas solicitações de retenção para substituir os padrões por item.",
     "defaultStrategyLabel": "Estratégia padrão",
     "defaultStrategyDescription": "Aplicada automaticamente quando nenhuma estratégia é especificada em uma solicitação.",
