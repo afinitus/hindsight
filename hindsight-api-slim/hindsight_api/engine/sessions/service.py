@@ -265,6 +265,26 @@ def _settings_of(
     return current.model_copy(update=update)
 
 
+def _oracle(conn: Any) -> bool:
+    return getattr(conn, "backend_type", "postgresql") == "oracle"
+
+
+def _json_part(conn: Any, column: str, key: str) -> str:
+    """SQL for one key of a JSON column, as JSON (PG ``col->'key'``). The sessions SQL runs on
+    Postgres and Oracle 23ai alike; the Oracle rewriter knows ``->>`` but not ``->``."""
+    if _oracle(conn):
+        return f"JSON_QUERY({column}, '$.{key}' RETURNING CLOB)"
+    return f"{column}->'{key}'"
+
+
+def _json_text(conn: Any, column: str, key: str) -> str:
+    """SQL for one key of a JSON column, as text (PG ``col->>'key'``). On Oracle a CLOB: the
+    rewriter's JSON_VALUE returns at most 4000 bytes, and a request can be longer."""
+    if _oracle(conn):
+        return f"JSON_VALUE({column}, '$.{key}' RETURNING CLOB)"
+    return f"{column}->>'{key}'"
+
+
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -555,7 +575,7 @@ class SessionService:
                         credit_count = credit_count + $11, dismissed_count = dismissed_count + $12,
                         turns_since_save = $13, last_turn_end = $14,
                         last_event_at = CASE WHEN $9 > 0 THEN now() ELSE last_event_at END,
-                        pending_since = CASE WHEN $15 THEN COALESCE(pending_since, now()) ELSE NULL END,
+                        pending_since = CASE WHEN $15 = 1 THEN COALESCE(pending_since, now()) ELSE NULL END,
                         updated_at = now()
                     WHERE bank_id = $1 AND session_id = $2
                     """,
@@ -573,7 +593,8 @@ class SessionService:
                     counts.dismissed,
                     turns_since_save,
                     last_turn_end,
-                    state.pending is not None,
+                    # An int compared to 1, not a bare bool bind: Oracle's CASE WHEN takes a condition.
+                    1 if state.pending is not None else 0,
                 )
                 if passed:
                     await self._record(
@@ -660,12 +681,17 @@ class SessionService:
         if not settings.thoughts or state.inherited or len(state.goal) < INHERIT_MIN_GOAL_CHARS:
             return
         state.inherited = True
+        # Numbers out of both sides. Oracle's REGEXP_REPLACE replaces every match by default and
+        # takes a position, not flags, as its fourth argument.
+        flags = "" if _oracle(conn) else ", 'g'"
+        goal = _json_text(conn, "watch_state", "goal")
         earlier = await conn.fetch(
             f"""
-            SELECT watch_state->'set_aside' AS set_aside, watch_state->'found_wrong' AS found_wrong, credit_count
+            SELECT {_json_part(conn, "watch_state", "set_aside")} AS set_aside,
+                   {_json_part(conn, "watch_state", "found_wrong")} AS found_wrong, credit_count
             FROM {fq_table("sessions")}
             WHERE bank_id = $1 AND session_id <> $2
-              AND regexp_replace(watch_state->>'goal', '[0-9]+', '#', 'g') = regexp_replace($3, '[0-9]+', '#', 'g')
+              AND regexp_replace({goal}, '[0-9]+', '#'{flags}) = regexp_replace($3, '[0-9]+', '#'{flags})
             ORDER BY updated_at DESC LIMIT 5
             """,
             bank_id,
@@ -684,7 +710,8 @@ class SessionService:
         async with acquire_with_retry(backend) as conn:
             row = await conn.fetchrow(
                 f"""
-                SELECT acked_note, settings, notes, watch_state->'pending' AS pending, checking_since
+                SELECT acked_note, settings, notes, {_json_part(conn, "watch_state", "pending")} AS pending,
+                       checking_since
                 FROM {fq_table("sessions")} WHERE bank_id = $1 AND session_id = $2
                 """,
                 bank_id,
@@ -828,7 +855,7 @@ class SessionService:
                         and await conn.fetchval(
                             f"""
                             SELECT count(*) FROM {fq_table("sessions")}
-                            WHERE checking_since > now() - make_interval(secs => $1)
+                            WHERE checking_since > now() - {"NUMTODSINTERVAL($1, 'SECOND')" if _oracle(conn) else "make_interval(secs => $1)"}
                             """,
                             float(CHECK_TIMEOUT_S),
                         )
@@ -904,28 +931,29 @@ class SessionService:
     async def _record(conn: Any, bank_id: str, session_id: str, records: list[CheckRecord], *, checked: bool) -> None:
         """Moments into the session: each outcome's count, and their short records among the latest ones.
         Needs the session row locked."""
-        raw = await conn.fetchval(
-            f"SELECT recent_checks FROM {fq_table('sessions')} WHERE bank_id = $1 AND session_id = $2",
+        # Read, change, write back on the locked row, in Python: it was one UPDATE merging the counts
+        # with jsonb_each_text / jsonb_object_agg, which only Postgres has.
+        row = await conn.fetchrow(
+            f"SELECT checks, recent_checks FROM {fq_table('sessions')} WHERE bank_id = $1 AND session_id = $2",
             bank_id,
             session_id,
         )
-        recent = [*(conn.parse_json(raw) or []), *(r.model_dump(mode="json", exclude_none=True) for r in records)]
-        counts: dict[str, int] = {}
+        checks: dict[str, int] = conn.parse_json(row["checks"]) or {}
         for r in records:
-            counts[r.outcome] = counts.get(r.outcome, 0) + 1
+            checks[r.outcome] = checks.get(r.outcome, 0) + 1
+        recent = [
+            *(conn.parse_json(row["recent_checks"]) or []),
+            *(r.model_dump(mode="json", exclude_none=True) for r in records),
+        ]
         await conn.execute(
             f"""
             UPDATE {fq_table("sessions")}
-            SET checks = checks || (
-                    SELECT COALESCE(jsonb_object_agg(k, COALESCE((checks->>k)::int, 0) + v::int), '{{}}'::jsonb)
-                    FROM jsonb_each_text($3::jsonb) AS e(k, v)
-                ),
-                recent_checks = $4::jsonb, check_count = check_count + $5
+            SET checks = $3::jsonb, recent_checks = $4::jsonb, check_count = check_count + $5
             WHERE bank_id = $1 AND session_id = $2
             """,
             bank_id,
             session_id,
-            json.dumps(counts),
+            json.dumps(checks),
             json.dumps(recent[-RECENT_CHECKS:]),
             len(records) if checked else 0,
         )
@@ -1314,11 +1342,14 @@ class SessionService:
     # ------------------------------------------------------------------ reads
 
     # The list reads only small columns: the notes and seen ids stay on disk.
-    _SUMMARY_COLUMNS = (
-        "session_id, document_id, settings, metadata, watch_state->'pending' AS pending, message_count, "
-        "check_count, note_count, credit_count, dismissed_count, last_seq, saved_seq, "
-        "acked_note, checking_since, created_at, last_event_at"
-    )
+    @staticmethod
+    def _summary_columns(conn: Any) -> str:
+        return (
+            "session_id, document_id, settings, metadata, "
+            f"{_json_part(conn, 'watch_state', 'pending')} AS pending, message_count, "
+            "check_count, note_count, credit_count, dismissed_count, last_seq, saved_seq, "
+            "acked_note, checking_since, created_at, last_event_at"
+        )
 
     def _summary(self, conn: Any, r: Any) -> SessionSummary:
         settings = _settings_of(None, conn.parse_json(r["settings"]))
@@ -1352,7 +1383,8 @@ class SessionService:
         async with acquire_with_retry(backend) as conn:
             r = await conn.fetchrow(
                 f"""
-                SELECT {self._SUMMARY_COLUMNS}, watch_state->>'goal' AS goal, watch_state->'files' AS files, checks, notes,
+                SELECT {self._summary_columns(conn)}, {_json_text(conn, "watch_state", "goal")} AS goal,
+                       {_json_part(conn, "watch_state", "files")} AS files, checks, notes,
                        recent_checks, turns_since_save
                 FROM {fq_table("sessions")} WHERE bank_id = $1 AND session_id = $2
                 """,
@@ -1435,7 +1467,7 @@ class SessionService:
                     settings.model_dump_json(),
                 )
             r = await conn.fetchrow(
-                f"SELECT {self._SUMMARY_COLUMNS} FROM {fq_table('sessions')} WHERE bank_id = $1 AND session_id = $2",
+                f"SELECT {self._summary_columns(conn)} FROM {fq_table('sessions')} WHERE bank_id = $1 AND session_id = $2",
                 bank_id,
                 session_id,
             )
@@ -1463,14 +1495,19 @@ class SessionService:
         backend = await engine._get_backend()
         where = "bank_id = $1"
         args: list[Any] = [bank_id]
+        oracle = backend.backend_type == "oracle"
         if q:
             args.append(f"%{q.lower()}%")
             where += f" AND (LOWER(session_id) LIKE ${len(args)}"
             # "#123" (or "123") also finds the session that got note 123: a note the agent showed
             # the user leads back to its conversation.
             if number := NOTE_SEARCH_RE.fullmatch(q.strip()):
-                args.append(json.dumps([{"number": int(number.group(1))}]))
-                where += f" OR notes @> ${len(args)}::jsonb"
+                if oracle:
+                    # An int literal (the regex took digits only): a JSON path filter takes no bind here.
+                    where += f" OR JSON_EXISTS(notes, '$[*]?(@.number == {int(number.group(1))})')"
+                else:
+                    args.append(json.dumps([{"number": int(number.group(1))}]))
+                    where += f" OR notes @> ${len(args)}::jsonb"
             where += ")"
         if start is not None:
             args.append(start)
@@ -1482,7 +1519,7 @@ class SessionService:
             total = int(await conn.fetchval(f"SELECT COUNT(*) FROM {fq_table('sessions')} WHERE {where}", *args))
             rows = await conn.fetch(
                 f"""
-                SELECT {self._SUMMARY_COLUMNS} FROM {fq_table("sessions")} WHERE {where}
+                SELECT {self._summary_columns(conn)} FROM {fq_table("sessions")} WHERE {where}
                 ORDER BY updated_at DESC LIMIT ${len(args) + 1} OFFSET ${len(args) + 2}
                 """,
                 *args,
