@@ -336,8 +336,8 @@ export function sessionOptions(args: {
   );
   return {
     document_id: doc.documentId,
-    live: isLive(cfg, harness),
-    retain: cfg.retainSessions === false ? "off" : "turns",
+    thoughts: isLive(cfg, harness),
+    document: cfg.retainSessions !== false,
     tags: doc.tags,
     metadata: doc.metadata,
     context: doc.context,

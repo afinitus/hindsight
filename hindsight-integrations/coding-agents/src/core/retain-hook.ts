@@ -385,7 +385,7 @@ export async function runRetainHook(
   // (a server with sessions, core/session-sync.ts): the end of the turn goes to the session, and
   // the session saves the turn into this same `conversation:<session>` document — so nothing is
   // written back from here, and only usage is recorded (`retainSessions: false` reaches the session
-  // as `retain: "off"`, see sessionOptions; with no live session either there is nothing to stream).
+  // as `document: false`, see sessionOptions; with no live session either there is nothing to stream).
   // Once a session is in use the plugin never also writes back itself, even when this sync fails:
   // the document would get the turn twice when the session saves it later. With the memory
   // watcher, a note written after the agent's last tool call is handed over now as a reason to go

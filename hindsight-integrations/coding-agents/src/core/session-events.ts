@@ -24,8 +24,10 @@ export interface SessionMessage {
 /** How the session is set up (sent with the first append; see the server's SessionOptions). */
 export interface SessionOptions {
   document_id?: string;
-  live?: boolean;
-  retain?: "turns" | "idle" | "off";
+  /** Hindsight follows the session and may send thoughts back (was `live`). */
+  thoughts?: boolean;
+  /** The conversation is saved into its document (was `retain`: "turns" / "off"). */
+  document?: boolean;
   tags?: string[];
   metadata?: Record<string, string>;
   context?: string;

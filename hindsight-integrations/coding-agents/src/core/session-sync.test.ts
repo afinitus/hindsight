@@ -80,7 +80,7 @@ const base = (s: ReturnType<typeof session>, client: SessionClient) => ({
   dir: s.dir,
   client,
   eventsOf: claudeEventsOf,
-  options: () => ({ live: true }),
+  options: () => ({ thoughts: true }),
   files: () => [{ path: "units.py", added: 1, removed: 0 }],
 });
 
@@ -156,7 +156,7 @@ describe("syncSession", () => {
   it("sends the new lines once, with the session's options on the first append only", async () => {
     const s = session();
     const { client, appends } = server();
-    const options = vi.fn(() => ({ live: true }));
+    const options = vi.fn(() => ({ thoughts: true }));
     const sync = () => syncSession({ ...base(s, client), options });
     appendFileSync(s.transcript, prompt("u1", "Fix parse_quantity."));
     await sync();
@@ -175,7 +175,7 @@ describe("syncSession", () => {
       undefined,
       { files: [{ path: "units.py", added: 1, removed: 0 }] },
     ]);
-    expect(appends.map((a) => a.session)).toEqual([{ live: true }, undefined, undefined]);
+    expect(appends.map((a) => a.session)).toEqual([{ thoughts: true }, undefined, undefined]);
   });
 
   it("looks at the changed files only after a tool that can change them", async () => {
@@ -215,13 +215,17 @@ describe("syncSession", () => {
   it("opens the session again in a new bank when it moves repo, without resending the transcript", async () => {
     const s = session();
     const { client, appends } = server();
-    const options = vi.fn(() => ({ live: true }));
+    const options = vi.fn(() => ({ thoughts: true }));
     appendFileSync(s.transcript, prompt("u1", "Fix parse_quantity."));
     await syncSession({ ...base(s, client), options, bankId: "coding-agent::a" });
     appendFileSync(s.transcript, edit("u2", "t1"));
     await syncSession({ ...base(s, client), options, bankId: "coding-agent::b" });
     await syncSession({ ...base(s, client), options, bankId: "coding-agent::b" });
-    expect(appends.map((a) => a.session)).toEqual([{ live: true }, { live: true }, undefined]);
+    expect(appends.map((a) => a.session)).toEqual([
+      { thoughts: true },
+      { thoughts: true },
+      undefined,
+    ]);
     expect(appends.map((a) => a.messages.map((m) => m.id))).toEqual([
       ["u1:0"],
       ["u2a:0", "u2b:0"],
@@ -312,8 +316,8 @@ describe("sessionOptions", () => {
     expect(o).not.toHaveProperty("source");
     expect(o).toMatchObject({
       document_id: "conversation:abc",
-      live: false,
-      retain: "turns",
+      thoughts: false,
+      document: true,
       tags: ["team:a", "source:chat", "harness:claude-code"],
       metadata: {
         source: "chat",
@@ -331,8 +335,8 @@ describe("sessionOptions", () => {
         sessionId: "x",
         bankId: "b",
         cwd: "/",
-      }).retain
-    ).toBe("off");
+      }).document
+    ).toBe(false);
     // The live session runs only where it was asked for; the session saves the conversation either way.
     expect(
       sessionOptions({
@@ -341,7 +345,7 @@ describe("sessionOptions", () => {
         sessionId: "x",
         bankId: "b",
         cwd: "/",
-      }).live
+      }).thoughts
     ).toBe(true);
   });
 
