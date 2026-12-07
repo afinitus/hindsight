@@ -2914,7 +2914,7 @@
   "sessionsView": {
     "title": "세션",
     "description": "에이전트가 이 뱅크로 실시간 전송하는 대화와, 그 과정에서 Hindsight가 전한 내용입니다.",
-    "searchPlaceholder": "세션 ID 또는 생각 번호로 검색 (#123)",
+    "searchPlaceholder": "한 말, 세션 ID 또는 생각(#123) 검색",
     "sessionCount": "{count, plural, other {세션 #개}}",
     "empty": "아직 세션이 없습니다",
     "emptySearch": "이 검색과 일치하는 세션이 없습니다",
@@ -2923,14 +2923,9 @@
     "colActivity": "활동",
     "colNotes": "생각",
     "colLastActivity": "마지막 활동",
-    "colLive": "라이브 세션",
     "counts": "{messages, plural, other {메시지 #개}} · {checks, plural, other {확인 #회}}",
     "noteCount": "{count, plural, other {생각 #개}}",
     "deliveredCount": "{count, plural, other {에이전트에 전달된 생각 #개}}",
-    "liveOn": "켜짐",
-    "liveOff": "꺼짐",
-    "liveOnLong": "라이브 세션 켜짐",
-    "liveOffLong": "라이브 세션 꺼짐",
     "noteMentions": "{used}개 사용 · {skipped}개 불필요",
     "noteUsed": "에이전트가 사용함",
     "noteNotNeeded": "불필요",
@@ -2945,9 +2940,6 @@
     "startedAt": "시작: {when}",
     "lastActivityAt": "마지막 활동 {when}",
     "savedTurns": "저장됨 {saved} · 대기 중 {unsaved}",
-    "retainOff": "저장 안 함",
-    "retainOffHint": "저장 꺼짐: 클라이언트가 retain off로 이 세션을 만들었습니다",
-    "retainTurns": "몇 턴마다, 그리고 유휴 시 저장",
     "pollError": "실시간 업데이트 일시 중지, 다시 시도 중: {message}",
     "request": "현재 요청",
     "noRequest": "아직 요청이 없습니다.",
@@ -2956,7 +2948,7 @@
     "noChanges": "아직 변경 사항이 없습니다.",
     "activityEmpty": "아직 없음",
     "noNotesLive": "에이전트가 알아야 할 것이 기억에 있으면 Hindsight가 여기에 생각을 씁니다.",
-    "noNotesOff": "라이브 세션이 꺼져 있습니다: 이 대화는 저장만 되고 생각은 쓰지 않습니다.",
+    "noNotesOff": "생각이 꺼져 있습니다: Hindsight는 이 세션을 따라가지 않고 에이전트에게 아무것도 보내지 않습니다.",
     "writtenAt": "{when} 작성",
     "handedAt": "{when} 에이전트에게 전달",
     "trigger": {
@@ -2980,16 +2972,12 @@
     "filterChecks": "검사",
     "filterTools": "도구 호출",
     "filterNotesOnly": "생각만",
-    "transcriptError": "대화를 불러오지 못해 검사와 생각만 표시합니다. ({message})",
     "timelineEmpty": "아직 아무것도 없습니다",
-    "linesShown": "대화 {total}줄 중 {shown}줄 불러옴",
     "loadOlder": "이전 항목 불러오기",
     "checkOutcomes": "검사 결과",
     "pipelineTitle": "Hindsight가 이 세션을 따라간 방식",
     "stageSkipped": "{count}건 건너뜀, 이유",
-    "savingTitle": "기억에 저장",
     "nextSave": "{count, plural, =0 {이번 턴이 끝나면 다음 저장.} other {#턴 더 지나면 다음 저장.}}",
-    "savingHint": "오간 말과 도구 호출당 한 줄(출력은 제외)이 세션 문서에 들어갑니다.",
     "roleUser": "사용자",
     "roleAgent": "에이전트",
     "gateShort": "전송 확률 {p}",
@@ -3063,14 +3051,12 @@
       "notChecked": "검사 전에 제외됨: 더 새로운 순간으로 대체됐거나 요청이 이미 생각을 받았습니다."
     },
     "thoughtTitle": "Hindsight 생각 #{number}",
-    "roleTool": "도구 호출",
     "openThought": "Hindsight 생각 #{number} 열기",
     "nodeRecords": "최근 {shown}개 / 전체 {total}개 (세션은 최근 200개 순간만 보관합니다).",
     "nodeMessages": "순간이 아니었던 메시지는 하나씩 보관되지 않습니다. 대화 자체는 타임라인에 있습니다.",
     "jumpTimeline": "타임라인으로",
     "spansHidden": "같은 시각에 {count}개 더",
     "theMoment": "이 순간",
-    "theMomentInferred": "이 순간 (추정)",
     "contextUnavailable": "주변 대화를 볼 수 없습니다.",
     "tabStory": "스토리",
     "tabConversation": "대화",
@@ -3111,6 +3097,51 @@
       "error": "검사가 실패했습니다.",
       "skipped": "{reason, select, none {Hindsight가 이 순간을 받았지만 검사하지 않았습니다.} other {Hindsight가 이 순간을 받았지만 검사하지 않았습니다: {reason}.}}",
       "notChecked": "{reason, select, none {Hindsight가 검사 전에 제외했습니다.} other {Hindsight가 제외했습니다: {reason}.}}"
-    }
+    },
+    "timelineHintOff": "최신순: 사용자와 에이전트가 한 말, 그리고 각 도구의 출력.",
+    "thoughtsOn": "생각 켜짐",
+    "thoughtsOff": "생각 꺼짐",
+    "documentOn": "메모리로 저장",
+    "documentOff": "메모리로 저장 안 함",
+    "turnCount": "{count, plural, other {#개 턴}}",
+    "tabThoughts": "생각",
+    "tabSettings": "설정",
+    "turnsError": "턴을 불러오지 못했습니다. ({message})",
+    "loadNewer": "새 턴 불러오기",
+    "turnsShown": "{total}개 턴 중 {shown}개 불러옴",
+    "turnsDropped": "오래된 턴은 문서에 저장된 뒤 삭제되었습니다.",
+    "thoughtsOffTitle": "이 세션은 생각이 꺼져 있습니다",
+    "thoughtsOffHint": "Hindsight는 이 세션을 따라가지 않고 에이전트에게 아무것도 보내지 않습니다. 설정에서 생각을 켜면 따라가는 모습을 볼 수 있습니다.",
+    "flagsTitle": "이 세션",
+    "flagsError": "변경 사항이 저장되지 않았습니다: {message}",
+    "flag": {
+      "document": {
+        "label": "메모리로 저장",
+        "hint": "몇 턴마다, 그리고 쉬고 있을 때 대화가 세션 문서에 들어가고 그로부터 메모리가 만들어집니다."
+      },
+      "thoughts": {
+        "label": "생각",
+        "hint": "Hindsight가 세션을 따라가며 알맞은 때에 메모리가 아는 것을 에이전트에게 알려 줍니다."
+      },
+      "dropSavedTurns": {
+        "label": "저장된 턴 삭제",
+        "hint": "문서에 들어간 턴은 세션에서 삭제되어 두 번 보관되지 않습니다."
+      },
+      "indexToolOutput": {
+        "label": "도구 출력 검색",
+        "hint": "도구 출력을 검색으로 찾을 수 있습니다. 끄면: 보관은 되지만 검색에서 제외됩니다."
+      }
+    },
+    "toolOutput": "도구 출력",
+    "noOutput": "(출력 없음)",
+    "showAll": "{count, plural, other {#자 모두 보기}}",
+    "filterFrom": "시작",
+    "filterTo": "끝",
+    "filterRole": "말한 사람",
+    "roleAny": "모두",
+    "filterSession": "세션",
+    "sessionAny": "모든 세션",
+    "sessionsMatching": "세션:",
+    "hitsMore": "{count, plural, other {상위 #개 턴만 표시됩니다. 다른 결과를 보려면 검색을 좁히세요.}}"
   }
 }

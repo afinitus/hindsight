@@ -2914,7 +2914,7 @@
   "sessionsView": {
     "title": "会话",
     "description": "智能体实时写入此记忆库的对话,以及 Hindsight 在过程中告诉它们的内容。",
-    "searchPlaceholder": "按会话 ID 或想法编号搜索（#123）",
+    "searchPlaceholder": "搜索说过的话、会话 ID 或想法 (#123)",
     "sessionCount": "{count, plural, other {# 个会话}}",
     "empty": "还没有会话",
     "emptySearch": "没有与此搜索匹配的会话",
@@ -2923,14 +2923,9 @@
     "colActivity": "活动",
     "colNotes": "想法",
     "colLastActivity": "最近活动",
-    "colLive": "实时会话",
     "counts": "{messages, plural, other {# 条消息}} · {checks, plural, other {# 次检查}}",
     "noteCount": "{count, plural, other {# 个想法}}",
     "deliveredCount": "{count, plural, other {已交给代理 # 个想法}}",
-    "liveOn": "开启",
-    "liveOff": "关闭",
-    "liveOnLong": "实时会话开启",
-    "liveOffLong": "实时会话关闭",
     "noteMentions": "{used} 条采用 · {skipped} 条不需要",
     "noteUsed": "代理已采用",
     "noteNotNeeded": "不需要",
@@ -2945,9 +2940,6 @@
     "startedAt": "开始于 {when}",
     "lastActivityAt": "最后活动 {when}",
     "savedTurns": "已保存 {saved} · 等待中 {unsaved}",
-    "retainOff": "不保存",
-    "retainOffHint": "保存已关闭：客户端以 retain off 创建了此会话",
-    "retainTurns": "每隔几轮及空闲时保存",
     "pollError": "实时更新已暂停,正在重试:{message}",
     "request": "当前请求",
     "noRequest": "还没有请求。",
@@ -2956,7 +2948,7 @@
     "noChanges": "还没有改动。",
     "activityEmpty": "暂无",
     "noNotesLive": "当记忆里有代理应该知道的事情时，Hindsight 会在这里写下一个想法。",
-    "noNotesOff": "实时会话已关闭：这段对话只会保存，不会写想法。",
+    "noNotesOff": "想法已关闭：Hindsight 不跟随此会话，也不向代理发送任何内容。",
     "writtenAt": "{when}写下",
     "handedAt": "{when}交给代理",
     "trigger": {
@@ -2980,16 +2972,12 @@
     "filterChecks": "检查",
     "filterTools": "工具调用",
     "filterNotesOnly": "仅想法",
-    "transcriptError": "无法加载对话，因此只显示检查和想法。（{message}）",
     "timelineEmpty": "暂无内容",
-    "linesShown": "已加载 {total} 行对话中的 {shown} 行",
     "loadOlder": "加载更早",
     "checkOutcomes": "检查结果",
     "pipelineTitle": "Hindsight 如何跟进这个会话",
     "stageSkipped": "跳过 {count} 次，原因",
-    "savingTitle": "保存到记忆",
     "nextSave": "{count, plural, =0 {本轮结束时下次保存。} other {再过 # 轮下次保存。}}",
-    "savingHint": "说过的话以及每次工具调用一行（从不含输出）会写入会话的文档。",
     "roleUser": "用户",
     "roleAgent": "代理",
     "gateShort": "发送概率 {p}",
@@ -3063,14 +3051,12 @@
       "notChecked": "检查前被搁置：被更新的时刻取代，或该请求已有想法。"
     },
     "thoughtTitle": "Hindsight 想法 #{number}",
-    "roleTool": "工具调用",
     "openThought": "打开 Hindsight 想法 #{number}",
     "nodeRecords": "最近 {shown} 条，共 {total} 条（会话只保留最近 200 个时刻）。",
     "nodeMessages": "不是时刻的消息不会逐条保存。对话本身在时间线中。",
     "jumpTimeline": "前往时间线",
     "spansHidden": "同一时间还有 {count} 个",
     "theMoment": "这个时刻",
-    "theMomentInferred": "这个时刻（推断）",
     "contextUnavailable": "无法获取前后的对话。",
     "tabStory": "经过",
     "tabConversation": "对话",
@@ -3111,6 +3097,51 @@
       "error": "检查失败。",
       "skipped": "{reason, select, none {Hindsight 收到了这个时刻，但没有检查。} other {Hindsight 收到了这个时刻，但没有检查：{reason}。}}",
       "notChecked": "{reason, select, none {Hindsight 在检查前把它搁置了。} other {Hindsight 把它搁置了：{reason}。}}"
-    }
+    },
+    "timelineHintOff": "最新的在前：用户和代理说了什么，以及每个工具的输出。",
+    "thoughtsOn": "想法已开启",
+    "thoughtsOff": "想法已关闭",
+    "documentOn": "保存为记忆",
+    "documentOff": "不保存为记忆",
+    "turnCount": "{count, plural, other {# 轮}}",
+    "tabThoughts": "想法",
+    "tabSettings": "设置",
+    "turnsError": "无法加载对话轮次。({message})",
+    "loadNewer": "加载更新的轮次",
+    "turnsShown": "已加载 {total} 轮中的 {shown} 轮",
+    "turnsDropped": "较早的轮次保存到文档后已被删除。",
+    "thoughtsOffTitle": "此会话的想法已关闭",
+    "thoughtsOffHint": "Hindsight 不跟随此会话，也不向代理发送任何内容。在设置中开启想法即可查看它如何跟随。",
+    "flagsTitle": "此会话",
+    "flagsError": "更改未保存：{message}",
+    "flag": {
+      "document": {
+        "label": "保存为记忆",
+        "hint": "每隔几轮以及空闲时，对话会写入会话的文档，并从中生成记忆。"
+      },
+      "thoughts": {
+        "label": "想法",
+        "hint": "Hindsight 跟随会话，在合适的时机告诉代理记忆中知道的内容。"
+      },
+      "dropSavedTurns": {
+        "label": "保存后删除轮次",
+        "hint": "轮次写入文档后即从会话中删除，不会重复保存。"
+      },
+      "indexToolOutput": {
+        "label": "搜索工具输出",
+        "hint": "工具输出可以被搜索到。关闭：仍会保存，但搜索会跳过。"
+      }
+    },
+    "toolOutput": "工具输出",
+    "noOutput": "(无输出)",
+    "showAll": "{count, plural, other {显示全部 # 个字符}}",
+    "filterFrom": "从",
+    "filterTo": "到",
+    "filterRole": "说话者",
+    "roleAny": "任何人",
+    "filterSession": "会话",
+    "sessionAny": "所有会话",
+    "sessionsMatching": "会话：",
+    "hitsMore": "{count, plural, other {仅显示最佳的 # 轮：缩小搜索范围以查看其他结果。}}"
   }
 }

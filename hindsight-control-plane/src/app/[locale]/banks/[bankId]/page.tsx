@@ -130,6 +130,8 @@ export default function BankPage() {
   const bankConfigTab = (searchParams.get("bankConfigTab") || "general") as BankConfigTab;
   // The session open in the Sessions tab, in the URL so a link to it can be shared.
   const sessionParam = searchParams.get("session");
+  // The turn a search hit opened the session at.
+  const seqParam = Number(searchParams.get("seq")) || null;
   const bankConfigEnabled = features?.bank_config_api ?? false;
   const llmTraceEnabled = features?.llm_trace ?? false;
   const llmHealthEnabled = features?.bank_llm_health ?? false;
@@ -203,12 +205,15 @@ export default function BankPage() {
     router.push(bankRoute(bankId, `?view=${tab}`));
   };
 
-  const handleOpenSession = (sessionId: string | null) => {
+  const handleOpenSession = (sessionId: string | null, seq?: number) => {
     if (!bankId) return;
+    const at = seq ? `&seq=${seq}` : "";
     router.push(
       bankRoute(
         bankId,
-        sessionId ? `?view=sessions&session=${encodeURIComponent(sessionId)}` : "?view=sessions"
+        sessionId
+          ? `?view=sessions&session=${encodeURIComponent(sessionId)}${at}`
+          : "?view=sessions"
       )
     );
   };
@@ -701,6 +706,7 @@ export default function BankPage() {
                 <SessionsView
                   key={bankId ?? "no-bank"}
                   sessionId={sessionParam}
+                  focusSeq={seqParam}
                   onOpenSession={handleOpenSession}
                 />
               )}

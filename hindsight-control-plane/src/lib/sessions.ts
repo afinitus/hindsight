@@ -3,9 +3,8 @@ import type {
   SessionCheckRecord,
   SessionDetail,
   SessionNoteLog,
-  SessionTranscriptLine,
-  SessionTranscriptPage,
   SessionSummary,
+  SessionTurn,
 } from "@/lib/api";
 
 /**
@@ -31,36 +30,46 @@ export function relativeTime(dateStr: string, locale: string, now = Date.now()):
   return rtf.format(Math.round(sec / 86_400), "day");
 }
 
+/** Merge a page of turns into the loaded ones, newest first, one per `seq` (turns never change). */
+export function mergeTurns(turns: SessionTurn[], page: SessionTurn[]): SessionTurn[] {
+  const bySeq = new Map(turns.map((t) => [t.seq, t]));
+  for (const t of page) bySeq.set(t.seq, t);
+  return [...bySeq.values()].sort((a, b) => b.seq - a.seq);
+}
+
 /**
- * A transcript line with its position from the start of the conversation. The API pages
- * newest first, so a line's offset shifts every time a new line arrives; its position from
- * the start does not (the transcript only grows). Keying on it lets a poll of page 0 and a
- * "load older" page merge without duplicates, and lets the poll refresh a line's `saved`.
+ * The first turns a session page reads: the newest page, or, when a search hit opened it, a
+ * page with `focus` in the middle (so the turns before and after the hit both show).
  */
-export interface TranscriptLine extends SessionTranscriptLine {
-  index: number;
+export function firstRange(turnCount: number, pageSize: number, focus: number | null) {
+  if (focus === null || focus > turnCount) {
+    return { from: Math.max(1, turnCount - pageSize + 1), to: turnCount };
+  }
+  const from = Math.max(1, focus - Math.floor(pageSize / 2));
+  return { from, to: Math.min(turnCount, from + pageSize - 1) };
 }
 
-/** Merge one page into the loaded lines, newest first. */
-export function mergeTranscriptPage(
-  lines: TranscriptLine[],
-  page: SessionTranscriptPage
-): TranscriptLine[] {
-  const byIndex = new Map(lines.map((l) => [l.index, l]));
-  page.items.forEach((item, i) => {
-    const index = page.total - 1 - page.offset - i;
-    byIndex.set(index, { ...item, index });
-  });
-  return [...byIndex.values()].sort((a, b) => b.index - a.index);
+/**
+ * Whether a page read from `from` reached the session's first kept turn. Saves with
+ * `drop_saved_turns` delete the oldest turns (always a prefix), so a page that starts later
+ * than asked, or comes back empty, means nothing older is left to read.
+ */
+export function reachedStart(from: number, page: SessionTurn[]): boolean {
+  return from <= 1 || page.length === 0 || page[0].seq > from;
 }
 
-/** The offset of the next older page: how many lines are newer than the oldest one loaded. */
-export function olderOffset(lines: TranscriptLine[], total: number): number {
-  return lines.length ? total - lines[lines.length - 1].index : 0;
+/** Which turns are loaded: `lo`..`hi` by seq, and whether nothing is older / newer. */
+export interface LoadedRange {
+  lo: number;
+  hi: number;
+  /** Nothing older than `lo` is left to read. */
+  start: boolean;
+  /** `hi` is the session's newest turn. */
+  end: boolean;
 }
 
 export type TimelineItem =
-  | { kind: "line"; at: number; line: TranscriptLine }
+  | { kind: "turn"; at: number; turn: SessionTurn }
   | { kind: "check"; at: number; check: SessionCheckRecord }
   | { kind: "note"; at: number; note: SessionNoteLog };
 
@@ -71,37 +80,43 @@ export interface TimelineFilters {
 }
 
 // At the same instant the newest-first order still reads as cause before effect from the
-// bottom up: the line, then the check it triggered, then the note that check wrote.
-const KIND_RANK = { note: 0, check: 1, line: 2 } as const;
+// bottom up: the turn, then the check it triggered, then the note that check wrote.
+const KIND_RANK = { note: 0, check: 1, turn: 2 } as const;
 
 /**
- * One stream, newest first: the conversation, the checks and the notes. When only part of
- * the transcript is loaded (`complete` false), checks and notes older than the oldest loaded
- * line are left out, so the page never shows a check next to a gap where its lines would be.
+ * One stream, newest first: the turns, the checks and the notes. A check or note is shown
+ * only when the moment it judged (`turn_seq`) is among the loaded turns, so it never sits
+ * next to a gap where its turns would be. Records from before `turn_seq` was kept fall back
+ * to their time against the loaded turns' times.
  */
 export function buildTimeline(
-  lines: TranscriptLine[],
+  turns: SessionTurn[],
   checks: SessionCheckRecord[],
   notes: SessionNoteLog[],
-  complete: boolean,
+  range: LoadedRange,
   filters: TimelineFilters
 ): TimelineItem[] {
+  const turnTimes = turns.map((t) => Date.parse(t.at));
+  const from = range.start || !turns.length ? -Infinity : Math.min(...turnTimes);
+  const to = range.end || !turns.length ? Infinity : Math.max(...turnTimes);
+  const within = (seq: number | null | undefined, at: number) =>
+    seq != null
+      ? (range.start || seq >= range.lo) && (range.end || seq <= range.hi)
+      : at >= from && at <= to;
   const items: TimelineItem[] = [];
-  const lineTimes = lines.map((l) => Date.parse(l.timestamp));
-  const from = complete || !lines.length ? -Infinity : Math.min(...lineTimes);
   for (const note of notes) {
     const at = Date.parse(note.created_at);
-    if (at >= from) items.push({ kind: "note", at, note });
+    if (within(note.turn_seq, at)) items.push({ kind: "note", at, note });
   }
   if (!filters.notesOnly) {
-    lines.forEach((line, i) => {
-      if (filters.tools || line.role !== "action")
-        items.push({ kind: "line", at: lineTimes[i], line });
+    turns.forEach((turn, i) => {
+      if (filters.tools || turn.role !== "tool")
+        items.push({ kind: "turn", at: turnTimes[i], turn });
     });
     if (filters.checks) {
       for (const check of checks) {
         const at = Date.parse(check.at);
-        if (at >= from) items.push({ kind: "check", at, check });
+        if (within(check.turn_seq, at)) items.push({ kind: "check", at, check });
       }
     }
   }
@@ -246,22 +261,21 @@ export function busiestColumn(nodes: Array<{ key: FlowKey }>): number {
 }
 
 /**
- * Where each thought went into the agent's work: the first conversation line at or after it
- * was handed over (the agent's next step). Keyed by the line's index; a thought handed after
- * the newest loaded line, or never handed, has no row.
+ * Where each thought went into the agent's work: the first turn at or after it was handed
+ * over (the agent's next step). Keyed by the turn's seq; a thought handed after the newest
+ * loaded turn, or never handed, has no row. `turns` are newest first.
  */
-export function deliveryRows(lines: TranscriptLine[], notes: SessionNoteLog[]) {
+export function deliveryRows(turns: SessionTurn[], notes: SessionNoteLog[]) {
   const rows = new Map<number, number[]>();
   for (const note of notes) {
     if (!note.handed_at) continue;
     const handed = Date.parse(note.handed_at);
-    // Lines are newest first: the last one not older than the hand-over is the next step.
-    let hit: TranscriptLine | undefined;
-    for (const line of lines) {
-      if (Date.parse(line.timestamp) >= handed) hit = line;
+    let hit: SessionTurn | undefined;
+    for (const turn of turns) {
+      if (Date.parse(turn.at) >= handed) hit = turn;
       else break;
     }
-    if (hit) rows.set(hit.index, [...(rows.get(hit.index) ?? []), note.number]);
+    if (hit) rows.set(hit.seq, [...(rows.get(hit.seq) ?? []), note.number]);
   }
   return rows;
 }
@@ -332,63 +346,110 @@ export function layoutCheckSpans(rows: number[], checks: SessionCheckRecord[], m
   return { spans, hidden: placed.length - spans.length };
 }
 
-// Tool calls that change a file: what an "edit" moment was made of.
-const EDIT_TOOL = /edit|write|patch|str_replace|apply/i;
-
-// Saved lines carry the time they reached the saved conversation, which can be a few seconds
-// after Hindsight saw the moment: the moment's line may sit up to this long after its anchor.
-const MOMENT_LATE_MS = 60 * 1000;
-// How far before the anchor a line can still be the moment.
-const MOMENT_EARLY_MS = 10 * 60 * 1000;
+/** How many turns a thought or check dialog reads before and after its moment. */
+export const MOMENT_BEFORE = 8;
+export const MOMENT_AFTER = 6;
 
 /**
- * The line of the conversation that made a moment, among `lines` (oldest first) around
- * `anchor` (when the thought was written, or the check saw its moment). Only lines within
- * [anchor − 10 min, anchor + 60 s] can be it, and the one closest to the anchor wins. A
- * recorded moment is the line that starts with it (the moment is that line in short, so a
- * cut-off one still matches); a thought from before moments were kept has none, so its
- * trigger points at the likeliest kind of line: a request is a user line, a plan an agent line,
- * an edit a file-changing tool call (else any tool call), a command or failure a tool call.
- * Null when nothing fits.
+ * A thought's or check's moment among the turns read around it (oldest first): the turn that
+ * made it (`turn_seq`), where the thought reached the agent (the first turn after it was
+ * handed over), and what the agent said next. No moment for records from before `turn_seq`
+ * was kept: the dialog then shows the moment's text alone.
  */
-export function findMomentLine(
-  lines: Array<{ role: string; content: string; timestamp: string }>,
-  moment: string,
-  trigger: string,
-  anchor: number
-): { index: number; inferred: boolean } | null {
-  const closest = (match: (l: { role: string; content: string }) => boolean) => {
-    let best = -1;
-    let bestGap = Infinity;
-    lines.forEach((l, i) => {
-      const at = Date.parse(l.timestamp);
-      if (at < anchor - MOMENT_EARLY_MS || at > anchor + MOMENT_LATE_MS || !match(l)) return;
-      const gap = Math.abs(at - anchor);
-      if (gap <= bestGap) {
-        best = i;
-        bestGap = gap;
-      }
-    });
-    return best;
-  };
-  const label = moment
-    .trim()
-    .replace(/(…|\.\.\.)$/, "")
-    .trim();
-  if (label) {
-    const head = label.slice(0, 60);
-    const i = closest((l) => l.content.trim().startsWith(head) || l.content.includes(head));
-    if (i !== -1) return { index: i, inferred: false };
+export function momentContext(
+  turns: SessionTurn[],
+  turnSeq: number | null | undefined,
+  handedAt?: string | null
+) {
+  const moment = turnSeq == null ? null : (turns.find((t) => t.seq === turnSeq) ?? null);
+  const handed = handedAt ? Date.parse(handedAt) : null;
+  const arrives =
+    handed === null
+      ? null
+      : (turns.find((t) => Date.parse(t.at) > handed && (!moment || t.seq > moment.seq))?.seq ??
+        null);
+  const agentAfter =
+    handed === null
+      ? []
+      : turns
+          .filter(
+            (t) =>
+              t.role === "assistant" &&
+              t.content.trim() !== "" &&
+              Date.parse(t.at) > handed &&
+              (!moment || t.seq > moment.seq)
+          )
+          .slice(0, 2);
+  return { moment, arrives, agentAfter };
+}
+
+// The argument that says what a tool call acts on, most telling first.
+const TARGET_KEYS = ["file_path", "path", "command", "pattern", "url", "query", "description"];
+
+/** One tool call as a chip: the tool, and what it acts on (a file, a command, a query). */
+export function toolChip(call: { function: { name: string; arguments: string | object } }) {
+  let args: unknown = call.function.arguments;
+  if (typeof args === "string") {
+    try {
+      args = JSON.parse(args);
+    } catch {
+      // Not JSON (some clients send plain text): the text itself is the target.
+    }
   }
-  const isTool = (l: { role: string }) => l.role === "action";
-  let i = -1;
-  if (trigger === "task") i = closest((l) => l.role === "user");
-  else if (trigger === "plan") i = closest((l) => l.role === "assistant");
-  else if (trigger === "edit") {
-    i = closest((l) => isTool(l) && EDIT_TOOL.test(l.content.split(/\s/)[0] ?? ""));
-    if (i === -1) i = closest(isTool);
-  } else if (trigger === "command" || trigger === "failure") i = closest(isTool);
-  return i === -1 ? null : { index: i, inferred: true };
+  let target: string | null = null;
+  if (typeof args === "string") target = args;
+  else if (args && typeof args === "object") {
+    const rec = args as Record<string, unknown>;
+    const key =
+      TARGET_KEYS.find((k) => typeof rec[k] === "string" && rec[k]) ??
+      Object.keys(rec).find((k) => typeof rec[k] === "string" && rec[k]);
+    if (key) target = rec[key] as string;
+  }
+  return { tool: call.function.name, target: target ? clip(target, 60) : null };
+}
+
+/** Each tool call's name by its id, so a tool's output can say which tool it came from. */
+export function toolNames(turns: SessionTurn[]) {
+  const names = new Map<string, string>();
+  for (const t of turns)
+    if (t.role === "assistant")
+      for (const c of t.tool_calls ?? []) names.set(c.id, c.function.name);
+  return names;
+}
+
+/**
+ * A search snippet split into plain and matched parts, so the matched words can be marked.
+ * The server's text search stems words ("runs" finds "running"), so a word that starts with
+ * a query word counts as matched. Words shorter than 2 letters are not marked.
+ */
+export function highlightParts(snippet: string, query: string) {
+  const words = query
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}_]+/u)
+    .filter((w) => w.length >= 2)
+    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (!words.length) return [{ text: snippet, hit: false }];
+  // One capturing group: split() puts each match at an odd index.
+  const re = new RegExp(`(?<![\\p{L}\\p{N}_])((?:${words.join("|")})[\\p{L}\\p{N}_]*)`, "iu");
+  return snippet
+    .split(re)
+    .map((text, i) => ({ text, hit: i % 2 === 1 }))
+    .filter((p) => p.text !== "");
+}
+
+/**
+ * A date filter's days (`YYYY-MM-DD`, the page's own time zone) as the search's `from`/`to`:
+ * from the start of the first day up to the end of the last.
+ */
+export function dayRange(fromDay: string, toDay: string) {
+  const start = (day: string) => new Date(`${day}T00:00:00`);
+  let to: string | undefined;
+  if (toDay) {
+    const end = start(toDay);
+    end.setDate(end.getDate() + 1);
+    to = end.toISOString();
+  }
+  return { from: fromDay ? start(fromDay).toISOString() : undefined, to };
 }
 
 type MomentKind = "task" | "plan" | "command" | "edit" | "failure" | "other";

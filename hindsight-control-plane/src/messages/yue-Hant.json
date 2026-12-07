@@ -2914,7 +2914,7 @@
   "sessionsView": {
     "title": "會話",
     "description": "啲智慧體即時寫入呢個記憶庫嘅對話,同埋 Hindsight 喺過程中同佢哋講過啲咩。",
-    "searchPlaceholder": "用工作階段 ID 或者諗法編號搵（#123）",
+    "searchPlaceholder": "搜尋說過的話、工作階段 ID 或想法 (#123)",
     "sessionCount": "{count, plural, other {# 個會話}}",
     "empty": "仲未有會話",
     "emptySearch": "冇會話符合呢個搜尋",
@@ -2923,14 +2923,9 @@
     "colActivity": "活動",
     "colNotes": "諗法",
     "colLastActivity": "最近活動",
-    "colLive": "即時會話",
     "counts": "{messages, plural, other {# 條訊息}} · {checks, plural, other {# 次檢查}}",
     "noteCount": "{count, plural, other {# 個諗法}}",
     "deliveredCount": "{count, plural, other {已交俾代理 # 個諗法}}",
-    "liveOn": "開啟",
-    "liveOff": "關閉",
-    "liveOnLong": "即時會話開啟",
-    "liveOffLong": "即時會話關閉",
     "noteMentions": "{used} 個用咗 · {skipped} 個唔使",
     "noteUsed": "代理用咗",
     "noteNotNeeded": "唔使",
@@ -2945,9 +2940,6 @@
     "startedAt": "開始於 {when}",
     "lastActivityAt": "最後活動 {when}",
     "savedTurns": "已儲存 {saved} · 等緊 {unsaved}",
-    "retainOff": "不儲存",
-    "retainOffHint": "儲存已關閉：用戶端用 retain off 建立咗呢個會話",
-    "retainTurns": "每隔幾輪同閒置時儲存",
     "pollError": "即時更新暫停咗,重試緊:{message}",
     "request": "而家嘅請求",
     "noRequest": "仲未有請求。",
@@ -2956,7 +2948,7 @@
     "noChanges": "仲未有變更。",
     "activityEmpty": "暫時冇",
     "noNotesLive": "記憶入面有代理應該知嘅嘢，Hindsight 就會喺度寫低一個諗法。",
-    "noNotesOff": "即時工作階段已關：呢段對話淨係會儲存，唔會寫諗法。",
+    "noNotesOff": "想法已關閉：Hindsight 不跟隨此工作階段，也不向代理傳送任何內容。",
     "writtenAt": "{when}寫低",
     "handedAt": "{when}交俾代理",
     "trigger": {
@@ -2980,16 +2972,12 @@
     "filterChecks": "檢查",
     "filterTools": "工具呼叫",
     "filterNotesOnly": "淨係諗法",
-    "transcriptError": "載入唔到對話，所以淨係顯示檢查同諗法。（{message}）",
     "timelineEmpty": "暫時未有嘢",
-    "linesShown": "已載入 {total} 行對話入面嘅 {shown} 行",
     "loadOlder": "載入更早",
     "checkOutcomes": "檢查結果",
     "pipelineTitle": "Hindsight 點樣跟進呢個工作階段",
     "stageSkipped": "略過 {count} 次，原因",
-    "savingTitle": "儲存到記憶",
     "nextSave": "{count, plural, =0 {呢輪完咗就下次儲存。} other {再過 # 輪下次儲存。}}",
-    "savingHint": "講過嘅嘢同每次工具呼叫一行（從來唔包輸出）會寫入工作階段嘅文件。",
     "roleUser": "用戶",
     "roleAgent": "代理",
     "gateShort": "送出機率 {p}",
@@ -3063,14 +3051,12 @@
       "notChecked": "檢查之前擺埋一邊：俾更新嘅時刻取代，或者個請求已經有諗法。"
     },
     "thoughtTitle": "Hindsight 諗法 #{number}",
-    "roleTool": "工具呼叫",
     "openThought": "打開 Hindsight 諗法 #{number}",
     "nodeRecords": "最近 {shown} 個，總共 {total} 個（工作階段淨係保留最近 200 個時刻）。",
     "nodeMessages": "唔係時刻嘅訊息唔會逐個保存。對話本身喺時間線度。",
     "jumpTimeline": "去時間線",
     "spansHidden": "同一時間仲有 {count} 個",
     "theMoment": "呢個時刻",
-    "theMomentInferred": "呢個時刻（推斷）",
     "contextUnavailable": "攞唔到前後嘅對話。",
     "tabStory": "經過",
     "tabConversation": "對話",
@@ -3111,6 +3097,51 @@
       "error": "檢查失敗。",
       "skipped": "{reason, select, none {Hindsight 收到呢個時刻，但冇檢查。} other {Hindsight 收到呢個時刻，但冇檢查：{reason}。}}",
       "notChecked": "{reason, select, none {Hindsight 檢查之前擺埋一邊。} other {Hindsight 擺埋一邊：{reason}。}}"
-    }
+    },
+    "timelineHintOff": "最新的在前：使用者和代理說了什麼，以及每個工具的輸出。",
+    "thoughtsOn": "想法已開啟",
+    "thoughtsOff": "想法已關閉",
+    "documentOn": "儲存為記憶",
+    "documentOff": "不儲存為記憶",
+    "turnCount": "{count, plural, other {# 輪}}",
+    "tabThoughts": "想法",
+    "tabSettings": "設定",
+    "turnsError": "無法載入對話輪次。({message})",
+    "loadNewer": "載入更新的輪次",
+    "turnsShown": "已載入 {total} 輪中的 {shown} 輪",
+    "turnsDropped": "較早的輪次儲存到文件後已被刪除。",
+    "thoughtsOffTitle": "此工作階段的想法已關閉",
+    "thoughtsOffHint": "Hindsight 不跟隨此工作階段，也不向代理傳送任何內容。在設定中開啟想法即可查看它如何跟隨。",
+    "flagsTitle": "此工作階段",
+    "flagsError": "變更未儲存：{message}",
+    "flag": {
+      "document": {
+        "label": "儲存為記憶",
+        "hint": "每隔幾輪以及閒置時，對話會寫入工作階段的文件，並從中產生記憶。"
+      },
+      "thoughts": {
+        "label": "想法",
+        "hint": "Hindsight 跟隨工作階段，在合適的時機告訴代理記憶中知道的內容。"
+      },
+      "dropSavedTurns": {
+        "label": "儲存後刪除輪次",
+        "hint": "輪次寫入文件後即從工作階段中刪除，不會重複保存。"
+      },
+      "indexToolOutput": {
+        "label": "搜尋工具輸出",
+        "hint": "工具輸出可以被搜尋到。關閉：仍會保存，但搜尋會略過。"
+      }
+    },
+    "toolOutput": "工具輸出",
+    "noOutput": "(無輸出)",
+    "showAll": "{count, plural, other {顯示全部 # 個字元}}",
+    "filterFrom": "從",
+    "filterTo": "到",
+    "filterRole": "說話者",
+    "roleAny": "任何人",
+    "filterSession": "工作階段",
+    "sessionAny": "所有工作階段",
+    "sessionsMatching": "工作階段：",
+    "hitsMore": "{count, plural, other {僅顯示最佳的 # 輪：縮小搜尋範圍以查看其他結果。}}"
   }
 }

@@ -2914,7 +2914,7 @@
   "sessionsView": {
     "title": "Sessions",
     "description": "Live conversations agents stream into this bank, and what Hindsight told them along the way.",
-    "searchPlaceholder": "Search by session id or thought number (#123)",
+    "searchPlaceholder": "Search what was said, a session id, or a thought (#123)",
     "sessionCount": "{count, plural, one {# session} other {# sessions}}",
     "empty": "No sessions yet",
     "emptySearch": "No session matches this search",
@@ -2923,14 +2923,9 @@
     "colActivity": "Activity",
     "colNotes": "Thoughts",
     "colLastActivity": "Last activity",
-    "colLive": "Live session",
     "counts": "{messages, plural, one {# message} other {# messages}} · {checks, plural, one {# check} other {# checks}}",
     "noteCount": "{count, plural, one {# thought} other {# thoughts}}",
     "deliveredCount": "{count, plural, one {# thought delivered to the agent} other {# thoughts delivered to the agent}}",
-    "liveOn": "On",
-    "liveOff": "Off",
-    "liveOnLong": "Live session on",
-    "liveOffLong": "Live session off",
     "noteMentions": "{used} used · {skipped} not needed",
     "noteUsed": "Used by the agent",
     "noteNotNeeded": "Not needed",
@@ -2945,9 +2940,6 @@
     "startedAt": "Started {when}",
     "lastActivityAt": "Last activity {when}",
     "savedTurns": "{saved} saved · {unsaved} waiting",
-    "retainOff": "Not saved",
-    "retainOffHint": "Saving is off: the client created this session with retain off",
-    "retainTurns": "Saved every few turns and when idle",
     "pollError": "Live updates paused, retrying: {message}",
     "request": "Current request",
     "noRequest": "No request yet.",
@@ -2956,7 +2948,7 @@
     "noChanges": "No changes yet.",
     "activityEmpty": "Nothing yet",
     "noNotesLive": "Hindsight writes a thought here when memory holds something the agent should know.",
-    "noNotesOff": "Live session is off: this conversation is only saved, no thoughts are written.",
+    "noNotesOff": "Thoughts are off: Hindsight does not follow this session or send the agent anything.",
     "writtenAt": "written {when}",
     "handedAt": "handed to the agent {when}",
     "trigger": {
@@ -2980,16 +2972,12 @@
     "filterChecks": "Checks",
     "filterTools": "Tool calls",
     "filterNotesOnly": "Thoughts only",
-    "transcriptError": "The conversation could not be loaded, so only checks and thoughts are shown. ({message})",
     "timelineEmpty": "Nothing here yet",
-    "linesShown": "{shown} of {total} conversation lines loaded",
     "loadOlder": "Load older",
     "checkOutcomes": "How checks ended",
     "pipelineTitle": "How Hindsight followed this session",
     "stageSkipped": "{count} skipped, why",
-    "savingTitle": "Saving to memory",
     "nextSave": "{count, plural, =0 {Next save at the end of this turn.} one {Next save after # more turn.} other {Next save after # more turns.}}",
-    "savingHint": "What was said and one line per tool call (never tool output) go into the session's document.",
     "roleUser": "User",
     "roleAgent": "Agent",
     "gateShort": "P(send) {p}",
@@ -3063,14 +3051,12 @@
       "notChecked": "Set aside before a check: replaced by a newer moment, or the request already had its thoughts."
     },
     "thoughtTitle": "Hindsight thought #{number}",
-    "roleTool": "Tool call",
     "openThought": "Open Hindsight thought #{number}",
     "nodeRecords": "Latest {shown} of {total} (the session keeps only its last 200 moments).",
     "nodeMessages": "Messages that were not a moment are not kept one by one. The conversation itself is in the timeline.",
     "jumpTimeline": "Go to the timeline",
     "spansHidden": "+{count} more at the same time",
     "theMoment": "the moment",
-    "theMomentInferred": "the moment (inferred)",
     "contextUnavailable": "The conversation around it is not available.",
     "tabStory": "Story",
     "tabConversation": "Conversation",
@@ -3111,6 +3097,51 @@
       "error": "The check failed.",
       "skipped": "{reason, select, none {Hindsight took the moment but did not check it.} other {Hindsight took the moment but did not check it: {reason}.}}",
       "notChecked": "{reason, select, none {Hindsight set it aside before checking.} other {Hindsight set it aside: {reason}.}}"
-    }
+    },
+    "timelineHintOff": "Newest first: what the user and the agent said, and each tool's output.",
+    "thoughtsOn": "Thoughts on",
+    "thoughtsOff": "Thoughts off",
+    "documentOn": "Saved as memories",
+    "documentOff": "Not saved as memories",
+    "turnCount": "{count, plural, one {# turn} other {# turns}}",
+    "tabThoughts": "Thoughts",
+    "tabSettings": "Settings",
+    "turnsError": "The turns could not be loaded. ({message})",
+    "loadNewer": "Load newer turns",
+    "turnsShown": "{shown} of {total} turns loaded",
+    "turnsDropped": "Older turns were deleted once saved into the document.",
+    "thoughtsOffTitle": "Thoughts are off for this session",
+    "thoughtsOffHint": "Hindsight does not follow this session or send the agent anything. Turn thoughts on in Settings to see how it follows along.",
+    "flagsTitle": "This session",
+    "flagsError": "The change was not saved: {message}",
+    "flag": {
+      "document": {
+        "label": "Save as memories",
+        "hint": "Every few turns and when idle, the conversation goes into the session's document and memories are made from it."
+      },
+      "thoughts": {
+        "label": "Thoughts",
+        "hint": "Hindsight follows the session and tells the agent what memory knows at the right moment."
+      },
+      "dropSavedTurns": {
+        "label": "Drop turns once saved",
+        "hint": "Turns are deleted from the session once they are in the document, so they are not kept twice."
+      },
+      "indexToolOutput": {
+        "label": "Search tool output",
+        "hint": "Tool outputs can be found by search. Off: they are kept, but search skips them."
+      }
+    },
+    "toolOutput": "Tool output",
+    "noOutput": "(no output)",
+    "showAll": "{count, plural, other {Show all # characters}}",
+    "filterFrom": "From",
+    "filterTo": "To",
+    "filterRole": "Who spoke",
+    "roleAny": "Anyone",
+    "filterSession": "Session",
+    "sessionAny": "All sessions",
+    "sessionsMatching": "Sessions:",
+    "hitsMore": "{count, plural, other {Only the best # turns are shown: narrow the search to see others.}}"
   }
 }

@@ -133,6 +133,8 @@ export interface SessionNoteLog {
   trigger: string;
   /** The moment the check judged, in short. Empty on notes from before it was kept. */
   moment?: string;
+  /** The `seq` of the turn that made the moment. Missing on notes from before it was kept. */
+  turn_seq?: number | null;
   /** The decision model's probability that the note was worth sending. */
   gate?: number | null;
   memory_ids: string[];
@@ -228,24 +230,6 @@ export interface SessionFlags {
   thoughts?: boolean;
   drop_saved_turns?: boolean;
   index_tool_output?: boolean;
-}
-
-/** One line of the conversation, one per turn (see getSessionTranscript). */
-export interface SessionTranscriptLine {
-  /** user, assistant, or action (a tool's turn). */
-  role: string;
-  content: string;
-  timestamp: string;
-  /** Already in the session's document; false while it waits for the next save. */
-  saved: boolean;
-}
-
-/** A page of the transcript, newest first. */
-export interface SessionTranscriptPage {
-  items: SessionTranscriptLine[];
-  total: number;
-  limit: number;
-  offset: number;
 }
 
 export interface SessionDetail extends SessionSummary {
@@ -1559,43 +1543,6 @@ export class ControlPlaneClient {
         body: JSON.stringify(flags),
       }
     );
-  }
-
-  /**
-   * The conversation newest first, one page at a time, one line per turn: what the session page
-   * reads until it moves to turns. Built from the session's turn count and its turns by seq (the
-   * transcript endpoint is gone); `until` (ISO time) keeps only the turns up to it.
-   */
-  async getSessionTranscript(
-    bankId: string,
-    sessionId: string,
-    offset = 0,
-    limit = 200,
-    until?: string
-  ): Promise<SessionTranscriptPage> {
-    const session = await this.getSession(bankId, sessionId);
-    const total = session.turn_count;
-    const toSeq = total - offset;
-    const savedUpTo = total - session.unsaved_turns;
-    if (toSeq < 1) return { items: [], total, limit, offset };
-    const page = await this.getSessionTurns(bankId, sessionId, {
-      fromSeq: Math.max(1, toSeq - limit + 1),
-      toSeq,
-      limit,
-    });
-    const items = page.items
-      .filter((t) => !until || Date.parse(t.at) <= Date.parse(until))
-      .map((t) => ({
-        role: t.role === "tool" ? "action" : t.role,
-        content:
-          t.role === "assistant" && !t.content
-            ? (t.tool_calls ?? []).map((c) => c.function.name).join(", ")
-            : t.content,
-        timestamp: t.at,
-        saved: t.seq <= savedUpTo,
-      }))
-      .reverse();
-    return { items, total, limit, offset };
   }
 
   async getSession(bankId: string, sessionId: string) {

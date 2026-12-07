@@ -2914,7 +2914,7 @@
   "sessionsView": {
     "title": "Sessions",
     "description": "Les conversations en direct que les agents envoient dans cette banque, et ce que Hindsight leur a dit en chemin.",
-    "searchPlaceholder": "Rechercher par id de session ou numéro de pensée (#123)",
+    "searchPlaceholder": "Chercher ce qui a été dit, un id de session ou une pensée (#123)",
     "sessionCount": "{count, plural, one {# session} other {# sessions}}",
     "empty": "Aucune session pour l'instant",
     "emptySearch": "Aucune session ne correspond à cette recherche",
@@ -2923,14 +2923,9 @@
     "colActivity": "Activité",
     "colNotes": "Pensées",
     "colLastActivity": "Dernière activité",
-    "colLive": "Session en direct",
     "counts": "{messages, plural, one {# message} other {# messages}} · {checks, plural, one {# vérification} other {# vérifications}}",
     "noteCount": "{count, plural, one {# pensée} other {# pensées}}",
     "deliveredCount": "{count, plural, one {# pensée remise à l'agent} other {# pensées remises à l'agent}}",
-    "liveOn": "Active",
-    "liveOff": "Inactive",
-    "liveOnLong": "Session en direct active",
-    "liveOffLong": "Session en direct inactive",
     "noteMentions": "{used} utilisées · {skipped} inutiles",
     "noteUsed": "Utilisée par l'agent",
     "noteNotNeeded": "Inutile",
@@ -2945,9 +2940,6 @@
     "startedAt": "Commencée {when}",
     "lastActivityAt": "Dernière activité {when}",
     "savedTurns": "{saved} enregistrées · {unsaved} en attente",
-    "retainOff": "Non enregistrée",
-    "retainOffHint": "Enregistrement désactivé : le client a créé cette session avec retain off",
-    "retainTurns": "Enregistrée tous les quelques tours et en cas d'inactivité",
     "pollError": "Mises à jour en direct en pause, nouvelle tentative : {message}",
     "request": "Demande actuelle",
     "noRequest": "Pas encore de demande.",
@@ -2956,7 +2948,7 @@
     "noChanges": "Pas encore de modifications.",
     "activityEmpty": "Rien pour l'instant",
     "noNotesLive": "Hindsight écrit ici une pensée quand la mémoire contient quelque chose que l'agent devrait savoir.",
-    "noNotesOff": "La session en direct est désactivée : cette conversation est seulement enregistrée, aucune pensée n'est écrite.",
+    "noNotesOff": "Les pensées sont désactivées : Hindsight ne suit pas cette session et n'envoie rien à l'agent.",
     "writtenAt": "écrite {when}",
     "handedAt": "remise à l'agent {when}",
     "trigger": {
@@ -2980,16 +2972,12 @@
     "filterChecks": "Vérifications",
     "filterTools": "Appels d'outils",
     "filterNotesOnly": "Pensées seulement",
-    "transcriptError": "La conversation n'a pas pu être chargée : seules les vérifications et les pensées sont affichées. ({message})",
     "timelineEmpty": "Rien pour l'instant",
-    "linesShown": "{shown} sur {total} lignes de la conversation chargées",
     "loadOlder": "Charger plus ancien",
     "checkOutcomes": "Comment les vérifications se sont terminées",
     "pipelineTitle": "Comment Hindsight a suivi cette session",
     "stageSkipped": "{count} ignorés, pourquoi",
-    "savingTitle": "Enregistrement en mémoire",
     "nextSave": "{count, plural, =0 {Prochain enregistrement à la fin de ce tour.} one {Prochain enregistrement dans # tour.} other {Prochain enregistrement dans # tours.}}",
-    "savingHint": "Ce qui a été dit et une ligne par appel d'outil (jamais sa sortie) vont dans le document de la session.",
     "roleUser": "Utilisateur",
     "roleAgent": "Agent",
     "gateShort": "P(envoi) {p}",
@@ -3063,14 +3051,12 @@
       "notChecked": "Mis de côté avant une vérification : remplacé par un moment plus récent, ou la demande avait déjà ses pensées."
     },
     "thoughtTitle": "Pensée Hindsight #{number}",
-    "roleTool": "Appel d'outil",
     "openThought": "Ouvrir la pensée Hindsight #{number}",
     "nodeRecords": "Les {shown} derniers sur {total} (la session ne garde que ses 200 derniers moments).",
     "nodeMessages": "Les messages qui n'étaient pas un moment ne sont pas gardés un par un. La conversation elle-même est dans la chronologie.",
     "jumpTimeline": "Aller à la chronologie",
     "spansHidden": "+{count} autres en même temps",
     "theMoment": "le moment",
-    "theMomentInferred": "le moment (déduit)",
     "contextUnavailable": "La conversation autour n'est pas disponible.",
     "tabStory": "Histoire",
     "tabConversation": "Conversation",
@@ -3111,6 +3097,51 @@
       "error": "La vérification a échoué.",
       "skipped": "{reason, select, none {Hindsight a pris le moment mais ne l'a pas vérifié.} other {Hindsight a pris le moment mais ne l'a pas vérifié : {reason}.}}",
       "notChecked": "{reason, select, none {Hindsight l'a mis de côté avant de vérifier.} other {Hindsight l'a mis de côté : {reason}.}}"
-    }
+    },
+    "timelineHintOff": "Le plus récent d'abord : ce que l'utilisateur et l'agent ont dit, et la sortie de chaque outil.",
+    "thoughtsOn": "Pensées activées",
+    "thoughtsOff": "Pensées désactivées",
+    "documentOn": "Enregistrée en souvenirs",
+    "documentOff": "Non enregistrée en souvenirs",
+    "turnCount": "{count, plural, one {# tour} other {# tours}}",
+    "tabThoughts": "Pensées",
+    "tabSettings": "Réglages",
+    "turnsError": "Les tours n'ont pas pu être chargés. ({message})",
+    "loadNewer": "Charger les tours plus récents",
+    "turnsShown": "{shown} sur {total} tours chargés",
+    "turnsDropped": "Les tours plus anciens ont été supprimés une fois enregistrés dans le document.",
+    "thoughtsOffTitle": "Les pensées sont désactivées pour cette session",
+    "thoughtsOffHint": "Hindsight ne suit pas cette session et n'envoie rien à l'agent. Activez les pensées dans Réglages pour voir comment il l'accompagne.",
+    "flagsTitle": "Cette session",
+    "flagsError": "La modification n'a pas été enregistrée : {message}",
+    "flag": {
+      "document": {
+        "label": "Enregistrer en souvenirs",
+        "hint": "Tous les quelques tours et en cas d'inactivité, la conversation va dans le document de la session et des souvenirs en sont tirés."
+      },
+      "thoughts": {
+        "label": "Pensées",
+        "hint": "Hindsight suit la session et dit à l'agent ce que sait la mémoire au bon moment."
+      },
+      "dropSavedTurns": {
+        "label": "Supprimer les tours enregistrés",
+        "hint": "Les tours sont supprimés de la session une fois dans le document, pour ne pas les garder deux fois."
+      },
+      "indexToolOutput": {
+        "label": "Chercher dans la sortie des outils",
+        "hint": "La sortie des outils peut être trouvée par la recherche. Désactivé : elle est gardée, mais la recherche l'ignore."
+      }
+    },
+    "toolOutput": "Sortie d'outil",
+    "noOutput": "(aucune sortie)",
+    "showAll": "{count, plural, other {Afficher les # caractères}}",
+    "filterFrom": "Du",
+    "filterTo": "Au",
+    "filterRole": "Qui a parlé",
+    "roleAny": "Tout le monde",
+    "filterSession": "Session",
+    "sessionAny": "Toutes les sessions",
+    "sessionsMatching": "Sessions :",
+    "hitsMore": "{count, plural, other {Seuls les # meilleurs tours sont affichés : affinez la recherche pour voir les autres.}}"
   }
 }

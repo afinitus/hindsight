@@ -1,27 +1,49 @@
 import { describe, expect, it } from "vitest";
-import type { SessionCheckRecord, SessionDetail, SessionNoteLog } from "@/lib/api";
+import type { SessionCheckRecord, SessionDetail, SessionNoteLog, SessionTurn } from "@/lib/api";
 import {
   buildTimeline,
   busiestColumn,
   checkSummary,
+  dayRange,
   deliveryRows,
-  findMomentLine,
+  firstRange,
+  highlightParts,
   isActive,
   layoutCheckSpans,
-  mergeTranscriptPage,
-  olderOffset,
+  mergeTurns,
+  momentContext,
   pipelineCounts,
+  reachedStart,
   relativeTime,
   sessionFlow,
   thoughtSummary,
+  toolChip,
+  toolNames,
 } from "@/lib/sessions";
 
-const line = (content: string, minute: number, role = "user", saved = true) => ({
-  role,
+// A turn at 19:<minute>:00, its seq the minute.
+const turn = (content: string, minute: number, role: "user" | "tool" = "user"): SessionTurn => ({
+  seq: minute,
+  id: `m${minute}`,
+  at: `2026-10-19T19:${String(minute).padStart(2, "0")}:00Z`,
   content,
-  timestamp: `2026-10-19T19:${String(minute).padStart(2, "0")}:00Z`,
-  saved,
+  role,
 });
+
+const agent = (
+  minute: number,
+  calls: Array<[string, string, string | Record<string, unknown>]>
+): SessionTurn => ({
+  ...turn("", minute),
+  role: "assistant",
+  tool_calls: calls.map(([id, name, args]) => ({
+    id,
+    type: "function",
+    function: { name, arguments: args },
+  })),
+});
+
+const range = (lo: number, hi: number, start = false, end = true) => ({ lo, hi, start, end });
 
 const check = (minute: number, outcome = "silent"): SessionCheckRecord => ({
   at: `2026-10-19T19:${String(minute).padStart(2, "0")}:30Z`,
@@ -58,58 +80,54 @@ describe("sessions", () => {
     expect(relativeTime("2026-10-17T19:10:00Z", "en", now)).toBe("2 days ago");
   });
 
-  it("merges a poll and an older page without duplicates, refreshing saved", () => {
-    // 5 lines in all; page 0 holds the newest 2 (the newest one not saved yet).
-    let lines = mergeTranscriptPage([], {
-      items: [line("e", 5, "user", false), line("d", 4)],
-      total: 5,
-      limit: 2,
-      offset: 0,
-    });
-    expect(olderOffset(lines, 5)).toBe(2);
-    // A new line arrived, then a poll of page 0 and a load of the older page.
-    lines = mergeTranscriptPage(lines, {
-      items: [line("f", 6), line("e", 5)],
-      total: 6,
-      limit: 2,
-      offset: 0,
-    });
-    expect(olderOffset(lines, 6)).toBe(3);
-    lines = mergeTranscriptPage(lines, {
-      items: [line("c", 3), line("b", 2)],
-      total: 6,
-      limit: 2,
-      offset: 3,
-    });
-    expect(lines.map((l) => l.content)).toEqual(["f", "e", "d", "c", "b"]);
-    expect(lines[1].saved).toBe(true);
+  it("merges a poll and an older page newest first, one turn per seq", () => {
+    let turns = mergeTurns([], [turn("d", 4), turn("e", 5)]);
+    turns = mergeTurns(turns, [turn("e", 5), turn("f", 6)]);
+    turns = mergeTurns(turns, [turn("b", 2), turn("c", 3)]);
+    expect(turns.map((t) => t.content)).toEqual(["f", "e", "d", "c", "b"]);
   });
 
-  it("merges lines, checks and notes newest first, within the loaded range", () => {
-    const lines = mergeTranscriptPage([], {
-      items: [line("ran tests", 5, "action"), line("fix rounding", 4)],
-      total: 10,
-      limit: 2,
-      offset: 0,
-    });
-    const items = buildTimeline(lines, [check(1), check(4)], [note(4), note(1)], false, all);
-    expect(items.map((i) => i.kind)).toEqual(["line", "note", "check", "line"]);
-
-    // Once the whole transcript is loaded, older checks and notes show too.
-    expect(buildTimeline(lines, [check(1)], [note(1)], true, all)).toHaveLength(4);
+  it("reads the newest page first, or a page with the hit in the middle", () => {
+    expect(firstRange(250, 100, null)).toEqual({ from: 151, to: 250 });
+    expect(firstRange(30, 100, null)).toEqual({ from: 1, to: 30 });
+    expect(firstRange(0, 100, null)).toEqual({ from: 1, to: 0 });
+    expect(firstRange(1000, 100, 400)).toEqual({ from: 350, to: 449 });
+    expect(firstRange(1000, 100, 990)).toEqual({ from: 940, to: 1000 });
+    expect(firstRange(1000, 100, 10)).toEqual({ from: 1, to: 100 });
+    // A hit past the session's turns (it changed since) reads the newest page.
+    expect(firstRange(50, 100, 80)).toEqual({ from: 1, to: 50 });
   });
 
-  it("filters tool lines, checks, or everything but notes", () => {
-    const lines = mergeTranscriptPage([], {
-      items: [line("ran tests", 5, "action"), line("fix rounding", 4)],
-      total: 2,
-      limit: 2,
-      offset: 0,
-    });
+  it("knows nothing older is left when saves dropped the turns below", () => {
+    expect(reachedStart(1, [turn("a", 1)])).toBe(true);
+    expect(reachedStart(3, [turn("c", 3)])).toBe(false);
+    // Saves delete the oldest turns: a page that starts late or is empty is the start.
+    expect(reachedStart(3, [turn("e", 5)])).toBe(true);
+    expect(reachedStart(3, [])).toBe(true);
+  });
+
+  it("merges turns, checks and notes newest first, within the loaded turns", () => {
+    const turns = [turn("ran tests", 5, "tool"), turn("fix rounding", 4)];
+    const at4 = { ...check(4), turn_seq: 4 };
+    const at1 = { ...check(4), turn_seq: 1 };
+    const items = buildTimeline(turns, [at1, at4], [{ ...note(4), turn_seq: 4 }], range(4, 5), all);
+    expect(items.map((i) => i.kind)).toEqual(["turn", "note", "check", "turn"]);
+
+    // Once every older turn is loaded, the check on turn 1 shows too.
+    expect(buildTimeline(turns, [at1], [], range(4, 5, true), all)).toHaveLength(3);
+    // Opened around a hit: a check on a turn newer than the loaded ones waits for them.
+    expect(buildTimeline(turns, [{ ...check(9), turn_seq: 9 }], [], range(4, 5, false, false), all))
+      .toHaveLength(2);
+    // Records from before turn_seq was kept fall back to their time.
+    expect(buildTimeline(turns, [check(1), check(4)], [note(1)], range(4, 5), all)).toHaveLength(3);
+  });
+
+  it("filters tool turns, checks, or everything but notes", () => {
+    const turns = [turn("ran tests", 5, "tool"), turn("fix rounding", 4)];
     const kinds = (f: typeof all) =>
-      buildTimeline(lines, [check(4)], [note(4)], true, f).map((i) => i.kind);
-    expect(kinds({ ...all, tools: false })).toEqual(["note", "check", "line"]);
-    expect(kinds({ ...all, checks: false })).toEqual(["line", "note", "line"]);
+      buildTimeline(turns, [check(4)], [note(4)], range(1, 5, true), f).map((i) => i.kind);
+    expect(kinds({ ...all, tools: false })).toEqual(["note", "check", "turn"]);
+    expect(kinds({ ...all, checks: false })).toEqual(["turn", "note", "turn"]);
     expect(kinds({ ...all, notesOnly: true })).toEqual(["note"]);
   });
 
@@ -204,20 +222,15 @@ describe("sessions", () => {
     ).toEqual({ nodes: [], links: [] });
   });
 
-  it("places a thought at the first conversation line after it was handed over", () => {
-    const lines = mergeTranscriptPage([], {
-      items: [line("c", 6), line("b", 5), line("a", 3)],
-      total: 3,
-      limit: 3,
-      offset: 0,
-    });
+  it("places a thought at the first turn after it was handed over", () => {
+    const turns = [turn("c", 6), turn("b", 5), turn("a", 3)];
     const handed = (n: SessionNoteLog, minute: number) => ({
       ...n,
       handed_at: `2026-10-19T19:0${minute}:10Z`,
     });
-    const rows = deliveryRows(lines, [handed(note(1), 4), handed(note(2), 7), note(3)]);
-    // #101 handed at 19:04:10 goes in with line "b" (19:05); #102 is after every line.
-    expect([...rows]).toEqual([[1, [101]]]);
+    const rows = deliveryRows(turns, [handed(note(1), 4), handed(note(2), 7), note(3)]);
+    // #101 handed at 19:04:10 goes in with turn 5; #102 is after every turn.
+    expect([...rows]).toEqual([[5, [101]]]);
   });
 });
 
@@ -273,66 +286,80 @@ describe("check spans", () => {
   });
 });
 
-describe("the moment's line", () => {
-  const at = (sec: number) =>
-    new Date(Date.parse("2026-10-21T18:34:36Z") + sec * 1000).toISOString();
-  const anchor = Date.parse("2026-10-21T18:34:36Z");
-  const convo = [
-    { role: "user", content: "round the totals to cents", timestamp: at(-300) },
-    { role: "assistant", content: "I'll change the rounding helper.", timestamp: at(-200) },
-    { role: "action", content: "Edit pay/rounding.py", timestamp: at(-100) },
-    { role: "action", content: "Bash pytest tests/", timestamp: at(-50) },
-    { role: "assistant", content: "Tests pass.", timestamp: at(-10) },
+describe("the moment", () => {
+  const turns = [
+    turn("round the totals to cents", 1),
+    { ...turn("I'll change the rounding helper.", 2), role: "assistant" as const },
+    turn("pay/rounding.py edited", 3, "tool"),
+    { ...turn("Tests pass.", 5), role: "assistant" as const },
+    { ...turn("Used thought #7.", 6), role: "assistant" as const },
   ];
 
-  it("finds a recorded moment by its text, even cut off", () => {
-    expect(findMomentLine(convo, "Bash pytest", "command", anchor)).toEqual({
-      index: 3,
-      inferred: false,
-    });
-    expect(findMomentLine(convo, "pay/rounding.py", "edit", anchor)).toEqual({
-      index: 2,
-      inferred: false,
-    });
-    expect(findMomentLine(convo, "round the totals…", "task", anchor)).toEqual({
-      index: 0,
-      inferred: false,
-    });
+  it("is the turn the thought judged, by its seq", () => {
+    expect(momentContext(turns, 2).moment?.content).toBe("I'll change the rounding helper.");
+    expect(momentContext(turns, 9).moment).toBeNull();
+    // A thought from before turn_seq was kept has no moment turn.
+    expect(momentContext(turns, null).moment).toBeNull();
   });
 
-  it("infers the line from the trigger when the moment was not kept", () => {
-    expect(findMomentLine(convo, "", "task", anchor)).toEqual({ index: 0, inferred: true });
-    expect(findMomentLine(convo, "", "plan", anchor)).toEqual({ index: 4, inferred: true });
-    expect(findMomentLine(convo, "", "edit", anchor)).toEqual({ index: 2, inferred: true });
-    expect(findMomentLine(convo, "", "command", anchor)).toEqual({ index: 3, inferred: true });
-    expect(findMomentLine(convo, "", "failure", anchor)).toEqual({ index: 3, inferred: true });
-    // A moment that matches nothing falls back to the trigger too.
-    expect(findMomentLine(convo, "something else", "task", anchor)).toEqual({
-      index: 0,
-      inferred: true,
-    });
+  it("says where the thought arrived and what the agent said after it", () => {
+    const ctx = momentContext(turns, 1, "2026-10-19T19:04:00Z");
+    expect(ctx.arrives).toBe(5);
+    expect(ctx.agentAfter.map((t) => t.seq)).toEqual([5, 6]);
+    // Never handed over: nothing arrived.
+    expect(momentContext(turns, 1, null)).toMatchObject({ arrives: null, agentAfter: [] });
+  });
+});
+
+describe("tool calls", () => {
+  it("names the tool and what it acts on", () => {
+    const [read, bash, odd, empty] = (
+      agent(1, [
+        ["a", "Read", JSON.stringify({ file_path: "src/app.ts", limit: 20 })],
+        ["b", "Bash", { command: "npm test", description: "run tests" }],
+        ["c", "lookup", "not json"],
+        ["d", "TodoWrite", { todos: [] }],
+      ]) as Extract<SessionTurn, { role: "assistant" }>
+    ).tool_calls!;
+    expect(toolChip(read)).toEqual({ tool: "Read", target: "src/app.ts" });
+    expect(toolChip(bash)).toEqual({ tool: "Bash", target: "npm test" });
+    expect(toolChip(odd)).toEqual({ tool: "lookup", target: "not json" });
+    expect(toolChip(empty)).toEqual({ tool: "TodoWrite", target: null });
   });
 
-  it("takes a line saved a few seconds after the anchor (thought #8329)", () => {
-    // The request reached the saved conversation 4 s after Hindsight saw it.
-    const lines = [
-      { role: "user", content: "an older request", timestamp: at(-120) },
-      { role: "assistant", content: "Ready to switch.", timestamp: at(-34) },
-      { role: "user", content: "Don't care if you break my codex", timestamp: at(4) },
-      { role: "assistant", content: "Then I'll copy your login.", timestamp: at(8) },
-      { role: "user", content: "much later", timestamp: at(90) },
-    ];
-    expect(findMomentLine(lines, "", "task", anchor)).toEqual({ index: 2, inferred: true });
+  it("finds the tool a tool turn answers", () => {
+    const names = toolNames([agent(1, [["call_1", "Bash", {}]]), turn("ok", 2, "tool")]);
+    expect(names.get("call_1")).toBe("Bash");
+  });
+});
+
+describe("search", () => {
+  it("marks the matched words, and words that start with them", () => {
+    expect(highlightParts("The runner runs; rerun it", "run")).toEqual([
+      { text: "The ", hit: false },
+      { text: "runner", hit: true },
+      { text: " ", hit: false },
+      { text: "runs", hit: true },
+      { text: "; rerun it", hit: false },
+    ]);
+    expect(highlightParts("Rounding to cents", "ROUNDING cents")).toEqual([
+      { text: "Rounding", hit: true },
+      { text: " to ", hit: false },
+      { text: "cents", hit: true },
+    ]);
+    // Regex characters in the query are not a pattern; one-letter words are not marked.
+    expect(highlightParts("a (bb) c.*", "(bb) a .*")).toEqual([
+      { text: "a (", hit: false },
+      { text: "bb", hit: true },
+      { text: ") c.*", hit: false },
+    ]);
   });
 
-  it("finds nothing outside the window or when no line fits", () => {
-    expect(findMomentLine([], "", "task", anchor)).toBeNull();
-    expect(
-      findMomentLine([{ role: "user", content: "hi", timestamp: at(-3600) }], "", "task", anchor)
-    ).toBeNull();
-    expect(
-      findMomentLine([{ role: "user", content: "hi", timestamp: at(0) }], "", "command", anchor)
-    ).toBeNull();
+  it("turns the date filter's days into a range that covers the last day", () => {
+    const r = dayRange("2026-12-01", "2026-12-03");
+    expect(r.from).toBe(new Date("2026-12-01T00:00:00").toISOString());
+    expect(r.to).toBe(new Date("2026-12-04T00:00:00").toISOString());
+    expect(dayRange("", "")).toEqual({ from: undefined, to: undefined });
   });
 });
 

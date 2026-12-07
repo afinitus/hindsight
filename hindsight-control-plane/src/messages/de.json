@@ -2914,7 +2914,7 @@
   "sessionsView": {
     "title": "Sitzungen",
     "description": "Live-Gespräche, die Agenten in diese Bank streamen, und was Hindsight ihnen dabei gesagt hat.",
-    "searchPlaceholder": "Nach Sitzungs-ID oder Gedankennummer suchen (#123)",
+    "searchPlaceholder": "Gesagtes, eine Sitzungs-ID oder einen Gedanken (#123) suchen",
     "sessionCount": "{count, plural, one {# Sitzung} other {# Sitzungen}}",
     "empty": "Noch keine Sitzungen",
     "emptySearch": "Keine Sitzung passt zu dieser Suche",
@@ -2923,14 +2923,9 @@
     "colActivity": "Aktivität",
     "colNotes": "Gedanken",
     "colLastActivity": "Letzte Aktivität",
-    "colLive": "Live-Sitzung",
     "counts": "{messages, plural, one {# Nachricht} other {# Nachrichten}} · {checks, plural, one {# Prüfung} other {# Prüfungen}}",
     "noteCount": "{count, plural, one {# Gedanke} other {# Gedanken}}",
     "deliveredCount": "{count, plural, one {# Gedanke an den Agenten übergeben} other {# Gedanken an den Agenten übergeben}}",
-    "liveOn": "An",
-    "liveOff": "Aus",
-    "liveOnLong": "Live-Sitzung an",
-    "liveOffLong": "Live-Sitzung aus",
     "noteMentions": "{used} genutzt · {skipped} nicht nötig",
     "noteUsed": "Vom Agenten genutzt",
     "noteNotNeeded": "Nicht nötig",
@@ -2945,9 +2940,6 @@
     "startedAt": "Begonnen {when}",
     "lastActivityAt": "Letzte Aktivität {when}",
     "savedTurns": "{saved} gespeichert · {unsaved} ausstehend",
-    "retainOff": "Nicht gespeichert",
-    "retainOffHint": "Speichern ist aus: der Client hat diese Sitzung mit retain off erstellt",
-    "retainTurns": "Alle paar Züge und bei Inaktivität gespeichert",
     "pollError": "Live-Updates pausiert, neuer Versuch: {message}",
     "request": "Aktuelle Anfrage",
     "noRequest": "Noch keine Anfrage.",
@@ -2956,7 +2948,7 @@
     "noChanges": "Noch keine Änderungen.",
     "activityEmpty": "Noch nichts",
     "noNotesLive": "Hindsight schreibt hier einen Gedanken, wenn das Gedächtnis etwas enthält, das der Agent wissen sollte.",
-    "noNotesOff": "Live-Sitzung ist aus: diese Unterhaltung wird nur gespeichert, es werden keine Gedanken geschrieben.",
+    "noNotesOff": "Gedanken sind aus: Hindsight verfolgt diese Sitzung nicht und schickt dem Agenten nichts.",
     "writtenAt": "geschrieben {when}",
     "handedAt": "an den Agenten übergeben {when}",
     "trigger": {
@@ -2980,16 +2972,12 @@
     "filterChecks": "Prüfungen",
     "filterTools": "Tool-Aufrufe",
     "filterNotesOnly": "Nur Gedanken",
-    "transcriptError": "Die Unterhaltung konnte nicht geladen werden, daher werden nur Prüfungen und Gedanken gezeigt. ({message})",
     "timelineEmpty": "Noch nichts hier",
-    "linesShown": "{shown} von {total} Zeilen der Unterhaltung geladen",
     "loadOlder": "Ältere laden",
     "checkOutcomes": "Wie Prüfungen endeten",
     "pipelineTitle": "Wie Hindsight diese Sitzung verfolgt hat",
     "stageSkipped": "{count} übersprungen, warum",
-    "savingTitle": "Ins Gedächtnis speichern",
     "nextSave": "{count, plural, =0 {Nächste Speicherung am Ende dieser Runde.} one {Nächste Speicherung nach # weiteren Runde.} other {Nächste Speicherung nach # weiteren Runden.}}",
-    "savingHint": "Was gesagt wurde und eine Zeile pro Tool-Aufruf (nie die Ausgabe) kommen ins Dokument der Sitzung.",
     "roleUser": "Nutzer",
     "roleAgent": "Agent",
     "gateShort": "P(senden) {p}",
@@ -3063,14 +3051,12 @@
       "notChecked": "Vor der Prüfung beiseitegelegt: durch einen neueren Moment ersetzt, oder die Anfrage hatte ihre Gedanken schon."
     },
     "thoughtTitle": "Hindsight-Gedanke #{number}",
-    "roleTool": "Tool-Aufruf",
     "openThought": "Hindsight-Gedanke #{number} öffnen",
     "nodeRecords": "Die letzten {shown} von {total} (die Sitzung behält nur ihre letzten 200 Momente).",
     "nodeMessages": "Nachrichten, die kein Moment waren, werden nicht einzeln aufbewahrt. Die Unterhaltung selbst steht in der Zeitleiste.",
     "jumpTimeline": "Zur Zeitleiste",
     "spansHidden": "+{count} weitere zur selben Zeit",
     "theMoment": "der Moment",
-    "theMomentInferred": "der Moment (erschlossen)",
     "contextUnavailable": "Die Unterhaltung drumherum ist nicht verfügbar.",
     "tabStory": "Geschichte",
     "tabConversation": "Unterhaltung",
@@ -3111,6 +3097,51 @@
       "error": "Die Prüfung schlug fehl.",
       "skipped": "{reason, select, none {Hindsight nahm den Moment an, prüfte ihn aber nicht.} other {Hindsight nahm den Moment an, prüfte ihn aber nicht: {reason}.}}",
       "notChecked": "{reason, select, none {Hindsight legte ihn vor der Prüfung beiseite.} other {Hindsight legte ihn beiseite: {reason}.}}"
-    }
+    },
+    "timelineHintOff": "Neueste zuerst: was Nutzer und Agent gesagt haben, und die Ausgabe jedes Tools.",
+    "thoughtsOn": "Gedanken an",
+    "thoughtsOff": "Gedanken aus",
+    "documentOn": "Als Erinnerungen gespeichert",
+    "documentOff": "Nicht als Erinnerungen gespeichert",
+    "turnCount": "{count, plural, one {# Beitrag} other {# Beiträge}}",
+    "tabThoughts": "Gedanken",
+    "tabSettings": "Einstellungen",
+    "turnsError": "Die Beiträge konnten nicht geladen werden. ({message})",
+    "loadNewer": "Neuere Beiträge laden",
+    "turnsShown": "{shown} von {total} Beiträgen geladen",
+    "turnsDropped": "Ältere Beiträge wurden gelöscht, sobald sie im Dokument gespeichert waren.",
+    "thoughtsOffTitle": "Gedanken sind für diese Sitzung aus",
+    "thoughtsOffHint": "Hindsight verfolgt diese Sitzung nicht und schickt dem Agenten nichts. Schalte Gedanken in den Einstellungen ein, um zu sehen, wie es mitliest.",
+    "flagsTitle": "Diese Sitzung",
+    "flagsError": "Die Änderung wurde nicht gespeichert: {message}",
+    "flag": {
+      "document": {
+        "label": "Als Erinnerungen speichern",
+        "hint": "Alle paar Beiträge und bei Ruhe kommt die Unterhaltung ins Dokument der Sitzung, und daraus werden Erinnerungen."
+      },
+      "thoughts": {
+        "label": "Gedanken",
+        "hint": "Hindsight verfolgt die Sitzung und sagt dem Agenten im richtigen Moment, was das Gedächtnis weiß."
+      },
+      "dropSavedTurns": {
+        "label": "Gespeicherte Beiträge löschen",
+        "hint": "Beiträge werden aus der Sitzung gelöscht, sobald sie im Dokument sind, damit sie nicht doppelt liegen."
+      },
+      "indexToolOutput": {
+        "label": "Tool-Ausgaben durchsuchen",
+        "hint": "Tool-Ausgaben sind per Suche auffindbar. Aus: sie bleiben gespeichert, aber die Suche überspringt sie."
+      }
+    },
+    "toolOutput": "Tool-Ausgabe",
+    "noOutput": "(keine Ausgabe)",
+    "showAll": "{count, plural, other {Alle # Zeichen zeigen}}",
+    "filterFrom": "Von",
+    "filterTo": "Bis",
+    "filterRole": "Wer sprach",
+    "roleAny": "Alle",
+    "filterSession": "Sitzung",
+    "sessionAny": "Alle Sitzungen",
+    "sessionsMatching": "Sitzungen:",
+    "hitsMore": "{count, plural, other {Nur die besten # Beiträge werden gezeigt: grenze die Suche ein, um weitere zu sehen.}}"
   }
 }

@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   Ban,
   CheckCheck,
+  ChevronRight,
   FileText,
   Hand,
   Lightbulb,
@@ -19,35 +20,42 @@ import {
   client,
   type SessionCheckRecord,
   type SessionDetail as Session,
+  type SessionFlags,
   type SessionNoteLog,
-  type SessionTranscriptPage,
+  type SessionTurn,
 } from "@/lib/api";
 import { useBank } from "@/lib/bank-context";
 import {
   buildTimeline,
   deliveryRows,
-  mergeTranscriptPage,
-  olderOffset,
+  firstRange,
+  mergeTurns,
+  momentContext,
   pipelineCounts,
+  reachedStart,
   relativeTime,
   busiestColumn,
-  findMomentLine,
   layoutCheckSpans,
   sessionFlow,
   checkSummary,
   thoughtSummary,
+  toolChip,
+  toolNames,
+  MOMENT_AFTER,
+  MOMENT_BEFORE,
   type FlowKey,
   type FlowTone,
+  type LoadedRange,
   type PipelineCounts,
   type TimelineFilters,
   type TimelineItem,
-  type TranscriptLine,
 } from "@/lib/sessions";
 import { ResponsiveContainer, Sankey, Tooltip } from "recharts";
 import type { TooltipContentProps } from "recharts";
 import { resolveHarnessLogo } from "@/lib/harness-logo";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { Switch } from "@/components/ui/switch";
 import { HarnessLogo } from "@/components/ui/harness-logo";
 import {
   Dialog,
@@ -62,19 +70,22 @@ import { DocumentChunkModal } from "@/components/document-chunk-modal";
 import { cn } from "@/lib/utils";
 import { SessionStatusDot, sessionHarness } from "./sessions-view";
 
-// The detail is one GET (summary, notes, the latest checks) and the transcript is paged, so
-// both are re-read on a short cadence while something can still change. It replaced a page
-// that downloaded the full event log before showing anything, which never finished on a
-// session with tens of thousands of events.
+// The detail is one GET (summary, notes, the latest checks); turns are read by seq, and a
+// re-read only asks for the turns that arrived since. It replaced a page that downloaded the
+// full event log before showing anything, then one that re-read the newest 200 transcript
+// lines on every refresh.
 const REFRESH_MS = 5000;
-// A live session whose client went quiet this long stops being polled (unless a check is
-// still running): it is almost surely over, and a forgotten tab should not poll forever.
+// A session whose client went quiet this long stops being polled (unless a check is still
+// running): it is almost surely over, and a forgotten tab should not poll forever.
 const FOLLOW_WINDOW_MS = 10 * 60 * 1000;
-const PAGE_SIZE = 200;
+const PAGE_SIZE = 100;
 // The decision model sends a note when its probability reaches this bar.
 const GATE_BAR = 0.5;
+// Tool output shown before "show all": most outputs fit, a long log would bury the page.
+const OUTPUT_CAP = 2000;
 
 type Translate = ReturnType<typeof useTranslations<"sessionsView">>;
+type PageTab = "conversation" | "thoughts" | "settings";
 
 const TRIGGERS = new Set(["task", "plan", "command", "edit", "failure"]);
 const OUTCOMES = new Set(["note", "silent", "dropped", "repeat", "skipped", "error"]);
@@ -142,11 +153,19 @@ const OUTCOME_COLOR: Record<Outcome, string> = {
 };
 
 /**
- * One session, for verifying and troubleshooting it: how Hindsight followed it (the
- * pipeline), and one timeline of what was said, each check and each note, with how
- * every note was made step by step.
+ * One session, read as a story: what was said turn by turn, and, with thoughts on, how
+ * Hindsight followed along (each check and each thought, and how every thought was made).
+ * `focusSeq` (a search hit) opens it around that turn and marks it.
  */
-export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack: () => void }) {
+export function SessionDetail({
+  sessionId,
+  focusSeq,
+  onBack,
+}: {
+  sessionId: string;
+  focusSeq: number | null;
+  onBack: () => void;
+}) {
   const t = useTranslations("sessionsView");
   const locale = useLocale();
   const { currentBank } = useBank();
@@ -156,11 +175,11 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
   const [now, setNow] = useState(() => Date.now());
   const [openDocId, setOpenDocId] = useState<string | null>(null);
   const [opened, setOpened] = useState<Opened | null>(null);
-  const timelineRef = useRef<HTMLDivElement>(null);
-  const [lines, setLines] = useState<TranscriptLine[]>([]);
-  const [total, setTotal] = useState(0);
-  const [transcriptError, setTranscriptError] = useState<string | null>(null);
-  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [tab, setTab] = useState<PageTab>("conversation");
+  const [turns, setTurns] = useState<SessionTurn[]>([]);
+  const [range, setRange] = useState<LoadedRange | null>(null);
+  const [turnsError, setTurnsError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState<"older" | "newer" | null>(null);
   const [filters, setFilters] = useState<TimelineFilters>({
     checks: true,
     tools: true,
@@ -168,51 +187,93 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
   });
   // The newest request wins: a slow response must not overwrite a newer one.
   const requestRef = useRef(0);
+  // The range as of now, for reads that started before the last change to it.
+  const rangeRef = useRef<LoadedRange | null>(null);
+  const updateRange = (f: (r: LoadedRange | null) => LoadedRange | null) => {
+    rangeRef.current = f(rangeRef.current);
+    setRange(rangeRef.current);
+  };
 
   const load = useCallback(async () => {
     if (!currentBank) return;
     const req = ++requestRef.current;
-    const [detail, page] = await Promise.allSettled([
-      client.getSession(currentBank, sessionId),
-      client.getSessionTranscript(currentBank, sessionId, 0, PAGE_SIZE),
-    ]);
-    if (req !== requestRef.current) return;
-    if (detail.status === "fulfilled") {
-      setSession(detail.value);
-      setError(null);
-    } else if ((detail.reason as { status?: number }).status === 404) {
-      setNotFound(true);
-    } else {
-      setError(errorText(detail.reason));
-    }
-    if (page.status === "fulfilled") {
-      setLines((prev) => mergeTranscriptPage(prev, page.value));
-      setTotal(page.value.total);
-      setTranscriptError(null);
-    } else {
-      setTranscriptError(errorText(page.reason));
-    }
-    setNow(Date.now());
-  }, [currentBank, sessionId]);
-
-  const loadOlder = async () => {
-    if (!currentBank) return;
-    setLoadingOlder(true);
+    let detail: Session;
     try {
-      const page = await client.getSessionTranscript(
-        currentBank,
-        sessionId,
-        olderOffset(lines, total),
-        PAGE_SIZE
-      );
-      setLines((prev) => mergeTranscriptPage(prev, page));
-      setTotal(page.total);
+      detail = await client.getSession(currentBank, sessionId);
     } catch (e) {
-      setTranscriptError(errorText(e));
+      if (req !== requestRef.current) return;
+      if ((e as { status?: number }).status === 404) setNotFound(true);
+      else setError(errorText(e));
+      return;
+    }
+    if (req !== requestRef.current) return;
+    setSession(detail);
+    setError(null);
+    setNow(Date.now());
+    // First read: the newest page, or the page around the hit. Later reads: only the turns
+    // that arrived since, and only while the newest turns are the ones shown.
+    const r = rangeRef.current;
+    const count = detail.turn_count;
+    let from: number;
+    let to: number;
+    if (!r) ({ from, to } = firstRange(count, PAGE_SIZE, focusSeq));
+    else if (r.end && count > r.hi) {
+      from = r.hi + 1;
+      to = Math.min(count, r.hi + PAGE_SIZE);
+    } else return;
+    if (to < from) {
+      updateRange(() => ({ lo: 1, hi: 0, start: true, end: true }));
+      return;
+    }
+    try {
+      const page = await client.getSessionTurns(currentBank, sessionId, {
+        fromSeq: from,
+        toSeq: to,
+        limit: to - from + 1,
+      });
+      if (req !== requestRef.current) return;
+      setTurns((prev) => mergeTurns(prev, page.items));
+      updateRange((cur) =>
+        cur
+          ? { ...cur, hi: Math.max(cur.hi, to), end: to >= count }
+          : { lo: from, hi: to, start: reachedStart(from, page.items), end: to >= count }
+      );
+      setTurnsError(null);
+    } catch (e) {
+      if (req === requestRef.current) setTurnsError(errorText(e));
+    }
+  }, [currentBank, sessionId, focusSeq]);
+
+  const loadMore = async (dir: "older" | "newer") => {
+    const r = rangeRef.current;
+    if (!currentBank || !session || !r || loadingMore) return;
+    const from = dir === "older" ? Math.max(1, r.lo - PAGE_SIZE) : r.hi + 1;
+    const to = dir === "older" ? r.lo - 1 : Math.min(session.turn_count, r.hi + PAGE_SIZE);
+    if (to < from) return;
+    setLoadingMore(dir);
+    try {
+      const page = await client.getSessionTurns(currentBank, sessionId, {
+        fromSeq: from,
+        toSeq: to,
+        limit: to - from + 1,
+      });
+      setTurns((prev) => mergeTurns(prev, page.items));
+      updateRange((cur) =>
+        !cur
+          ? cur
+          : dir === "older"
+            ? { ...cur, lo: Math.min(cur.lo, from), start: reachedStart(from, page.items) }
+            : { ...cur, hi: Math.max(cur.hi, to), end: to >= session.turn_count }
+      );
+    } catch (e) {
+      setTurnsError(errorText(e));
     } finally {
-      setLoadingOlder(false);
+      setLoadingMore(null);
     }
   };
+  // The scroll watcher below keeps one observer; it calls the newest loadMore through this.
+  const loadMoreRef = useRef(loadMore);
+  loadMoreRef.current = loadMore;
 
   useEffect(() => {
     load();
@@ -221,7 +282,6 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
   // Re-read only while the tab is visible and the session can still change.
   const follow =
     !!session &&
-    session.thoughts &&
     (session.checking ||
       (!!session.last_event_at && now - Date.parse(session.last_event_at) < FOLLOW_WINDOW_MS));
   useEffect(() => {
@@ -237,19 +297,51 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
     };
   }, [follow, load]);
 
-  // Without a transcript (an older server, or it failed) every check and note is shown.
-  const complete = !!transcriptError || lines.length >= total;
+  // Older turns load by themselves when the end of the list scrolls into view.
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const canLoadOlder = !!range && !range.start;
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !canLoadOlder || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) loadMoreRef.current("older");
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [canLoadOlder, tab]);
+
+  // Opened from a search hit: scroll to that turn once it is on the page. The narrow and the
+  // wide layouts both render it, so the visible copy is the one to scroll to.
+  const scrolledRef = useRef(false);
+  useEffect(() => {
+    if (focusSeq === null || scrolledRef.current || tab !== "conversation") return;
+    const el = [...document.querySelectorAll<HTMLElement>(`[data-seq="${focusSeq}"]`)].find(
+      (e) => e.offsetParent !== null
+    );
+    if (el) {
+      el.scrollIntoView({ block: "center" });
+      scrolledRef.current = true;
+    }
+  }, [focusSeq, turns, tab]);
+
+  const lanes = !!session?.thoughts;
   const delivered = useMemo(
-    () => (session ? deliveryRows(lines, session.notes) : new Map<number, number[]>()),
-    [session, lines]
+    () => (session && lanes ? deliveryRows(turns, session.notes) : new Map<number, number[]>()),
+    [session, lanes, turns]
   );
-  const timeline = useMemo(
-    () =>
-      session
-        ? buildTimeline(lines, session.recent_checks ?? [], session.notes, complete, filters)
-        : [],
-    [session, lines, complete, filters]
-  );
+  const names = useMemo(() => toolNames(turns), [turns]);
+  const timeline = useMemo(() => {
+    if (!session || !range) return [];
+    // With thoughts off the page is the conversation alone.
+    const f = lanes ? filters : { checks: false, tools: filters.tools, notesOnly: false };
+    return buildTimeline(
+      turns,
+      lanes ? (session.recent_checks ?? []) : [],
+      lanes ? session.notes : [],
+      range,
+      f
+    );
+  }, [session, lanes, turns, range, filters]);
 
   const back = (
     <button
@@ -284,6 +376,9 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
   const harnessLabel = resolveHarnessLogo(harness)?.label;
   const checks = Object.entries(session.checks).sort((a, b) => b[1] - a[1]);
   const toggle = (key: keyof TimelineFilters) => setFilters((f) => ({ ...f, [key]: !f[key] }));
+  // Saves with drop_saved_turns delete the oldest turns: say so where they would be.
+  const oldest = turns.length ? turns[turns.length - 1].seq : null;
+  const dropped = !!range?.start && session.turn_count > 0 && (oldest === null || oldest > 1);
 
   return (
     <div>
@@ -295,7 +390,7 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             <SessionStatusDot session={session} now={now} className="shrink-0" />
             <HarnessLogo harness={harness} size={22} />
-            <h1 className="min-w-0 break-all font-mono text-lg font-semibold text-foreground sm:text-xl">
+            <h1 className="min-w-0 break-all font-mono text-lg font-semibold text-foreground">
               {session.session_id}
             </h1>
             <span
@@ -306,10 +401,10 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
                   : "border border-border text-muted-foreground"
               )}
             >
-              {session.thoughts ? t("liveOnLong") : t("liveOffLong")}
+              {session.thoughts ? t("thoughtsOn") : t("thoughtsOff")}
             </span>
             <span className="rounded-full border border-border px-2.5 py-0.5 text-xs text-muted-foreground">
-              {session.document ? t("retainTurns") : t("retainOff")}
+              {session.document ? t("documentOn") : t("documentOff")}
             </span>
             {session.checking && (
               <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
@@ -319,6 +414,7 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
           </div>
           <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
             {harnessLabel && <span>{harnessLabel}</span>}
+            <span>{t("turnCount", { count: session.turn_count })}</span>
             <span title={new Date(session.created_at).toLocaleString(locale)}>
               {t("startedAt", { when: relativeTime(session.created_at, locale, now) })}
             </span>
@@ -350,40 +446,61 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
         </div>
       )}
 
-      <Pipeline
-        session={session}
-        t={t}
-        locale={locale}
-        onOpen={setOpened}
-        onJumpToTimeline={() => timelineRef.current?.scrollIntoView({ behavior: "smooth" })}
+      <UnderlineTabs
+        tabs={[
+          { id: "conversation" as const, label: t("tabConversation") },
+          { id: "thoughts" as const, label: t("tabThoughts"), off: !session.thoughts },
+          { id: "settings" as const, label: t("tabSettings") },
+        ]}
+        value={tab}
+        onChange={setTab}
+        className="mb-4"
       />
 
-      {/* Side-by-side from lg; the side column stacks below the timeline on narrower screens. */}
-      <div
-        ref={timelineRef}
-        className="mt-4 grid scroll-mt-4 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]"
-      >
+      {tab === "conversation" && (
         <Section title={t("timeline")}>
-          <p className="mb-3 text-xs text-muted-foreground">{t("timelineHint")}</p>
+          <p className="mb-3 text-xs text-muted-foreground">
+            {lanes ? t("timelineHint") : t("timelineHintOff")}
+          </p>
           <div className="mb-3 flex flex-wrap gap-1.5">
-            <FilterChip on={filters.checks} onClick={() => toggle("checks")}>
-              {t("filterChecks")}
-            </FilterChip>
+            {lanes && (
+              <FilterChip on={filters.checks} onClick={() => toggle("checks")}>
+                {t("filterChecks")}
+              </FilterChip>
+            )}
             <FilterChip on={filters.tools} onClick={() => toggle("tools")}>
               {t("filterTools")}
             </FilterChip>
-            <FilterChip on={filters.notesOnly} onClick={() => toggle("notesOnly")}>
-              {t("filterNotesOnly")}
-            </FilterChip>
+            {lanes && (
+              <FilterChip on={filters.notesOnly} onClick={() => toggle("notesOnly")}>
+                {t("filterNotesOnly")}
+              </FilterChip>
+            )}
           </div>
 
-          {transcriptError && (
+          {turnsError && (
             <div className="mb-3 rounded-lg border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
-              {t("transcriptError", { message: transcriptError })}
+              {t("turnsError", { message: turnsError })}
             </div>
           )}
 
-          {timeline.length === 0 ? (
+          {range && !range.end && (
+            <div className="mb-3">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => loadMore("newer")}
+                disabled={!!loadingMore}
+              >
+                {loadingMore === "newer" && <Spinner size="sm" />}
+                {t("loadNewer")}
+              </Button>
+            </div>
+          )}
+
+          {!range ? (
+            <Spinner size="sm" />
+          ) : timeline.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-8 text-center">
               <Lightbulb className="h-6 w-6 text-muted-foreground/60" />
               <div className="text-sm font-medium">{t("timelineEmpty")}</div>
@@ -395,97 +512,141 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
             <Lanes
               timeline={timeline}
               delivered={delivered}
+              lanes={lanes}
+              names={names}
+              focusSeq={focusSeq}
               t={t}
               locale={locale}
               onOpen={setOpened}
             />
           )}
 
-          {!transcriptError && total > 0 && (
-            <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-              <span>{t("linesShown", { shown: lines.length, total })}</span>
-              {lines.length < total && (
-                <Button variant="outline" size="sm" onClick={loadOlder} disabled={loadingOlder}>
-                  {loadingOlder && <Spinner size="sm" />}
-                  {t("loadOlder")}
-                </Button>
-              )}
-            </div>
-          )}
+          <div
+            ref={sentinelRef}
+            className="mt-3 flex flex-wrap items-center gap-3 text-xs text-muted-foreground"
+          >
+            {session.turn_count > 0 && (
+              <span>{t("turnsShown", { shown: turns.length, total: session.turn_count })}</span>
+            )}
+            {canLoadOlder && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => loadMore("older")}
+                disabled={!!loadingMore}
+              >
+                {loadingMore === "older" && <Spinner size="sm" />}
+                {t("loadOlder")}
+              </Button>
+            )}
+            {dropped && <span>{t("turnsDropped")}</span>}
+          </div>
         </Section>
+      )}
 
-        <div className="min-w-0 space-y-4">
-          <Section title={t("request")}>
-            {session.request ? (
-              <p className="line-clamp-6 whitespace-pre-wrap break-words text-sm">
-                {session.request}
-              </p>
-            ) : (
-              <p className="text-sm text-muted-foreground">{t("noRequest")}</p>
-            )}
-          </Section>
+      {tab === "thoughts" &&
+        (!session.thoughts ? (
+          <div className="rounded-xl border border-dashed border-border px-4 py-12 text-center">
+            <div className="text-sm font-medium">{t("thoughtsOffTitle")}</div>
+            <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground">
+              {t("thoughtsOffHint")}
+            </p>
+            <Button variant="outline" size="sm" className="mt-3" onClick={() => setTab("settings")}>
+              {t("tabSettings")}
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <Pipeline
+              session={session}
+              t={t}
+              locale={locale}
+              onOpen={setOpened}
+              onJumpToTimeline={() => setTab("conversation")}
+            />
+            <div className="grid gap-4 lg:grid-cols-3">
+              <Section title={t("request")}>
+                {session.request ? (
+                  <p className="line-clamp-6 whitespace-pre-wrap break-words text-sm">
+                    {session.request}
+                  </p>
+                ) : (
+                  <p className="text-sm text-muted-foreground">{t("noRequest")}</p>
+                )}
+              </Section>
 
-          <Section title={t("files")}>
-            {session.files.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("noChanges")}</p>
-            ) : (
-              <>
-                <div className="mb-2 text-xs text-muted-foreground">
-                  {t("filesChanged", { count: session.files.length })}
-                </div>
-                <ul className="space-y-1 text-xs">
-                  {session.files.map((f) => (
-                    <li key={f.path} className="flex items-start justify-between gap-2">
-                      <span className="min-w-0 break-all font-mono">{f.path}</span>
-                      <span className="shrink-0 tabular-nums">
-                        <span className="text-emerald-600 dark:text-emerald-400">+{f.added}</span>{" "}
-                        <span className="text-red-600 dark:text-red-400">−{f.removed}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </Section>
+              <Section title={t("files")}>
+                {session.files.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t("noChanges")}</p>
+                ) : (
+                  <>
+                    <div className="mb-2 text-xs text-muted-foreground">
+                      {t("filesChanged", { count: session.files.length })}
+                    </div>
+                    <ul className="space-y-1 text-xs">
+                      {session.files.map((f) => (
+                        <li key={f.path} className="flex items-start justify-between gap-2">
+                          <span className="min-w-0 break-all font-mono">{f.path}</span>
+                          <span className="shrink-0 tabular-nums">
+                            <span className="text-emerald-600 dark:text-emerald-400">
+                              +{f.added}
+                            </span>{" "}
+                            <span className="text-red-600 dark:text-red-400">−{f.removed}</span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </Section>
 
-          <Section title={t("checkOutcomes")}>
-            {checks.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("activityEmpty")}</p>
-            ) : (
-              <Table className="min-w-0 text-xs">
-                <TableBody>
-                  {checks.map(([outcome, count]) => {
-                    const head = outcomeHead(outcome);
-                    return (
-                      <TableRow key={outcome}>
-                        <TableCell className="py-1.5">
-                          <div className="flex items-center gap-1.5 font-medium">
-                            <span
-                              className={cn(
-                                "h-2 w-2 shrink-0 rounded-full",
-                                head ? OUTCOME_COLOR[head] : "bg-muted-foreground/40"
+              <Section title={t("checkOutcomes")}>
+                {checks.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t("activityEmpty")}</p>
+                ) : (
+                  <Table className="min-w-0 text-xs">
+                    <TableBody>
+                      {checks.map(([outcome, count]) => {
+                        const head = outcomeHead(outcome);
+                        return (
+                          <TableRow key={outcome}>
+                            <TableCell className="py-1.5">
+                              <div className="flex items-center gap-1.5 font-medium">
+                                <span
+                                  className={cn(
+                                    "h-2 w-2 shrink-0 rounded-full",
+                                    head ? OUTCOME_COLOR[head] : "bg-muted-foreground/40"
+                                  )}
+                                />
+                                {outcomeLabel(t, outcome)}
+                              </div>
+                              {head && (
+                                <div className="mt-0.5 text-xs text-muted-foreground">
+                                  {t(`outcomeMeaning.${head}`)}
+                                </div>
                               )}
-                            />
-                            {outcomeLabel(t, outcome)}
-                          </div>
-                          {head && (
-                            <div className="mt-0.5 text-[11px] text-muted-foreground">
-                              {t(`outcomeMeaning.${head}`)}
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell className="py-1.5 text-right font-semibold tabular-nums">
-                          {count}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            )}
-          </Section>
-        </div>
-      </div>
+                            </TableCell>
+                            <TableCell className="py-1.5 text-right font-semibold tabular-nums">
+                              {count}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                )}
+              </Section>
+            </div>
+          </div>
+        ))}
+
+      {tab === "settings" && (
+        <FlagsPanel
+          session={session}
+          t={t}
+          onChanged={(summary) => setSession((s) => (s ? { ...s, ...summary } : s))}
+        />
+      )}
 
       <ItemDialog
         sessionId={sessionId}
@@ -505,18 +666,91 @@ export function SessionDetail({ sessionId, onBack }: { sessionId: string; onBack
   );
 }
 
+// The flags in the order shown, with their message keys.
+const FLAGS = [
+  ["document", "document"],
+  ["thoughts", "thoughts"],
+  ["drop_saved_turns", "dropSavedTurns"],
+  ["index_tool_output", "indexToolOutput"],
+] as const;
+
+/** The session's four flags, each a switch with one line on what it does; a change saves at once. */
+function FlagsPanel({
+  session,
+  t,
+  onChanged,
+}: {
+  session: Session;
+  t: Translate;
+  onChanged: (summary: Partial<Session>) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { currentBank } = useBank();
+  const untilSave =
+    session.save_every_turns !== undefined && session.turns_since_save !== undefined
+      ? Math.max(session.save_every_turns - session.turns_since_save, 0)
+      : null;
+  const set = async (flag: keyof SessionFlags, value: boolean) => {
+    if (!currentBank) return;
+    setBusy(true);
+    setError(null);
+    try {
+      onChanged(await client.updateSession(currentBank, session.session_id, { [flag]: value }));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Section title={t("flagsTitle")}>
+      <ul className="divide-y divide-border/60">
+        {FLAGS.map(([flag, key]) => (
+          <li key={flag} className="flex items-start justify-between gap-4 py-3 first:pt-0">
+            <div className="min-w-0">
+              <label htmlFor={`flag-${flag}`} className="text-sm font-medium">
+                {t(`flag.${key}.label`)}
+              </label>
+              <p className="text-xs text-muted-foreground">{t(`flag.${key}.hint`)}</p>
+              {flag === "document" && session.document && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {t("savedTurns", { saved: session.saved_turns, unsaved: session.unsaved_turns })}
+                  {untilSave !== null && ` · ${t("nextSave", { count: untilSave })}`}
+                </p>
+              )}
+            </div>
+            <Switch
+              id={`flag-${flag}`}
+              checked={session[flag]}
+              disabled={busy}
+              onCheckedChange={(v) => set(flag, v)}
+            />
+          </li>
+        ))}
+      </ul>
+      {error && (
+        <p className="mt-2 text-xs text-red-600 dark:text-red-400">
+          {t("flagsError", { message: error })}
+        </p>
+      )}
+    </Section>
+  );
+}
+
 function errorText(e: unknown) {
   return e instanceof Error ? e.message : String(e);
 }
 
+// Two moments of one append share a time, trigger and moment text: the turn tells them apart.
 function checkKey(check: SessionCheckRecord) {
-  return `${check.at}-${check.trigger}-${check.moment}`;
+  return `${check.at}-${check.turn_seq ?? ""}-${check.trigger}-${check.moment}-${check.outcome}`;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="min-w-0 rounded-xl border border-border/60 bg-card p-4">
-      <h2 className="mb-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+      <h2 className="mb-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">
         {title}
       </h2>
       {children}
@@ -580,7 +814,7 @@ type LinkProps = {
   payload: { source: object; target: object };
 };
 
-/** How Hindsight followed the session, as a flow chart, and how it saves the conversation. */
+/** How Hindsight followed the session, as a flow chart. */
 function Pipeline({
   session,
   t,
@@ -622,18 +856,14 @@ function Pipeline({
     ),
     links: flow.links,
   };
-  const untilSave =
-    session.save_every_turns !== undefined && session.turns_since_save !== undefined
-      ? Math.max(session.save_every_turns - session.turns_since_save, 0)
-      : null;
   // Each stage needs room for its label chip, so the fullest column sets the height.
   const height = Math.max(240, busiestColumn(flow.nodes) * (CHIP_HEIGHT + NODE_PADDING) + 100);
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_16rem]">
+    <>
       <Section title={t("pipelineTitle")}>
         {c.skippedTotal > 0 && (
-          <details className="mb-2 text-[11px] text-muted-foreground">
+          <details className="mb-2 text-xs text-muted-foreground">
             <summary className="cursor-pointer">
               {t("stageSkipped", { count: c.skippedTotal })}
             </summary>
@@ -678,21 +908,6 @@ function Pipeline({
           </div>
         )}
       </Section>
-      <Section title={t("savingTitle")}>
-        {!session.document ? (
-          <p className="text-sm text-muted-foreground">{t("retainOffHint")}</p>
-        ) : (
-          <>
-            <div className="text-sm font-semibold tabular-nums">
-              {t("savedTurns", { saved: session.saved_turns, unsaved: session.unsaved_turns })}
-            </div>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              {untilSave !== null ? t("nextSave", { count: untilSave }) : t("retainTurns")}
-            </p>
-            <p className="mt-1 text-[11px] text-muted-foreground">{t("savingHint")}</p>
-          </>
-        )}
-      </Section>
       <NodeDialog
         node={selected}
         session={session}
@@ -708,7 +923,7 @@ function Pipeline({
           onJumpToTimeline();
         }}
       />
-    </div>
+    </>
   );
 }
 
@@ -909,7 +1124,7 @@ function NodeDialog({
                         {t("gateShort", { p: c.gate.toFixed(2) })}
                       </span>
                     )}
-                    <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
+                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
                       {new Date(c.at).toLocaleString(locale)}
                     </span>
                   </button>
@@ -983,7 +1198,7 @@ function FlowTooltip({
     target?: FlowNodeData;
   };
   return (
-    <div className="max-w-xs rounded-lg border border-border/60 bg-popover/95 px-3 py-2 text-[11px] shadow-md backdrop-blur-sm">
+    <div className="max-w-xs rounded-lg border border-border/60 bg-popover/95 px-3 py-2 text-xs shadow-md backdrop-blur-sm">
       {node.key ? (
         <>
           <div className="font-medium text-foreground">
@@ -1003,7 +1218,7 @@ function FlowTooltip({
 
 /** What a click on the timeline opens in the dialog. */
 type Opened =
-  | { kind: "line"; line: TranscriptLine }
+  | { kind: "turn"; turn: SessionTurn }
   | { kind: "check"; check: SessionCheckRecord }
   | { kind: "note"; note: SessionNoteLog };
 
@@ -1014,23 +1229,40 @@ type Opened =
  * points at the conversation line it went into.
  *
  * From md up, each check is a span over the conversation rows it lasted (seen → ended), with
- * overlapping ones side by side. Below md (and when there is no conversation to align to) it
- * is one column, each check a one-line row at its end, Hindsight's items indented.
+ * overlapping ones side by side. Below md (and when there is no conversation to align to, or
+ * `lanes` is off because thoughts are off) it is one column, each check a one-line row at its
+ * end, Hindsight's items indented.
  */
 function Lanes({
   timeline,
   delivered,
+  lanes,
+  names,
+  focusSeq,
   t,
   locale,
   onOpen,
 }: {
   timeline: TimelineItem[];
   delivered: Map<number, number[]>;
+  lanes: boolean;
+  names: Map<string, string>;
+  focusSeq: number | null;
   t: Translate;
   locale: string;
   onOpen: (item: Opened) => void;
 }) {
-  const hasLines = timeline.some((i) => i.kind === "line");
+  const hasLines = lanes && timeline.some((i) => i.kind === "turn");
+  const row = (turn: SessionTurn) => (
+    <TurnRow
+      turn={turn}
+      toolName={turn.role === "tool" ? names.get(turn.tool_call_id ?? "") : undefined}
+      focused={turn.seq === focusSeq}
+      t={t}
+      locale={locale}
+      onOpen={onOpen}
+    />
+  );
   const { rows, spans, hidden } = useMemo(() => {
     const rows = timeline.filter((i) => i.kind !== "check");
     const checks = timeline.flatMap((i) => (i.kind === "check" ? [i.check] : []));
@@ -1043,14 +1275,14 @@ function Lanes({
     };
   }, [timeline]);
 
-  const arrived = (line: TranscriptLine) =>
-    delivered.has(line.index) && (
+  const arrived = (turn: SessionTurn) =>
+    delivered.has(turn.seq) && (
       <div className="mt-1 flex justify-end">
-        <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+        <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
           <ArrowLeft className="h-3 w-3" />
           {t("thoughtArrived", {
             numbers: delivered
-              .get(line.index)!
+              .get(turn.seq)!
               .map((n) => `#${n}`)
               .join(", "),
           })}
@@ -1063,7 +1295,7 @@ function Lanes({
       {/* Orange for the agent, blue for Hindsight, as the earlier session timeline had it. */}
       <div
         className={cn(
-          "mb-2 hidden grid-cols-2 gap-6 text-[11px] font-medium uppercase tracking-wider text-muted-foreground",
+          "mb-2 hidden grid-cols-2 gap-6 text-xs font-medium uppercase tracking-wider text-muted-foreground",
           hasLines && "md:grid"
         )}
       >
@@ -1090,14 +1322,15 @@ function Lanes({
         >
           <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px bg-border" />
           {rows.map((item, i) =>
-            item.kind === "line" ? (
+            item.kind === "turn" ? (
               <div
-                key={`line-${item.line.index}`}
-                className="min-w-0 pr-6"
+                key={`turn-${item.turn.seq}`}
+                data-seq={item.turn.seq}
+                className="min-w-0 scroll-mt-24 pr-6"
                 style={{ gridRow: i + 1, gridColumn: "1" }}
               >
-                <LineRow line={item.line} t={t} locale={locale} onOpen={onOpen} />
-                {arrived(item.line)}
+                {row(item.turn)}
+                {arrived(item.turn)}
               </div>
             ) : null
           )}
@@ -1133,10 +1366,10 @@ function Lanes({
 
       <ol className={cn("space-y-1.5", hasLines && "md:hidden")}>
         {timeline.map((item) =>
-          item.kind === "line" ? (
-            <li key={`line-${item.line.index}`} className="min-w-0">
-              <LineRow line={item.line} t={t} locale={locale} onOpen={onOpen} />
-              {arrived(item.line)}
+          item.kind === "turn" ? (
+            <li key={`turn-${item.turn.seq}`} data-seq={item.turn.seq} className="min-w-0">
+              {row(item.turn)}
+              {arrived(item.turn)}
             </li>
           ) : (
             <li
@@ -1211,7 +1444,7 @@ function CheckSpanBox({
           />
         </>
       )}
-      <span className="absolute inset-x-1 top-0.5 flex min-w-0 items-center gap-1 text-[10px] font-medium">
+      <span className="absolute inset-x-1 top-0.5 flex min-w-0 items-center gap-1 text-xs font-medium">
         <OutcomeIcon outcome={check.outcome} />
         <span className="truncate">
           {triggerLabel(t, check.trigger)} → {outcomeLabel(t, check.outcome)}
@@ -1232,56 +1465,136 @@ function timeOf(iso: string, locale: string) {
 const ROW_BUTTON =
   "block w-full min-w-0 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50";
 
-function LineRow({
-  line,
+/** One turn on the page: what the user or the agent said, or a tool's output (folded). */
+function TurnRow({
+  turn,
+  toolName,
+  focused,
   t,
   locale,
   onOpen,
 }: {
-  line: TranscriptLine;
+  turn: SessionTurn;
+  toolName?: string;
+  focused: boolean;
   t: Translate;
   locale: string;
   onOpen: (item: Opened) => void;
 }) {
+  const [open, setOpen] = useState(false);
   const time = (
-    <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
-      {timeOf(line.timestamp, locale)}
+    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+      {timeOf(turn.at, locale)}
     </span>
   );
-  if (line.role === "action") {
+  const ring = focused && "ring-2 ring-primary ring-offset-2 ring-offset-background";
+  if (turn.role === "tool") {
+    const first = turn.content.split("\n").find((l) => l.trim()) ?? "";
     return (
-      <button
-        type="button"
-        onClick={() => onOpen({ kind: "line", line })}
-        className={cn(
-          ROW_BUTTON,
-          "flex items-center gap-2 rounded px-1 text-xs text-muted-foreground hover:bg-muted/40"
-        )}
-      >
-        <Wrench className="h-3 w-3 shrink-0" />
-        <span className="min-w-0 flex-1 truncate font-mono">{line.content}</span>
-        {time}
-      </button>
+      <div className={cn("rounded", ring)}>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className={cn(
+            ROW_BUTTON,
+            "flex items-center gap-2 rounded px-1 text-xs hover:bg-muted/40",
+            turn.is_error ? "text-red-600 dark:text-red-400" : "text-muted-foreground"
+          )}
+        >
+          <ChevronRight
+            className={cn("h-3 w-3 shrink-0 transition-transform", open && "rotate-90")}
+          />
+          {turn.is_error ? (
+            <AlertTriangle className="h-3 w-3 shrink-0" />
+          ) : (
+            <Wrench className="h-3 w-3 shrink-0" />
+          )}
+          <span className="shrink-0 font-medium">{toolName ?? t("toolOutput")}</span>
+          <span className="min-w-0 flex-1 truncate font-mono">{first}</span>
+          {time}
+        </button>
+        {open && <ToolOutput text={turn.content} error={!!turn.is_error} t={t} />}
+      </div>
     );
   }
-  const user = line.role === "user";
+  const user = turn.role === "user";
   return (
     <div className={cn("flex", user ? "justify-end" : "justify-start")}>
       <button
         type="button"
-        onClick={() => onOpen({ kind: "line", line })}
+        onClick={() => onOpen({ kind: "turn", turn })}
         className={cn(
           ROW_BUTTON,
           "w-auto max-w-[90%] rounded-xl px-3 py-1.5 hover:ring-1 hover:ring-border",
-          user ? "bg-orange-500/10" : "border border-border/60 bg-muted/40"
+          user ? "bg-orange-500/10" : "border border-border/60 bg-muted/40",
+          ring
         )}
       >
-        <div className="flex items-center gap-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+        <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
           <span>{user ? t("roleUser") : t("roleAgent")}</span>
           {time}
         </div>
-        <div className="line-clamp-2 break-words text-sm">{line.content}</div>
+        {turn.content && <div className="line-clamp-3 break-words text-sm">{turn.content}</div>}
+        {turn.role === "assistant" && <ToolChips calls={turn.tool_calls} />}
       </button>
+    </div>
+  );
+}
+
+/** The tools an agent turn called, one compact chip each: the tool and what it acts on. */
+function ToolChips({
+  calls,
+}: {
+  calls: Extract<SessionTurn, { role: "assistant" }>["tool_calls"];
+}) {
+  if (!calls?.length) return null;
+  return (
+    <div className="mt-1 flex flex-wrap gap-1">
+      {calls.map((call) => {
+        const chip = toolChip(call);
+        return (
+          <span
+            key={call.id}
+            className="inline-flex min-w-0 max-w-full items-center gap-1 rounded border border-border/60 bg-background px-1.5 py-0.5 text-xs"
+          >
+            <Wrench className="h-3 w-3 shrink-0 text-muted-foreground" />
+            <span className="shrink-0 font-medium">{chip.tool}</span>
+            {chip.target && (
+              <span className="min-w-0 truncate font-mono text-muted-foreground">
+                {chip.target}
+              </span>
+            )}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/** A tool's output, the first OUTPUT_CAP characters until "show all"; a failure in red. */
+function ToolOutput({ text, error, t }: { text: string; error: boolean; t: Translate }) {
+  const [all, setAll] = useState(false);
+  const long = text.length > OUTPUT_CAP;
+  return (
+    <div className="mt-1 min-w-0">
+      <pre
+        className={cn(
+          "max-h-96 overflow-auto whitespace-pre-wrap break-words rounded p-2 font-mono text-xs",
+          error ? "bg-red-500/10 text-red-700 dark:text-red-400" : "bg-muted/50"
+        )}
+      >
+        {text ? (long && !all ? `${text.slice(0, OUTPUT_CAP)}…` : text) : t("noOutput")}
+      </pre>
+      {long && !all && (
+        <button
+          type="button"
+          onClick={() => setAll(true)}
+          className="mt-1 text-xs text-primary hover:underline"
+        >
+          {t("showAll", { count: text.length })}
+        </button>
+      )}
     </div>
   );
 }
@@ -1350,7 +1663,7 @@ function CheckRow({
           {t("gateShort", { p: check.gate.toFixed(2) })}
         </span>
       )}
-      <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
+      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
         {timeOf(check.at, locale)}
       </span>
     </button>
@@ -1378,7 +1691,7 @@ function VerdictBadge({ note, t }: { note: SessionNoteLog; t: Translate }) {
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
+        "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
         verdict
           ? VERDICT_STYLE[verdict]
           : "border border-dashed border-border text-muted-foreground"
@@ -1441,15 +1754,24 @@ function ItemDialog({
   onOpenDocument: (id: string) => void;
 }) {
   let body: ReactNode = null;
-  if (opened?.kind === "line") {
-    const { line } = opened;
+  if (opened?.kind === "turn") {
+    const { turn } = opened;
     body = (
       <>
         <DialogHeader>
-          <DialogTitle>{roleLabel(t, line.role)}</DialogTitle>
-          <DialogDescription>{new Date(line.timestamp).toLocaleString(locale)}</DialogDescription>
+          <DialogTitle>{roleLabel(t, turn.role)}</DialogTitle>
+          <DialogDescription>
+            #{turn.seq} · {new Date(turn.at).toLocaleString(locale)}
+          </DialogDescription>
         </DialogHeader>
-        <div className="whitespace-pre-wrap break-words text-sm">{line.content}</div>
+        {turn.role === "tool" ? (
+          <ToolOutput text={turn.content} error={!!turn.is_error} t={t} />
+        ) : (
+          <div className="max-h-[60dvh] overflow-auto whitespace-pre-wrap break-words text-sm">
+            {turn.content}
+          </div>
+        )}
+        {turn.role === "assistant" && <ToolChips calls={turn.tool_calls} />}
       </>
     );
   } else if (opened?.kind === "check") {
@@ -1490,59 +1812,51 @@ function ItemDialog({
 }
 
 function roleLabel(t: Translate, role: string) {
-  return role === "user" ? t("roleUser") : role === "action" ? t("roleTool") : t("roleAgent");
+  return role === "user" ? t("roleUser") : role === "tool" ? t("toolOutput") : t("roleAgent");
 }
 
-type ContextLine = SessionTranscriptPage["items"][number];
-type MomentWindow = {
-  lines: ContextLine[];
-  moment: { index: number; inferred: boolean } | null;
-  failed: boolean;
-};
-
-// The window fetched around a moment: up to this long after its anchor.
-const WINDOW_AFTER_MS = 2 * 60 * 1000;
+type MomentTurns = { turns: SessionTurn[]; failed: boolean };
+const NO_MOMENT: MomentTurns = { turns: [], failed: false };
 
 /**
- * The conversation around a moment, oldest first, from one fetch: up to 24 lines written no
- * later than 2 min after `anchor` (when the thought was written, or the check saw its moment),
- * and which of them was the moment. The moment's line can be stamped up to 60 s after the
- * anchor: lines carry the time they reached the saved conversation, a few seconds after
- * Hindsight saw them. Lines newer than the window are dropped here too, in case a server
- * ignores `until`.
+ * The turns around a moment, oldest first, read by seq: MOMENT_BEFORE turns before the turn
+ * that made it and MOMENT_AFTER after. It replaced a read by time (the transcript up to two
+ * minutes after the thought, then a guess at which line was the moment), which picked the
+ * wrong line when turns arrived in bursts. Records from before `turn_seq` was kept read
+ * nothing: the dialog shows the moment's text alone.
  */
-function useMomentWindow(sessionId: string, anchorIso: string, moment: string, trigger: string) {
+function useMomentTurns(sessionId: string, turnSeq: number | null | undefined) {
   const { currentBank } = useBank();
-  const [data, setData] = useState<MomentWindow | null>(null);
+  const [data, setData] = useState<MomentTurns | null>(null);
   useEffect(() => {
-    if (!currentBank) return;
+    if (!currentBank || turnSeq == null) return;
     let live = true;
-    const anchor = Date.parse(anchorIso);
-    const until = anchor + WINDOW_AFTER_MS;
-    client.getSessionTranscript(currentBank, sessionId, 0, 24, new Date(until).toISOString()).then(
-      (page) => {
-        if (!live) return;
-        const lines = page.items.filter((l) => Date.parse(l.timestamp) <= until).reverse();
-        setData({ lines, moment: findMomentLine(lines, moment, trigger, anchor), failed: false });
-      },
-      () => live && setData({ lines: [], moment: null, failed: true })
-    );
+    client
+      .getSessionTurns(currentBank, sessionId, {
+        fromSeq: Math.max(1, turnSeq - MOMENT_BEFORE),
+        toSeq: turnSeq + MOMENT_AFTER,
+        limit: MOMENT_BEFORE + MOMENT_AFTER + 1,
+      })
+      .then(
+        (page) => live && setData({ turns: page.items, failed: false }),
+        () => live && setData({ turns: [], failed: true })
+      );
     return () => {
       live = false;
     };
-  }, [currentBank, sessionId, anchorIso, moment, trigger]);
-  return data;
+  }, [currentBank, sessionId, turnSeq]);
+  return turnSeq == null ? NO_MOMENT : data;
 }
 
-/** One line of the conversation, in the timeline's bubble style. */
+/** One turn inside a dialog, in the page's bubble style. */
 function Bubble({
-  line,
+  turn,
   t,
   locale,
   marked,
   dim,
 }: {
-  line: ContextLine;
+  turn: SessionTurn;
   t: Translate;
   locale: string;
   marked?: string | null;
@@ -1552,24 +1866,29 @@ function Bubble({
     <div
       className={cn(
         "min-w-0 rounded-lg px-3 py-2",
-        line.role === "user" ? "bg-orange-500/10" : line.role === "action" ? "" : "bg-muted/40",
+        turn.role === "user" ? "bg-orange-500/10" : turn.role === "tool" ? "" : "bg-muted/40",
         marked && "border-l-4 border-primary bg-primary/10",
         dim && "opacity-60"
       )}
     >
       <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-        <span>{roleLabel(t, line.role)}</span>
-        <span className="tabular-nums">{timeOf(line.timestamp, locale)}</span>
+        <span>{roleLabel(t, turn.role)}</span>
+        <span className="tabular-nums">{timeOf(turn.at, locale)}</span>
         {marked && <span className="font-medium text-primary">{marked}</span>}
       </div>
-      <div
-        className={cn(
-          "line-clamp-3 break-words text-sm",
-          line.role === "action" && "text-muted-foreground"
-        )}
-      >
-        {line.content}
-      </div>
+      {turn.content && (
+        <div
+          className={cn(
+            "line-clamp-3 break-words",
+            turn.role === "tool" ? "font-mono text-xs" : "text-sm",
+            turn.role === "tool" &&
+              (turn.is_error ? "text-red-600 dark:text-red-400" : "text-muted-foreground")
+          )}
+        >
+          {turn.content}
+        </div>
+      )}
+      {turn.role === "assistant" && <ToolChips calls={turn.tool_calls} />}
     </div>
   );
 }
@@ -1589,55 +1908,57 @@ function StoryStep({ n, title, children }: { n: number; title: string; children:
   );
 }
 
-/** The moment's line with up to two lines before it, or the moment's text alone. */
+/** The moment's turn with up to two turns before it, or the moment's text alone. */
 function MomentBox({
   win,
+  moment,
   fallback,
   t,
   locale,
 }: {
-  win: MomentWindow | null;
+  win: MomentTurns | null;
+  moment: SessionTurn | null;
   fallback: string;
   t: Translate;
   locale: string;
 }) {
   if (!win) return <Spinner size="sm" />;
-  const m = win.moment;
-  if (!m) {
+  if (!moment) {
     return (
       <p className={cn("text-sm", !fallback && "text-muted-foreground")}>
         {fallback || t("contextUnavailable")}
       </p>
     );
   }
-  const from = Math.max(0, m.index - 2);
   return (
     <>
-      {win.lines.slice(from, m.index + 1).map((line, i) => (
-        <Bubble
-          key={i}
-          line={line}
-          t={t}
-          locale={locale}
-          dim={from + i !== m.index}
-          marked={
-            from + i === m.index ? (m.inferred ? t("theMomentInferred") : t("theMoment")) : null
-          }
-        />
-      ))}
+      {win.turns
+        .filter((x) => x.seq >= moment.seq - 2 && x.seq <= moment.seq)
+        .map((turn) => (
+          <Bubble
+            key={turn.seq}
+            turn={turn}
+            t={t}
+            locale={locale}
+            dim={turn.seq !== moment.seq}
+            marked={turn.seq === moment.seq ? t("theMoment") : null}
+          />
+        ))}
     </>
   );
 }
 
-/** The whole window, the moment and the hand-over marked. */
+/** The turns around the moment, the moment and where the thought arrived marked. */
 function ConversationTab({
   win,
-  handedAt,
+  moment,
+  arrives,
   t,
   locale,
 }: {
-  win: MomentWindow | null;
-  handedAt?: string | null;
+  win: MomentTurns | null;
+  moment: SessionTurn | null;
+  arrives?: number | null;
   t: Translate;
   locale: string;
 }) {
@@ -1646,42 +1967,29 @@ function ConversationTab({
     momentRef.current?.scrollIntoView?.({ block: "center" });
   }, [win]);
   if (!win) return <Spinner size="sm" />;
-  if (win.failed || !win.lines.length)
+  if (win.failed || !win.turns.length)
     return <p className="text-sm text-muted-foreground">{t("contextUnavailable")}</p>;
-  const handed = handedAt ? Date.parse(handedAt) : null;
-  const arrives =
-    handed === null ? -1 : win.lines.findIndex((l) => Date.parse(l.timestamp) > handed);
-  // A few lines of lead-in are enough; the rest of the window is older talk.
-  const from = win.moment ? Math.max(0, win.moment.index - 5) : 0;
   return (
     <div className="space-y-1.5">
-      {win.lines.map((line, i) =>
-        i < from ? null : (
-          <Fragment key={i}>
-            {i === arrives && (
-              <div className="flex items-center gap-2 text-xs font-medium text-primary">
-                <Lightbulb className="h-3.5 w-3.5" />
-                {t("thoughtArrives")}
-                <span className="h-px flex-1 bg-primary/40" />
-              </div>
-            )}
-            <div ref={win.moment?.index === i ? momentRef : undefined}>
-              <Bubble
-                line={line}
-                t={t}
-                locale={locale}
-                marked={
-                  win.moment?.index === i
-                    ? win.moment.inferred
-                      ? t("theMomentInferred")
-                      : t("theMoment")
-                    : null
-                }
-              />
+      {win.turns.map((turn) => (
+        <Fragment key={turn.seq}>
+          {turn.seq === arrives && (
+            <div className="flex items-center gap-2 text-xs font-medium text-primary">
+              <Lightbulb className="h-3.5 w-3.5" />
+              {t("thoughtArrives")}
+              <span className="h-px flex-1 bg-primary/40" />
             </div>
-          </Fragment>
-        )
-      )}
+          )}
+          <div ref={turn.seq === moment?.seq ? momentRef : undefined}>
+            <Bubble
+              turn={turn}
+              t={t}
+              locale={locale}
+              marked={turn.seq === moment?.seq ? t("theMoment") : null}
+            />
+          </div>
+        </Fragment>
+      ))}
     </div>
   );
 }
@@ -1706,21 +2014,11 @@ function ThoughtView({
   onOpenDocument: (id: string) => void;
 }) {
   const [tab, setTab] = useState<DialogTab>("story");
-  const win = useMomentWindow(sessionId, note.created_at, note.moment ?? "", note.trigger);
-  const momentLine = win?.moment ? win.lines[win.moment.index].content : null;
-  const sum = thoughtSummary(note, momentLine);
+  const win = useMomentTurns(sessionId, note.turn_seq);
+  const ctx = momentContext(win?.turns ?? [], note.turn_seq, note.handed_at);
+  const sum = thoughtSummary(note, ctx.moment?.content ?? null);
   const tr = note.trace ?? null;
   const src = note.source;
-  // What the agent said once it had the thought: after the hand-over and after the moment.
-  const handed = note.handed_at ? Date.parse(note.handed_at) : Infinity;
-  const agentAfter = (win?.lines ?? [])
-    .filter(
-      (l, i) =>
-        l.role === "assistant" &&
-        Date.parse(l.timestamp) > handed &&
-        (!win?.moment || i > win.moment.index)
-    )
-    .slice(0, 2);
   const tabs: Array<{ id: DialogTab; label: string }> = [
     { id: "story", label: t("tabStory") },
     { id: "conversation", label: t("tabConversation") },
@@ -1744,7 +2042,13 @@ function ThoughtView({
       {tab === "story" && (
         <ol className="space-y-4">
           <StoryStep n={1} title={t("storyHappened")}>
-            <MomentBox win={win} fallback={note.moment ?? ""} t={t} locale={locale} />
+            <MomentBox
+              win={win}
+              moment={ctx.moment}
+              fallback={note.moment ?? ""}
+              t={t}
+              locale={locale}
+            />
           </StoryStep>
           <StoryStep n={2} title={t("storyRemembered")}>
             {tr?.memories[0] && <p className="line-clamp-3">{tr.memories[0].text}</p>}
@@ -1778,14 +2082,20 @@ function ThoughtView({
           </StoryStep>
           <StoryStep n={4} title={t("storyDid")}>
             <p>{t(`sumVerdict.${sum.verdict}`, { reason: sum.reason ?? "none" })}</p>
-            {agentAfter.map((line, i) => (
-              <Bubble key={i} line={line} t={t} locale={locale} />
+            {ctx.agentAfter.map((turn) => (
+              <Bubble key={turn.seq} turn={turn} t={t} locale={locale} />
             ))}
           </StoryStep>
         </ol>
       )}
       {tab === "conversation" && (
-        <ConversationTab win={win} handedAt={note.handed_at} t={t} locale={locale} />
+        <ConversationTab
+          win={win}
+          moment={ctx.moment}
+          arrives={ctx.arrives}
+          t={t}
+          locale={locale}
+        />
       )}
       {tab === "hood" && tr && <UnderTheHood note={note} trace={tr} t={t} locale={locale} />}
     </>
@@ -1808,12 +2118,8 @@ function CheckView({
   onOpen: (item: Opened) => void;
 }) {
   const [tab, setTab] = useState<DialogTab>("story");
-  const win = useMomentWindow(
-    sessionId,
-    check.seen_at ?? check.started_at ?? check.at,
-    check.moment,
-    check.trigger
-  );
+  const win = useMomentTurns(sessionId, check.turn_seq);
+  const { moment } = momentContext(win?.turns ?? [], check.turn_seq);
   const sum = checkSummary(check);
   const head = outcomeHead(check.outcome);
   const ended = Date.parse(check.at);
@@ -1852,11 +2158,11 @@ function CheckView({
         className="mb-1"
       />
       {tab === "conversation" ? (
-        <ConversationTab win={win} t={t} locale={locale} />
+        <ConversationTab win={win} moment={moment} t={t} locale={locale} />
       ) : (
         <ol className="space-y-4">
           <StoryStep n={1} title={t("storyHappened")}>
-            <MomentBox win={win} fallback={check.moment} t={t} locale={locale} />
+            <MomentBox win={win} moment={moment} fallback={check.moment} t={t} locale={locale} />
           </StoryStep>
           <StoryStep n={2} title={t("storyChecked")}>
             <p>{t(`sumCheck.${sum.result}`, { reason: sum.reason ?? "none" })}</p>

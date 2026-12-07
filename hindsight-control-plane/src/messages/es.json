@@ -2914,7 +2914,7 @@
   "sessionsView": {
     "title": "Sesiones",
     "description": "Conversaciones en vivo que los agentes envían a este banco, y lo que Hindsight les dijo por el camino.",
-    "searchPlaceholder": "Buscar por id de sesión o número de pensamiento (#123)",
+    "searchPlaceholder": "Busca lo que se dijo, un id de sesión o un pensamiento (#123)",
     "sessionCount": "{count, plural, one {# sesión} other {# sesiones}}",
     "empty": "Aún no hay sesiones",
     "emptySearch": "Ninguna sesión coincide con esta búsqueda",
@@ -2923,14 +2923,9 @@
     "colActivity": "Actividad",
     "colNotes": "Pensamientos",
     "colLastActivity": "Última actividad",
-    "colLive": "Sesión en vivo",
     "counts": "{messages, plural, one {# mensaje} other {# mensajes}} · {checks, plural, one {# comprobación} other {# comprobaciones}}",
     "noteCount": "{count, plural, one {# pensamiento} other {# pensamientos}}",
     "deliveredCount": "{count, plural, one {# pensamiento entregado al agente} other {# pensamientos entregados al agente}}",
-    "liveOn": "Activa",
-    "liveOff": "Inactiva",
-    "liveOnLong": "Sesión en vivo activa",
-    "liveOffLong": "Sesión en vivo inactiva",
     "noteMentions": "{used} usadas · {skipped} no necesarias",
     "noteUsed": "Usada por el agente",
     "noteNotNeeded": "No necesaria",
@@ -2945,9 +2940,6 @@
     "startedAt": "Iniciada {when}",
     "lastActivityAt": "Última actividad {when}",
     "savedTurns": "{saved} guardadas · {unsaved} pendientes",
-    "retainOff": "No se guarda",
-    "retainOffHint": "Guardado desactivado: el cliente creó esta sesión con retain off",
-    "retainTurns": "Se guarda cada pocos turnos y al quedar inactiva",
     "pollError": "Actualizaciones en vivo en pausa, reintentando: {message}",
     "request": "Petición actual",
     "noRequest": "Aún no hay petición.",
@@ -2956,7 +2948,7 @@
     "noChanges": "Aún no hay cambios.",
     "activityEmpty": "Nada todavía",
     "noNotesLive": "Hindsight escribe aquí un pensamiento cuando la memoria guarda algo que el agente debería saber.",
-    "noNotesOff": "La sesión en vivo está desactivada: esta conversación solo se guarda, no se escriben pensamientos.",
+    "noNotesOff": "Los pensamientos están desactivados: Hindsight no sigue esta sesión ni envía nada al agente.",
     "writtenAt": "escrita {when}",
     "handedAt": "entregada al agente {when}",
     "trigger": {
@@ -2980,16 +2972,12 @@
     "filterChecks": "Comprobaciones",
     "filterTools": "Llamadas a herramientas",
     "filterNotesOnly": "Solo pensamientos",
-    "transcriptError": "No se pudo cargar la conversación, así que solo se muestran comprobaciones y pensamientos. ({message})",
     "timelineEmpty": "Aún no hay nada",
-    "linesShown": "{shown} de {total} líneas de la conversación cargadas",
     "loadOlder": "Cargar anteriores",
     "checkOutcomes": "Cómo terminaron las comprobaciones",
     "pipelineTitle": "Cómo siguió Hindsight esta sesión",
     "stageSkipped": "{count} omitidos, por qué",
-    "savingTitle": "Guardado en memoria",
     "nextSave": "{count, plural, =0 {Próximo guardado al final de este turno.} one {Próximo guardado tras # turno más.} other {Próximo guardado tras # turnos más.}}",
-    "savingHint": "Lo que se dijo y una línea por llamada a herramienta (nunca su salida) van al documento de la sesión.",
     "roleUser": "Usuario",
     "roleAgent": "Agente",
     "gateShort": "P(enviar) {p}",
@@ -3063,14 +3051,12 @@
       "notChecked": "Apartados antes de comprobarlos: sustituidos por un momento más nuevo, o la petición ya tuvo sus pensamientos."
     },
     "thoughtTitle": "Pensamiento de Hindsight #{number}",
-    "roleTool": "Llamada a herramienta",
     "openThought": "Abrir pensamiento de Hindsight #{number}",
     "nodeRecords": "Los últimos {shown} de {total} (la sesión solo guarda sus últimos 200 momentos).",
     "nodeMessages": "Los mensajes que no fueron un momento no se guardan uno a uno. La conversación está en la cronología.",
     "jumpTimeline": "Ir a la cronología",
     "spansHidden": "+{count} más a la vez",
     "theMoment": "el momento",
-    "theMomentInferred": "el momento (deducido)",
     "contextUnavailable": "La conversación alrededor no está disponible.",
     "tabStory": "Historia",
     "tabConversation": "Conversación",
@@ -3111,6 +3097,51 @@
       "error": "La comprobación falló.",
       "skipped": "{reason, select, none {Hindsight tomó el momento pero no lo comprobó.} other {Hindsight tomó el momento pero no lo comprobó: {reason}.}}",
       "notChecked": "{reason, select, none {Hindsight lo apartó antes de comprobarlo.} other {Hindsight lo apartó: {reason}.}}"
-    }
+    },
+    "timelineHintOff": "Lo más reciente primero: lo que dijeron el usuario y el agente, y la salida de cada herramienta.",
+    "thoughtsOn": "Pensamientos activados",
+    "thoughtsOff": "Pensamientos desactivados",
+    "documentOn": "Guardada como memorias",
+    "documentOff": "No guardada como memorias",
+    "turnCount": "{count, plural, one {# turno} other {# turnos}}",
+    "tabThoughts": "Pensamientos",
+    "tabSettings": "Ajustes",
+    "turnsError": "No se pudieron cargar los turnos. ({message})",
+    "loadNewer": "Cargar turnos más nuevos",
+    "turnsShown": "{shown} de {total} turnos cargados",
+    "turnsDropped": "Los turnos más antiguos se borraron al guardarse en el documento.",
+    "thoughtsOffTitle": "Los pensamientos están desactivados en esta sesión",
+    "thoughtsOffHint": "Hindsight no sigue esta sesión ni envía nada al agente. Activa los pensamientos en Ajustes para ver cómo la acompaña.",
+    "flagsTitle": "Esta sesión",
+    "flagsError": "El cambio no se guardó: {message}",
+    "flag": {
+      "document": {
+        "label": "Guardar como memorias",
+        "hint": "Cada pocos turnos y al quedar inactiva, la conversación va al documento de la sesión y de ahí salen memorias."
+      },
+      "thoughts": {
+        "label": "Pensamientos",
+        "hint": "Hindsight sigue la sesión y le dice al agente lo que sabe la memoria en el momento justo."
+      },
+      "dropSavedTurns": {
+        "label": "Borrar turnos ya guardados",
+        "hint": "Los turnos se borran de la sesión cuando ya están en el documento, para no guardarlos dos veces."
+      },
+      "indexToolOutput": {
+        "label": "Buscar en la salida de herramientas",
+        "hint": "La salida de las herramientas se puede buscar. Desactivado: se guarda, pero la búsqueda la ignora."
+      }
+    },
+    "toolOutput": "Salida de herramienta",
+    "noOutput": "(sin salida)",
+    "showAll": "{count, plural, other {Mostrar los # caracteres}}",
+    "filterFrom": "Desde",
+    "filterTo": "Hasta",
+    "filterRole": "Quién habló",
+    "roleAny": "Cualquiera",
+    "filterSession": "Sesión",
+    "sessionAny": "Todas las sesiones",
+    "sessionsMatching": "Sesiones:",
+    "hitsMore": "{count, plural, other {Solo se muestran los # mejores turnos: acota la búsqueda para ver otros.}}"
   }
 }
