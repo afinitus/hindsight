@@ -4560,7 +4560,7 @@ paths:
 
         Safe to retry: each message carries the client's own `id`, and a message already stored is skipped. Messages are stored in the order sent, after the session's earlier ones.
 
-        With `live` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append (one with no messages only fetches notes). `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
+        Each message is stored as a turn of the session, numbered by `seq`. With `thoughts` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append (one with no messages only fetches notes). `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
       operationId: append_session_events
       parameters:
       - explode: false
@@ -4680,11 +4680,119 @@ paths:
       summary: List sessions
       tags:
       - Sessions
+  /v1/default/banks/{bank_id}/sessions/search:
+    get:
+      description: "The turns of the bank's sessions whose words match `q`, best first\
+        \ (BM25 on the server's text-search backend), each with the words around the\
+        \ match. Read the turns around a hit with `GET .../sessions/{session_id}/turns`.\
+        \ Text search only: no embeddings."
+      operationId: search_sessions
+      parameters:
+      - explode: false
+        in: path
+        name: bank_id
+        required: true
+        schema:
+          title: Bank Id
+          type: string
+        style: simple
+      - description: The words to find.
+        explode: true
+        in: query
+        name: q
+        required: true
+        schema:
+          description: The words to find.
+          maxLength: 2000
+          minLength: 1
+          title: Q
+          type: string
+        style: form
+      - description: Only these sessions.
+        explode: true
+        in: query
+        name: session_ids
+        required: false
+        schema:
+          items:
+            type: string
+          nullable: true
+          type: array
+        style: form
+      - description: Only turns from this time on.
+        explode: true
+        in: query
+        name: from
+        required: false
+        schema:
+          format: date-time
+          nullable: true
+          type: string
+        style: form
+      - description: Only turns before this time.
+        explode: true
+        in: query
+        name: to
+        required: false
+        schema:
+          format: date-time
+          nullable: true
+          type: string
+        style: form
+      - description: "Only what the user said, or only what the assistant said."
+        explode: true
+        in: query
+        name: role
+        required: false
+        schema:
+          enum:
+          - user
+          - assistant
+          nullable: true
+          type: string
+        style: form
+      - description: Max hits to return.
+        explode: true
+        in: query
+        name: limit
+        required: false
+        schema:
+          default: 25
+          description: Max hits to return.
+          maximum: 100
+          minimum: 1
+          title: Limit
+          type: integer
+        style: form
+      - explode: false
+        in: header
+        name: authorization
+        required: false
+        schema:
+          nullable: true
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionSearchResponse'
+          description: Successful Response
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Search sessions
+      tags:
+      - Sessions
   /v1/default/banks/{bank_id}/sessions/{session_id}:
     delete:
-      description: "Delete the session, with its notes and the turns not saved yet.\
-        \ The document it saved into the bank stays (delete it as a document); memories\
-        \ extracted from it are not touched."
+      description: "Delete the session, with its notes and its turns. The document\
+        \ it saved into the bank stays (delete it as a document); memories extracted\
+        \ from it are not touched."
       operationId: delete_session
       parameters:
       - explode: false
@@ -4772,13 +4880,10 @@ paths:
       summary: Get a session
       tags:
       - Sessions
-  /v1/default/banks/{bank_id}/sessions/{session_id}/transcript:
-    get:
-      description: "The conversation as the session saves it, newest first: what the\
-        \ user and the agent said, and one line per tool call (the tool and its target,\
-        \ never its output). Read from the session's document plus the lines waiting\
-        \ for the next save."
-      operationId: get_session_transcript
+    patch:
+      description: "Turn `document`, `thoughts`, `drop_saved_turns` or `index_tool_output`\
+        \ on or off. The flags left out stay as they are."
+      operationId: update_session
       parameters:
       - explode: false
         in: path
@@ -4796,38 +4901,92 @@ paths:
           title: Session Id
           type: string
         style: simple
-      - description: Max lines to return. Values above 1000 are trimmed to 1000.
+      - explode: false
+        in: header
+        name: authorization
+        required: false
+        schema:
+          nullable: true
+          type: string
+        style: simple
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionUpdateRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionSummary'
+          description: Successful Response
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      summary: Change a session's flags
+      tags:
+      - Sessions
+  /v1/default/banks/{bank_id}/sessions/{session_id}/turns:
+    get:
+      description: "The session's turns in `seq` order, each typed by its role: what\
+        \ the user said, what the assistant said and the tools it called, and each\
+        \ tool's output. Turns a save deleted (`drop_saved_turns`) are not there."
+      operationId: list_session_turns
+      parameters:
+      - explode: false
+        in: path
+        name: bank_id
+        required: true
+        schema:
+          title: Bank Id
+          type: string
+        style: simple
+      - explode: false
+        in: path
+        name: session_id
+        required: true
+        schema:
+          title: Session Id
+          type: string
+        style: simple
+      - description: The first turn to return.
+        explode: true
+        in: query
+        name: from_seq
+        required: false
+        schema:
+          default: 1
+          description: The first turn to return.
+          minimum: 1
+          title: From Seq
+          type: integer
+        style: form
+      - description: The last turn to return.
+        explode: true
+        in: query
+        name: to_seq
+        required: false
+        schema:
+          minimum: 1
+          nullable: true
+          type: integer
+        style: form
+      - description: Max turns to return. Values above 1000 are trimmed to 1000.
         explode: true
         in: query
         name: limit
         required: false
         schema:
-          default: 200
-          description: Max lines to return. Values above 1000 are trimmed to 1000.
+          default: 100
+          description: Max turns to return. Values above 1000 are trimmed to 1000.
           minimum: 1
           title: Limit
           type: integer
-        style: form
-      - explode: true
-        in: query
-        name: offset
-        required: false
-        schema:
-          default: 0
-          minimum: 0
-          title: Offset
-          type: integer
-        style: form
-      - description: "Only the lines up to this time: what was happening at a moment\
-          \ or a thought"
-        explode: true
-        in: query
-        name: until
-        required: false
-        schema:
-          format: date-time
-          nullable: true
-          type: string
         style: form
       - explode: false
         in: header
@@ -4842,7 +5001,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SessionTranscriptResponse'
+                $ref: '#/components/schemas/SessionTurnsResponse'
           description: Successful Response
         "422":
           content:
@@ -4850,7 +5009,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
           description: Validation Error
-      summary: Read a session's conversation
+      summary: Read a session's turns
       tags:
       - Sessions
   /v1/default/banks/{bank_id}/documents/{document_id}/history:
@@ -8087,6 +8246,41 @@ components:
       required:
       - content
       title: AddBackgroundRequest
+    AssistantTurn:
+      properties:
+        seq:
+          description: "Its position in the session, from 1."
+          title: Seq
+          type: integer
+        id:
+          description: The client's id for the message.
+          title: Id
+          type: string
+        at:
+          description: When the server received it.
+          format: date-time
+          title: At
+          type: string
+        content:
+          default: ""
+          description: "What was said, or the tool's output."
+          title: Content
+          type: string
+        role:
+          default: assistant
+          enum:
+          - assistant
+          title: Role
+          type: string
+        tool_calls:
+          items:
+            $ref: '#/components/schemas/ToolCall'
+          type: array
+      required:
+      - at
+      - id
+      - seq
+      title: AssistantTurn
     AsyncOperationSubmitResponse:
       description: Response model for submitting an async operation.
       example:
@@ -8893,6 +9087,18 @@ components:
         audit_log_enabled:
           nullable: true
           type: boolean
+        session_document:
+          nullable: true
+          type: boolean
+        session_thoughts:
+          nullable: true
+          type: boolean
+        session_drop_saved_turns:
+          nullable: true
+          type: boolean
+        session_index_tool_output:
+          nullable: true
+          type: boolean
         store_document_text:
           nullable: true
           type: boolean
@@ -9255,11 +9461,12 @@ components:
         not, and how it ended. Enough to see why a moment got a thought or not, never what memory said.
       example:
         at: 2000-01-23T04:56:07.000+00:00
-        ms: 1
-        note_number: 4
+        ms: 9
+        note_number: 9
         started_at: 2000-01-23T04:56:07.000+00:00
+        turn_seq: 4
         trigger: trigger
-        gate: 7.457744773683766
+        gate: 5.025004791520295
         outcome: outcome
         seen_at: 2000-01-23T04:56:07.000+00:00
         moment: moment
@@ -9286,6 +9493,9 @@ components:
             \ edit touched."
           title: Moment
           type: string
+        turn_seq:
+          nullable: true
+          type: integer
         outcome:
           description: "note, silent, repeat, dropped, error, `skipped: <why>` (taken\
             \ but not checked), or `not checked: <why>` (set aside before a check:\
@@ -15414,19 +15624,30 @@ components:
     NoteLog:
       description: A note as the session keeps it (the ``notes`` column).
       example:
+        created_at: 2000-01-23T04:56:07.000+00:00
+        trigger: trigger
+        source:
+          quote: ""
+          mentioned_at: 2000-01-23T04:56:07.000+00:00
+          document_id: document_id
+        handed_at: 2000-01-23T04:56:07.000+00:00
+        memory_ids:
+        - memory_ids
+        - memory_ids
+        moment: ""
         feedback:
           reason: ""
           verdict: used
-        number: 4
+        number: 7
         trace:
-          quote_score: 1.0246457001441578
-          gate_ms: 6
+          quote_score: 6.84685269835264
+          gate_ms: 1
           question: question
           answer: answer
           search_queries:
           - search_queries
           - search_queries
-          reflect_ms: 1
+          reflect_ms: 7
           context: context
           memories:
           - id: id
@@ -15440,20 +15661,10 @@ components:
           - kind: kind
             ms: 1
             detail: ""
-        created_at: 2000-01-23T04:56:07.000+00:00
+        turn_seq: 1
         text: text
-        trigger: trigger
-        gate: 7.386281948385884
-        source:
-          quote: ""
-          mentioned_at: 2000-01-23T04:56:07.000+00:00
-          document_id: document_id
-        handed_at: 2000-01-23T04:56:07.000+00:00
-        memory_ids:
-        - memory_ids
-        - memory_ids
-        seq: 2
-        moment: ""
+        gate: 1.0246457001441578
+        seq: 4
       properties:
         seq:
           description: "Its position among the session's notes, from 1."
@@ -15475,6 +15686,9 @@ components:
           description: "The moment the check judged, in short (never code)."
           title: Moment
           type: string
+        turn_seq:
+          nullable: true
+          type: integer
         gate:
           nullable: true
           type: number
@@ -15508,14 +15722,14 @@ components:
       description: "How the server made a note, step by step. Kept for notes only:\
         \ they are few."
       example:
-        quote_score: 1.0246457001441578
-        gate_ms: 6
+        quote_score: 6.84685269835264
+        gate_ms: 1
         question: question
         answer: answer
         search_queries:
         - search_queries
         - search_queries
-        reflect_ms: 1
+        reflect_ms: 7
         context: context
         memories:
         - id: id
@@ -17669,14 +17883,16 @@ components:
     SessionAppendRequest:
       example:
         session:
+          thoughts: true
           metadata:
             key: metadata
-          retain: turns
+          document: true
+          index_tool_output: true
           context: context
           observation_scopes: per_tag
           document_id: document_id
           strategy: strategy
-          live: true
+          drop_saved_turns: true
           tags:
           - tags
           - tags
@@ -17843,19 +18059,30 @@ components:
         request: ""
         metadata: "{}"
         notes:
-        - feedback:
+        - created_at: 2000-01-23T04:56:07.000+00:00
+          trigger: trigger
+          source:
+            quote: ""
+            mentioned_at: 2000-01-23T04:56:07.000+00:00
+            document_id: document_id
+          handed_at: 2000-01-23T04:56:07.000+00:00
+          memory_ids:
+          - memory_ids
+          - memory_ids
+          moment: ""
+          feedback:
             reason: ""
             verdict: used
-          number: 4
+          number: 7
           trace:
-            quote_score: 1.0246457001441578
-            gate_ms: 6
+            quote_score: 6.84685269835264
+            gate_ms: 1
             question: question
             answer: answer
             search_queries:
             - search_queries
             - search_queries
-            reflect_ms: 1
+            reflect_ms: 7
             context: context
             memories:
             - id: id
@@ -17869,10 +18096,12 @@ components:
             - kind: kind
               ms: 1
               detail: ""
-          created_at: 2000-01-23T04:56:07.000+00:00
+          turn_seq: 1
           text: text
+          gate: 1.0246457001441578
+          seq: 4
+        - created_at: 2000-01-23T04:56:07.000+00:00
           trigger: trigger
-          gate: 7.386281948385884
           source:
             quote: ""
             mentioned_at: 2000-01-23T04:56:07.000+00:00
@@ -17881,21 +18110,20 @@ components:
           memory_ids:
           - memory_ids
           - memory_ids
-          seq: 2
           moment: ""
-        - feedback:
+          feedback:
             reason: ""
             verdict: used
-          number: 4
+          number: 7
           trace:
-            quote_score: 1.0246457001441578
-            gate_ms: 6
+            quote_score: 6.84685269835264
+            gate_ms: 1
             question: question
             answer: answer
             search_queries:
             - search_queries
             - search_queries
-            reflect_ms: 1
+            reflect_ms: 7
             context: context
             memories:
             - id: id
@@ -17909,35 +18137,50 @@ components:
             - kind: kind
               ms: 1
               detail: ""
-          created_at: 2000-01-23T04:56:07.000+00:00
+          turn_seq: 1
           text: text
-          trigger: trigger
-          gate: 7.386281948385884
-          source:
-            quote: ""
-            mentioned_at: 2000-01-23T04:56:07.000+00:00
-            document_id: document_id
-          handed_at: 2000-01-23T04:56:07.000+00:00
-          memory_ids:
-          - memory_ids
-          - memory_ids
-          seq: 2
-          moment: ""
+          gate: 1.0246457001441578
+          seq: 4
         dismissed_count: 5
-        retain: retain
-        session_id: session_id
-        saved_turns: 2
+        document: true
+        turn_count: 2
+        saved_turns: 7
         created_at: 2000-01-23T04:56:07.000+00:00
-        unsaved_turns: 7
         document_id: document_id
-        message_count: 0
         last_event_at: 2000-01-23T04:56:07.000+00:00
+        turns_since_save: 6
+        save_every_turns: 8
+        index_tool_output: true
+        recent_checks:
+        - at: 2000-01-23T04:56:07.000+00:00
+          ms: 9
+          note_number: 9
+          started_at: 2000-01-23T04:56:07.000+00:00
+          turn_seq: 4
+          trigger: trigger
+          gate: 5.025004791520295
+          outcome: outcome
+          seen_at: 2000-01-23T04:56:07.000+00:00
+          moment: moment
+        - at: 2000-01-23T04:56:07.000+00:00
+          ms: 9
+          note_number: 9
+          started_at: 2000-01-23T04:56:07.000+00:00
+          turn_seq: 4
+          trigger: trigger
+          gate: 5.025004791520295
+          outcome: outcome
+          seen_at: 2000-01-23T04:56:07.000+00:00
+          moment: moment
+        note_count: 1
+        thoughts: true
+        session_id: session_id
+        unsaved_turns: 9
+        message_count: 0
         checks:
-          key: 3
-        turns_since_save: 5
-        save_every_turns: 9
+          key: 2
         credit_count: 5
-        acked_note: 9
+        acked_note: 3
         files:
         - path: path
           removed: 0
@@ -17945,27 +18188,7 @@ components:
         - path: path
           removed: 0
           added: 0
-        recent_checks:
-        - at: 2000-01-23T04:56:07.000+00:00
-          ms: 1
-          note_number: 4
-          started_at: 2000-01-23T04:56:07.000+00:00
-          trigger: trigger
-          gate: 7.457744773683766
-          outcome: outcome
-          seen_at: 2000-01-23T04:56:07.000+00:00
-          moment: moment
-        - at: 2000-01-23T04:56:07.000+00:00
-          ms: 1
-          note_number: 4
-          started_at: 2000-01-23T04:56:07.000+00:00
-          trigger: trigger
-          gate: 7.457744773683766
-          outcome: outcome
-          seen_at: 2000-01-23T04:56:07.000+00:00
-          moment: moment
-        live: true
-        note_count: 1
+        drop_saved_turns: true
       properties:
         session_id:
           title: Session Id
@@ -17973,12 +18196,22 @@ components:
         document_id:
           title: Document Id
           type: string
-        live:
-          title: Live
+        document:
+          description: The conversation is saved into its document.
+          title: Document
           type: boolean
-        retain:
-          title: Retain
-          type: string
+        thoughts:
+          description: Hindsight follows the session and may send thoughts back.
+          title: Thoughts
+          type: boolean
+        drop_saved_turns:
+          description: Turns are deleted once saved into the document.
+          title: Drop Saved Turns
+          type: boolean
+        index_tool_output:
+          description: Tool outputs are searchable.
+          title: Index Tool Output
+          type: boolean
         message_count:
           description: Messages the client sent.
           title: Message Count
@@ -18001,12 +18234,16 @@ components:
             \ number> — ...`."
           title: Dismissed Count
           type: integer
+        turn_count:
+          description: "Turns the session has stored, by `seq`: the last turn's `seq`."
+          title: Turn Count
+          type: integer
         saved_turns:
-          description: Lines of the conversation saved into its document so far.
+          description: Turns saved into its document so far.
           title: Saved Turns
           type: integer
         unsaved_turns:
-          description: Lines waiting for the next save.
+          description: Turns waiting for the next save.
           title: Unsaved Turns
           type: integer
         acked_note:
@@ -18060,7 +18297,7 @@ components:
           title: Turns Since Save
           type: integer
         save_every_turns:
-          description: "The save comes once this many turns have ended (`retain: turns`)."
+          description: The save comes once this many turns have ended (with `document`).
           title: Save Every Turns
           type: integer
       required:
@@ -18070,56 +18307,65 @@ components:
       - created_at
       - credit_count
       - dismissed_count
+      - document
       - document_id
-      - live
+      - drop_saved_turns
+      - index_tool_output
       - message_count
       - note_count
       - notes
       - recent_checks
-      - retain
       - save_every_turns
       - saved_turns
       - session_id
+      - thoughts
+      - turn_count
       - turns_since_save
       - unsaved_turns
       title: SessionDetail
     SessionListResponse:
       example:
-        total: 3
-        offset: 4
-        limit: 2
+        total: 2
+        offset: 7
+        limit: 4
         items:
-        - check_count: 6
+        - thoughts: true
+          check_count: 6
           checking: true
           metadata: "{}"
           dismissed_count: 5
-          retain: retain
+          document: true
+          turn_count: 2
           session_id: session_id
-          saved_turns: 2
+          saved_turns: 7
           created_at: 2000-01-23T04:56:07.000+00:00
-          unsaved_turns: 7
+          unsaved_turns: 9
           document_id: document_id
           message_count: 0
           last_event_at: 2000-01-23T04:56:07.000+00:00
+          index_tool_output: true
           credit_count: 5
-          acked_note: 9
-          live: true
+          acked_note: 3
+          drop_saved_turns: true
           note_count: 1
-        - check_count: 6
+        - thoughts: true
+          check_count: 6
           checking: true
           metadata: "{}"
           dismissed_count: 5
-          retain: retain
+          document: true
+          turn_count: 2
           session_id: session_id
-          saved_turns: 2
+          saved_turns: 7
           created_at: 2000-01-23T04:56:07.000+00:00
-          unsaved_turns: 7
+          unsaved_turns: 9
           document_id: document_id
           message_count: 0
           last_event_at: 2000-01-23T04:56:07.000+00:00
+          index_tool_output: true
           credit_count: 5
-          acked_note: 9
-          live: true
+          acked_note: 3
+          drop_saved_turns: true
           note_count: 1
       properties:
         items:
@@ -18259,14 +18505,16 @@ components:
         How the session is set up. Applied when an append creates the session; later appends that
         carry options update the fields they set.
       example:
+        thoughts: true
         metadata:
           key: metadata
-        retain: turns
+        document: true
+        index_tool_output: true
         context: context
         observation_scopes: per_tag
         document_id: document_id
         strategy: strategy
-        live: true
+        drop_saved_turns: true
         tags:
         - tags
         - tags
@@ -18275,16 +18523,18 @@ components:
           maxLength: 512
           nullable: true
           type: string
-        live:
+        document:
           nullable: true
           type: boolean
-        retain:
-          enum:
-          - turns
-          - idle
-          - "off"
+        thoughts:
           nullable: true
-          type: string
+          type: boolean
+        drop_saved_turns:
+          nullable: true
+          type: boolean
+        index_tool_output:
+          nullable: true
+          type: boolean
         tags:
           items:
             type: string
@@ -18305,6 +18555,79 @@ components:
             type: string
           nullable: true
       title: SessionOptions
+    SessionSearchHit:
+      example:
+        snippet: snippet
+        score: 6.027456183070403
+        role: user
+        at: 2000-01-23T04:56:07.000+00:00
+        session_id: session_id
+        seq: 0
+      properties:
+        session_id:
+          title: Session Id
+          type: string
+        seq:
+          description: "The turn's `seq`: read the turns around it."
+          title: Seq
+          type: integer
+        role:
+          enum:
+          - user
+          - assistant
+          - tool
+          title: Role
+          type: string
+        at:
+          format: date-time
+          title: At
+          type: string
+        snippet:
+          description: The words around the match.
+          title: Snippet
+          type: string
+        score:
+          description: Higher is better; comparable within one search only.
+          title: Score
+          type: number
+      required:
+      - at
+      - role
+      - score
+      - seq
+      - session_id
+      - snippet
+      title: SessionSearchHit
+    SessionSearchResponse:
+      example:
+        hits:
+        - snippet: snippet
+          score: 6.027456183070403
+          role: user
+          at: 2000-01-23T04:56:07.000+00:00
+          session_id: session_id
+          seq: 0
+        - snippet: snippet
+          score: 6.027456183070403
+          role: user
+          at: 2000-01-23T04:56:07.000+00:00
+          session_id: session_id
+          seq: 0
+        more: true
+      properties:
+        hits:
+          description: Best first.
+          items:
+            $ref: '#/components/schemas/SessionSearchHit'
+          type: array
+        more:
+          description: More turns matched than `limit`.
+          title: More
+          type: boolean
+      required:
+      - hits
+      - more
+      title: SessionSearchResponse
     SessionState:
       example:
         files:
@@ -18333,21 +18656,24 @@ components:
       title: SessionState
     SessionSummary:
       example:
+        thoughts: true
         check_count: 6
         checking: true
         metadata: "{}"
         dismissed_count: 5
-        retain: retain
+        document: true
+        turn_count: 2
         session_id: session_id
-        saved_turns: 2
+        saved_turns: 7
         created_at: 2000-01-23T04:56:07.000+00:00
-        unsaved_turns: 7
+        unsaved_turns: 9
         document_id: document_id
         message_count: 0
         last_event_at: 2000-01-23T04:56:07.000+00:00
+        index_tool_output: true
         credit_count: 5
-        acked_note: 9
-        live: true
+        acked_note: 3
+        drop_saved_turns: true
         note_count: 1
       properties:
         session_id:
@@ -18356,12 +18682,22 @@ components:
         document_id:
           title: Document Id
           type: string
-        live:
-          title: Live
+        document:
+          description: The conversation is saved into its document.
+          title: Document
           type: boolean
-        retain:
-          title: Retain
-          type: string
+        thoughts:
+          description: Hindsight follows the session and may send thoughts back.
+          title: Thoughts
+          type: boolean
+        drop_saved_turns:
+          description: Turns are deleted once saved into the document.
+          title: Drop Saved Turns
+          type: boolean
+        index_tool_output:
+          description: Tool outputs are searchable.
+          title: Index Tool Output
+          type: boolean
         message_count:
           description: Messages the client sent.
           title: Message Count
@@ -18384,12 +18720,16 @@ components:
             \ number> — ...`."
           title: Dismissed Count
           type: integer
+        turn_count:
+          description: "Turns the session has stored, by `seq`: the last turn's `seq`."
+          title: Turn Count
+          type: integer
         saved_turns:
-          description: Lines of the conversation saved into its document so far.
+          description: Turns saved into its document so far.
           title: Saved Turns
           type: integer
         unsaved_turns:
-          description: Lines waiting for the next save.
+          description: Turns waiting for the next save.
           title: Unsaved Turns
           type: integer
         acked_note:
@@ -18418,53 +18758,68 @@ components:
       - created_at
       - credit_count
       - dismissed_count
+      - document
       - document_id
-      - live
+      - drop_saved_turns
+      - index_tool_output
       - message_count
       - note_count
-      - retain
       - saved_turns
       - session_id
+      - thoughts
+      - turn_count
       - unsaved_turns
       title: SessionSummary
-    SessionTranscriptResponse:
-      description: |-
-        The conversation as the session saves it: what was said, and one line per tool call (never its
-        output). Read from the session's document plus the lines not saved yet.
+    SessionTurnsResponse:
+      description: "A page of the session's turns, in `seq` order."
       example:
-        total: 0
-        offset: 1
-        limit: 6
+        more: true
         items:
-        - role: role
-          saved: true
-          content: content
-          timestamp: 2000-01-23T04:56:07.000+00:00
-        - role: role
-          saved: true
-          content: content
-          timestamp: 2000-01-23T04:56:07.000+00:00
+        - at: 2000-01-23T04:56:07.000+00:00
+          role: user
+          id: id
+          seq: 0
+          content: ""
+        - at: 2000-01-23T04:56:07.000+00:00
+          role: user
+          id: id
+          seq: 0
+          content: ""
       properties:
         items:
-          description: Newest first.
           items:
-            $ref: '#/components/schemas/TranscriptLine'
+            $ref: '#/components/schemas/SessionTurnsResponse_items_inner'
           type: array
-        total:
-          title: Total
-          type: integer
-        limit:
-          title: Limit
-          type: integer
-        offset:
-          title: Offset
-          type: integer
+        more:
+          description: "More turns follow in the range: read on from the last `seq`\
+            \ + 1."
+          title: More
+          type: boolean
       required:
       - items
-      - limit
-      - offset
-      - total
-      title: SessionTranscriptResponse
+      - more
+      title: SessionTurnsResponse
+    SessionUpdateRequest:
+      description: The session's flags to change; the ones left out stay as they are.
+      example:
+        thoughts: true
+        document: true
+        index_tool_output: true
+        drop_saved_turns: true
+      properties:
+        document:
+          nullable: true
+          type: boolean
+        thoughts:
+          nullable: true
+          type: boolean
+        drop_saved_turns:
+          nullable: true
+          type: boolean
+        index_tool_output:
+          nullable: true
+          type: boolean
+      title: SessionUpdateRequest
     SetBankAliasPrimaryRequest:
       description: Request model for showing (or no longer showing) an alias in place
         of the bank id.
@@ -18972,6 +19327,46 @@ components:
           title: Output
           type: boolean
       title: ToolCallsIncludeOptions
+    ToolTurn:
+      properties:
+        seq:
+          description: "Its position in the session, from 1."
+          title: Seq
+          type: integer
+        id:
+          description: The client's id for the message.
+          title: Id
+          type: string
+        at:
+          description: When the server received it.
+          format: date-time
+          title: At
+          type: string
+        content:
+          default: ""
+          description: "What was said, or the tool's output."
+          title: Content
+          type: string
+        role:
+          default: tool
+          enum:
+          - tool
+          title: Role
+          type: string
+        tool_call_id:
+          default: ""
+          description: The call it answers.
+          title: Tool Call Id
+          type: string
+        is_error:
+          default: false
+          title: Is Error
+          type: boolean
+      required:
+      - at
+      - id
+      - seq
+      title: ToolTurn
     TraceMemory:
       example:
         id: id
@@ -19012,36 +19407,6 @@ components:
       - kind
       - ms
       title: TraceStep
-    TranscriptLine:
-      example:
-        role: role
-        saved: true
-        content: content
-        timestamp: 2000-01-23T04:56:07.000+00:00
-      properties:
-        role:
-          description: "user, assistant, or action (one line per tool call: the tool\
-            \ and its target)."
-          title: Role
-          type: string
-        content:
-          title: Content
-          type: string
-        timestamp:
-          format: date-time
-          title: Timestamp
-          type: string
-        saved:
-          description: Already in the session's document; false while it waits for
-            the next save.
-          title: Saved
-          type: boolean
-      required:
-      - content
-      - role
-      - saved
-      - timestamp
-      title: TranscriptLine
     UpdateDirectiveRequest:
       description: Request model for updating a directive.
       example:
@@ -19310,6 +19675,43 @@ components:
         http_config:
           $ref: '#/components/schemas/WebhookHttpConfig'
       title: UpdateWebhookRequest
+    UserTurn:
+      example:
+        at: 2000-01-23T04:56:07.000+00:00
+        role: user
+        id: id
+        seq: 0
+        content: ""
+      properties:
+        seq:
+          description: "Its position in the session, from 1."
+          title: Seq
+          type: integer
+        id:
+          description: The client's id for the message.
+          title: Id
+          type: string
+        at:
+          description: When the server received it.
+          format: date-time
+          title: At
+          type: string
+        content:
+          default: ""
+          description: "What was said, or the tool's output."
+          title: Content
+          type: string
+        role:
+          default: user
+          enum:
+          - user
+          title: Role
+          type: string
+      required:
+      - at
+      - id
+      - seq
+      title: UserTurn
     ValidationError:
       example:
         msg: msg
@@ -19761,6 +20163,17 @@ components:
         \ as on retain. The bank's default when unset."
       nullable: true
       title: Observation Scopes
+    SessionTurnsResponse_items_inner:
+      discriminator:
+        mapping:
+          assistant: '#/components/schemas/AssistantTurn'
+          tool: '#/components/schemas/ToolTurn'
+          user: '#/components/schemas/UserTurn'
+        propertyName: role
+      oneOf:
+      - $ref: '#/components/schemas/UserTurn'
+      - $ref: '#/components/schemas/AssistantTurn'
+      - $ref: '#/components/schemas/ToolTurn'
     Not:
       anyOf:
       - $ref: '#/components/schemas/TagGroupLeaf'

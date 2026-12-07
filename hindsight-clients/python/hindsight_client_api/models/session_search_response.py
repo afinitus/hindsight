@@ -17,21 +17,19 @@ import pprint
 import re  # noqa: F401
 import json
 
-from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from typing import Any, ClassVar, Dict, List
+from hindsight_client_api.models.session_search_hit import SessionSearchHit
 from typing import Optional, Set
 from typing_extensions import Self
 
-class TranscriptLine(BaseModel):
+class SessionSearchResponse(BaseModel):
     """
-    TranscriptLine
+    SessionSearchResponse
     """ # noqa: E501
-    role: StrictStr = Field(description="user, assistant, or action (one line per tool call: the tool and its target).")
-    content: StrictStr
-    timestamp: datetime
-    saved: StrictBool = Field(description="Already in the session's document; false while it waits for the next save.")
-    __properties: ClassVar[List[str]] = ["role", "content", "timestamp", "saved"]
+    hits: List[SessionSearchHit] = Field(description="Best first.")
+    more: StrictBool = Field(description="More turns matched than `limit`.")
+    __properties: ClassVar[List[str]] = ["hits", "more"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -51,7 +49,7 @@ class TranscriptLine(BaseModel):
 
     @classmethod
     def from_json(cls, json_str: str) -> Optional[Self]:
-        """Create an instance of TranscriptLine from a JSON string"""
+        """Create an instance of SessionSearchResponse from a JSON string"""
         return cls.from_dict(json.loads(json_str))
 
     def to_dict(self) -> Dict[str, Any]:
@@ -72,11 +70,18 @@ class TranscriptLine(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of each item in hits (list)
+        _items = []
+        if self.hits:
+            for _item_hits in self.hits:
+                if _item_hits:
+                    _items.append(_item_hits.to_dict())
+            _dict['hits'] = _items
         return _dict
 
     @classmethod
     def from_dict(cls, obj: Optional[Dict[str, Any]]) -> Optional[Self]:
-        """Create an instance of TranscriptLine from a dict"""
+        """Create an instance of SessionSearchResponse from a dict"""
         if obj is None:
             return None
 
@@ -84,10 +89,8 @@ class TranscriptLine(BaseModel):
             return cls.model_validate(obj)
 
         _obj = cls.model_validate({
-            "role": obj.get("role"),
-            "content": obj.get("content"),
-            "timestamp": obj.get("timestamp"),
-            "saved": obj.get("saved")
+            "hits": [SessionSearchHit.from_dict(_item) for _item in obj["hits"]] if obj.get("hits") is not None else None,
+            "more": obj.get("more")
         })
         return _obj
 

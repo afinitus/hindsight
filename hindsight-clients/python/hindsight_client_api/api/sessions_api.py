@@ -17,15 +17,18 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 from typing_extensions import Annotated
 
 from datetime import datetime
-from pydantic import Field, StrictStr
-from typing import Optional
+from pydantic import Field, StrictStr, field_validator
+from typing import List, Optional
 from typing_extensions import Annotated
 from hindsight_client_api.models.delete_response import DeleteResponse
 from hindsight_client_api.models.session_append_request import SessionAppendRequest
 from hindsight_client_api.models.session_append_response import SessionAppendResponse
 from hindsight_client_api.models.session_detail import SessionDetail
 from hindsight_client_api.models.session_list_response import SessionListResponse
-from hindsight_client_api.models.session_transcript_response import SessionTranscriptResponse
+from hindsight_client_api.models.session_search_response import SessionSearchResponse
+from hindsight_client_api.models.session_summary import SessionSummary
+from hindsight_client_api.models.session_turns_response import SessionTurnsResponse
+from hindsight_client_api.models.session_update_request import SessionUpdateRequest
 
 from hindsight_client_api.api_client import ApiClient, RequestSerialized
 from hindsight_client_api.api_response import ApiResponse
@@ -67,7 +70,7 @@ class SessionsApi:
     ) -> SessionAppendResponse:
         """Append to a live session
 
-        Send the messages of a live session since the last append, and get back Hindsight's notes. The session is created on its first append.  Safe to retry: each message carries the client's own `id`, and a message already stored is skipped. Messages are stored in the order sent, after the session's earlier ones.  With `live` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append (one with no messages only fetches notes). `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
+        Send the messages of a live session since the last append, and get back Hindsight's notes. The session is created on its first append.  Safe to retry: each message carries the client's own `id`, and a message already stored is skipped. Messages are stored in the order sent, after the session's earlier ones.  Each message is stored as a turn of the session, numbered by `seq`. With `thoughts` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append (one with no messages only fetches notes). `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
 
         :param bank_id: (required)
         :type bank_id: str
@@ -147,7 +150,7 @@ class SessionsApi:
     ) -> ApiResponse[SessionAppendResponse]:
         """Append to a live session
 
-        Send the messages of a live session since the last append, and get back Hindsight's notes. The session is created on its first append.  Safe to retry: each message carries the client's own `id`, and a message already stored is skipped. Messages are stored in the order sent, after the session's earlier ones.  With `live` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append (one with no messages only fetches notes). `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
+        Send the messages of a live session since the last append, and get back Hindsight's notes. The session is created on its first append.  Safe to retry: each message carries the client's own `id`, and a message already stored is skipped. Messages are stored in the order sent, after the session's earlier ones.  Each message is stored as a turn of the session, numbered by `seq`. With `thoughts` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append (one with no messages only fetches notes). `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
 
         :param bank_id: (required)
         :type bank_id: str
@@ -227,7 +230,7 @@ class SessionsApi:
     ) -> RESTResponseType:
         """Append to a live session
 
-        Send the messages of a live session since the last append, and get back Hindsight's notes. The session is created on its first append.  Safe to retry: each message carries the client's own `id`, and a message already stored is skipped. Messages are stored in the order sent, after the session's earlier ones.  With `live` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append (one with no messages only fetches notes). `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
+        Send the messages of a live session since the last append, and get back Hindsight's notes. The session is created on its first append.  Safe to retry: each message carries the client's own `id`, and a message already stored is skipped. Messages are stored in the order sent, after the session's earlier ones.  Each message is stored as a turn of the session, numbered by `seq`. With `thoughts` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append (one with no messages only fetches notes). `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
 
         :param bank_id: (required)
         :type bank_id: str
@@ -387,7 +390,7 @@ class SessionsApi:
     ) -> DeleteResponse:
         """Delete a session
 
-        Delete the session, with its notes and the turns not saved yet. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.
+        Delete the session, with its notes and its turns. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.
 
         :param bank_id: (required)
         :type bank_id: str
@@ -463,7 +466,7 @@ class SessionsApi:
     ) -> ApiResponse[DeleteResponse]:
         """Delete a session
 
-        Delete the session, with its notes and the turns not saved yet. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.
+        Delete the session, with its notes and its turns. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.
 
         :param bank_id: (required)
         :type bank_id: str
@@ -539,7 +542,7 @@ class SessionsApi:
     ) -> RESTResponseType:
         """Delete a session
 
-        Delete the session, with its notes and the turns not saved yet. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.
+        Delete the session, with its notes and its turns. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.
 
         :param bank_id: (required)
         :type bank_id: str
@@ -953,13 +956,13 @@ class SessionsApi:
 
 
     @validate_call
-    async def get_session_transcript(
+    async def list_session_turns(
         self,
         bank_id: StrictStr,
         session_id: StrictStr,
-        limit: Annotated[Optional[Annotated[int, Field(strict=True, ge=1)]], Field(description="Max lines to return. Values above 1000 are trimmed to 1000.")] = None,
-        offset: Optional[Annotated[int, Field(strict=True, ge=0)]] = None,
-        until: Annotated[Optional[datetime], Field(description="Only the lines up to this time: what was happening at a moment or a thought")] = None,
+        from_seq: Annotated[Optional[Annotated[int, Field(strict=True, ge=1)]], Field(description="The first turn to return.")] = None,
+        to_seq: Annotated[Optional[Annotated[int, Field(strict=True, ge=1)]], Field(description="The last turn to return.")] = None,
+        limit: Annotated[Optional[Annotated[int, Field(strict=True, ge=1)]], Field(description="Max turns to return. Values above 1000 are trimmed to 1000.")] = None,
         authorization: Optional[StrictStr] = None,
         _request_timeout: Union[
             None,
@@ -973,21 +976,21 @@ class SessionsApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> SessionTranscriptResponse:
-        """Read a session's conversation
+    ) -> SessionTurnsResponse:
+        """Read a session's turns
 
-        The conversation as the session saves it, newest first: what the user and the agent said, and one line per tool call (the tool and its target, never its output). Read from the session's document plus the lines waiting for the next save.
+        The session's turns in `seq` order, each typed by its role: what the user said, what the assistant said and the tools it called, and each tool's output. Turns a save deleted (`drop_saved_turns`) are not there.
 
         :param bank_id: (required)
         :type bank_id: str
         :param session_id: (required)
         :type session_id: str
-        :param limit: Max lines to return. Values above 1000 are trimmed to 1000.
+        :param from_seq: The first turn to return.
+        :type from_seq: int
+        :param to_seq: The last turn to return.
+        :type to_seq: int
+        :param limit: Max turns to return. Values above 1000 are trimmed to 1000.
         :type limit: int
-        :param offset:
-        :type offset: int
-        :param until: Only the lines up to this time: what was happening at a moment or a thought
-        :type until: datetime
         :param authorization:
         :type authorization: str
         :param _request_timeout: timeout setting for this request. If one
@@ -1012,12 +1015,12 @@ class SessionsApi:
         :return: Returns the result object.
         """ # noqa: E501
 
-        _param = self._get_session_transcript_serialize(
+        _param = self._list_session_turns_serialize(
             bank_id=bank_id,
             session_id=session_id,
+            from_seq=from_seq,
+            to_seq=to_seq,
             limit=limit,
-            offset=offset,
-            until=until,
             authorization=authorization,
             _request_auth=_request_auth,
             _content_type=_content_type,
@@ -1026,7 +1029,7 @@ class SessionsApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "SessionTranscriptResponse",
+            '200': "SessionTurnsResponse",
             '422': "HTTPValidationError",
         }
         response_data = await self.api_client.call_api(
@@ -1041,13 +1044,13 @@ class SessionsApi:
 
 
     @validate_call
-    async def get_session_transcript_with_http_info(
+    async def list_session_turns_with_http_info(
         self,
         bank_id: StrictStr,
         session_id: StrictStr,
-        limit: Annotated[Optional[Annotated[int, Field(strict=True, ge=1)]], Field(description="Max lines to return. Values above 1000 are trimmed to 1000.")] = None,
-        offset: Optional[Annotated[int, Field(strict=True, ge=0)]] = None,
-        until: Annotated[Optional[datetime], Field(description="Only the lines up to this time: what was happening at a moment or a thought")] = None,
+        from_seq: Annotated[Optional[Annotated[int, Field(strict=True, ge=1)]], Field(description="The first turn to return.")] = None,
+        to_seq: Annotated[Optional[Annotated[int, Field(strict=True, ge=1)]], Field(description="The last turn to return.")] = None,
+        limit: Annotated[Optional[Annotated[int, Field(strict=True, ge=1)]], Field(description="Max turns to return. Values above 1000 are trimmed to 1000.")] = None,
         authorization: Optional[StrictStr] = None,
         _request_timeout: Union[
             None,
@@ -1061,21 +1064,21 @@ class SessionsApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[SessionTranscriptResponse]:
-        """Read a session's conversation
+    ) -> ApiResponse[SessionTurnsResponse]:
+        """Read a session's turns
 
-        The conversation as the session saves it, newest first: what the user and the agent said, and one line per tool call (the tool and its target, never its output). Read from the session's document plus the lines waiting for the next save.
+        The session's turns in `seq` order, each typed by its role: what the user said, what the assistant said and the tools it called, and each tool's output. Turns a save deleted (`drop_saved_turns`) are not there.
 
         :param bank_id: (required)
         :type bank_id: str
         :param session_id: (required)
         :type session_id: str
-        :param limit: Max lines to return. Values above 1000 are trimmed to 1000.
+        :param from_seq: The first turn to return.
+        :type from_seq: int
+        :param to_seq: The last turn to return.
+        :type to_seq: int
+        :param limit: Max turns to return. Values above 1000 are trimmed to 1000.
         :type limit: int
-        :param offset:
-        :type offset: int
-        :param until: Only the lines up to this time: what was happening at a moment or a thought
-        :type until: datetime
         :param authorization:
         :type authorization: str
         :param _request_timeout: timeout setting for this request. If one
@@ -1100,12 +1103,12 @@ class SessionsApi:
         :return: Returns the result object.
         """ # noqa: E501
 
-        _param = self._get_session_transcript_serialize(
+        _param = self._list_session_turns_serialize(
             bank_id=bank_id,
             session_id=session_id,
+            from_seq=from_seq,
+            to_seq=to_seq,
             limit=limit,
-            offset=offset,
-            until=until,
             authorization=authorization,
             _request_auth=_request_auth,
             _content_type=_content_type,
@@ -1114,7 +1117,7 @@ class SessionsApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "SessionTranscriptResponse",
+            '200': "SessionTurnsResponse",
             '422': "HTTPValidationError",
         }
         response_data = await self.api_client.call_api(
@@ -1129,13 +1132,13 @@ class SessionsApi:
 
 
     @validate_call
-    async def get_session_transcript_without_preload_content(
+    async def list_session_turns_without_preload_content(
         self,
         bank_id: StrictStr,
         session_id: StrictStr,
-        limit: Annotated[Optional[Annotated[int, Field(strict=True, ge=1)]], Field(description="Max lines to return. Values above 1000 are trimmed to 1000.")] = None,
-        offset: Optional[Annotated[int, Field(strict=True, ge=0)]] = None,
-        until: Annotated[Optional[datetime], Field(description="Only the lines up to this time: what was happening at a moment or a thought")] = None,
+        from_seq: Annotated[Optional[Annotated[int, Field(strict=True, ge=1)]], Field(description="The first turn to return.")] = None,
+        to_seq: Annotated[Optional[Annotated[int, Field(strict=True, ge=1)]], Field(description="The last turn to return.")] = None,
+        limit: Annotated[Optional[Annotated[int, Field(strict=True, ge=1)]], Field(description="Max turns to return. Values above 1000 are trimmed to 1000.")] = None,
         authorization: Optional[StrictStr] = None,
         _request_timeout: Union[
             None,
@@ -1150,20 +1153,20 @@ class SessionsApi:
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
     ) -> RESTResponseType:
-        """Read a session's conversation
+        """Read a session's turns
 
-        The conversation as the session saves it, newest first: what the user and the agent said, and one line per tool call (the tool and its target, never its output). Read from the session's document plus the lines waiting for the next save.
+        The session's turns in `seq` order, each typed by its role: what the user said, what the assistant said and the tools it called, and each tool's output. Turns a save deleted (`drop_saved_turns`) are not there.
 
         :param bank_id: (required)
         :type bank_id: str
         :param session_id: (required)
         :type session_id: str
-        :param limit: Max lines to return. Values above 1000 are trimmed to 1000.
+        :param from_seq: The first turn to return.
+        :type from_seq: int
+        :param to_seq: The last turn to return.
+        :type to_seq: int
+        :param limit: Max turns to return. Values above 1000 are trimmed to 1000.
         :type limit: int
-        :param offset:
-        :type offset: int
-        :param until: Only the lines up to this time: what was happening at a moment or a thought
-        :type until: datetime
         :param authorization:
         :type authorization: str
         :param _request_timeout: timeout setting for this request. If one
@@ -1188,12 +1191,12 @@ class SessionsApi:
         :return: Returns the result object.
         """ # noqa: E501
 
-        _param = self._get_session_transcript_serialize(
+        _param = self._list_session_turns_serialize(
             bank_id=bank_id,
             session_id=session_id,
+            from_seq=from_seq,
+            to_seq=to_seq,
             limit=limit,
-            offset=offset,
-            until=until,
             authorization=authorization,
             _request_auth=_request_auth,
             _content_type=_content_type,
@@ -1202,7 +1205,7 @@ class SessionsApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "SessionTranscriptResponse",
+            '200': "SessionTurnsResponse",
             '422': "HTTPValidationError",
         }
         response_data = await self.api_client.call_api(
@@ -1212,13 +1215,13 @@ class SessionsApi:
         return response_data.response
 
 
-    def _get_session_transcript_serialize(
+    def _list_session_turns_serialize(
         self,
         bank_id,
         session_id,
+        from_seq,
+        to_seq,
         limit,
-        offset,
-        until,
         authorization,
         _request_auth,
         _content_type,
@@ -1246,26 +1249,17 @@ class SessionsApi:
         if session_id is not None:
             _path_params['session_id'] = session_id
         # process the query parameters
+        if from_seq is not None:
+            
+            _query_params.append(('from_seq', from_seq))
+            
+        if to_seq is not None:
+            
+            _query_params.append(('to_seq', to_seq))
+            
         if limit is not None:
             
             _query_params.append(('limit', limit))
-            
-        if offset is not None:
-            
-            _query_params.append(('offset', offset))
-            
-        if until is not None:
-            if isinstance(until, datetime):
-                _query_params.append(
-                    (
-                        'until',
-                        until.strftime(
-                            self.api_client.configuration.datetime_format
-                        )
-                    )
-                )
-            else:
-                _query_params.append(('until', until))
             
         # process the header parameters
         if authorization is not None:
@@ -1289,7 +1283,7 @@ class SessionsApi:
 
         return self.api_client.param_serialize(
             method='GET',
-            resource_path='/v1/default/banks/{bank_id}/sessions/{session_id}/transcript',
+            resource_path='/v1/default/banks/{bank_id}/sessions/{session_id}/turns',
             path_params=_path_params,
             query_params=_query_params,
             header_params=_header_params,
@@ -1619,6 +1613,726 @@ class SessionsApi:
         return self.api_client.param_serialize(
             method='GET',
             resource_path='/v1/default/banks/{bank_id}/sessions',
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth
+        )
+
+
+
+
+    @validate_call
+    async def search_sessions(
+        self,
+        bank_id: StrictStr,
+        q: Annotated[str, Field(min_length=1, strict=True, max_length=2000, description="The words to find.")],
+        session_ids: Annotated[Optional[List[StrictStr]], Field(description="Only these sessions.")] = None,
+        var_from: Annotated[Optional[datetime], Field(description="Only turns from this time on.")] = None,
+        to: Annotated[Optional[datetime], Field(description="Only turns before this time.")] = None,
+        role: Annotated[Optional[StrictStr], Field(description="Only what the user said, or only what the assistant said.")] = None,
+        limit: Annotated[Optional[Annotated[int, Field(le=100, strict=True, ge=1)]], Field(description="Max hits to return.")] = None,
+        authorization: Optional[StrictStr] = None,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> SessionSearchResponse:
+        """Search sessions
+
+        The turns of the bank's sessions whose words match `q`, best first (BM25 on the server's text-search backend), each with the words around the match. Read the turns around a hit with `GET .../sessions/{session_id}/turns`. Text search only: no embeddings.
+
+        :param bank_id: (required)
+        :type bank_id: str
+        :param q: The words to find. (required)
+        :type q: str
+        :param session_ids: Only these sessions.
+        :type session_ids: List[str]
+        :param var_from: Only turns from this time on.
+        :type var_from: datetime
+        :param to: Only turns before this time.
+        :type to: datetime
+        :param role: Only what the user said, or only what the assistant said.
+        :type role: str
+        :param limit: Max hits to return.
+        :type limit: int
+        :param authorization:
+        :type authorization: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._search_sessions_serialize(
+            bank_id=bank_id,
+            q=q,
+            session_ids=session_ids,
+            var_from=var_from,
+            to=to,
+            role=role,
+            limit=limit,
+            authorization=authorization,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '200': "SessionSearchResponse",
+            '422': "HTTPValidationError",
+        }
+        response_data = await self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+
+    @validate_call
+    async def search_sessions_with_http_info(
+        self,
+        bank_id: StrictStr,
+        q: Annotated[str, Field(min_length=1, strict=True, max_length=2000, description="The words to find.")],
+        session_ids: Annotated[Optional[List[StrictStr]], Field(description="Only these sessions.")] = None,
+        var_from: Annotated[Optional[datetime], Field(description="Only turns from this time on.")] = None,
+        to: Annotated[Optional[datetime], Field(description="Only turns before this time.")] = None,
+        role: Annotated[Optional[StrictStr], Field(description="Only what the user said, or only what the assistant said.")] = None,
+        limit: Annotated[Optional[Annotated[int, Field(le=100, strict=True, ge=1)]], Field(description="Max hits to return.")] = None,
+        authorization: Optional[StrictStr] = None,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[SessionSearchResponse]:
+        """Search sessions
+
+        The turns of the bank's sessions whose words match `q`, best first (BM25 on the server's text-search backend), each with the words around the match. Read the turns around a hit with `GET .../sessions/{session_id}/turns`. Text search only: no embeddings.
+
+        :param bank_id: (required)
+        :type bank_id: str
+        :param q: The words to find. (required)
+        :type q: str
+        :param session_ids: Only these sessions.
+        :type session_ids: List[str]
+        :param var_from: Only turns from this time on.
+        :type var_from: datetime
+        :param to: Only turns before this time.
+        :type to: datetime
+        :param role: Only what the user said, or only what the assistant said.
+        :type role: str
+        :param limit: Max hits to return.
+        :type limit: int
+        :param authorization:
+        :type authorization: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._search_sessions_serialize(
+            bank_id=bank_id,
+            q=q,
+            session_ids=session_ids,
+            var_from=var_from,
+            to=to,
+            role=role,
+            limit=limit,
+            authorization=authorization,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '200': "SessionSearchResponse",
+            '422': "HTTPValidationError",
+        }
+        response_data = await self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+
+    @validate_call
+    async def search_sessions_without_preload_content(
+        self,
+        bank_id: StrictStr,
+        q: Annotated[str, Field(min_length=1, strict=True, max_length=2000, description="The words to find.")],
+        session_ids: Annotated[Optional[List[StrictStr]], Field(description="Only these sessions.")] = None,
+        var_from: Annotated[Optional[datetime], Field(description="Only turns from this time on.")] = None,
+        to: Annotated[Optional[datetime], Field(description="Only turns before this time.")] = None,
+        role: Annotated[Optional[StrictStr], Field(description="Only what the user said, or only what the assistant said.")] = None,
+        limit: Annotated[Optional[Annotated[int, Field(le=100, strict=True, ge=1)]], Field(description="Max hits to return.")] = None,
+        authorization: Optional[StrictStr] = None,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Search sessions
+
+        The turns of the bank's sessions whose words match `q`, best first (BM25 on the server's text-search backend), each with the words around the match. Read the turns around a hit with `GET .../sessions/{session_id}/turns`. Text search only: no embeddings.
+
+        :param bank_id: (required)
+        :type bank_id: str
+        :param q: The words to find. (required)
+        :type q: str
+        :param session_ids: Only these sessions.
+        :type session_ids: List[str]
+        :param var_from: Only turns from this time on.
+        :type var_from: datetime
+        :param to: Only turns before this time.
+        :type to: datetime
+        :param role: Only what the user said, or only what the assistant said.
+        :type role: str
+        :param limit: Max hits to return.
+        :type limit: int
+        :param authorization:
+        :type authorization: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._search_sessions_serialize(
+            bank_id=bank_id,
+            q=q,
+            session_ids=session_ids,
+            var_from=var_from,
+            to=to,
+            role=role,
+            limit=limit,
+            authorization=authorization,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '200': "SessionSearchResponse",
+            '422': "HTTPValidationError",
+        }
+        response_data = await self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        return response_data.response
+
+
+    def _search_sessions_serialize(
+        self,
+        bank_id,
+        q,
+        session_ids,
+        var_from,
+        to,
+        role,
+        limit,
+        authorization,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: Dict[str, str] = {
+            'session_ids': 'multi',
+        }
+
+        _path_params: Dict[str, str] = {}
+        _query_params: List[Tuple[str, str]] = []
+        _header_params: Dict[str, Optional[str]] = _headers or {}
+        _form_params: List[Tuple[str, str]] = []
+        _files: Dict[
+            str, Union[str, bytes, List[str], List[bytes], List[Tuple[str, bytes]]]
+        ] = {}
+        _body_params: Optional[bytes] = None
+
+        # process the path parameters
+        if bank_id is not None:
+            _path_params['bank_id'] = bank_id
+        # process the query parameters
+        if q is not None:
+            
+            _query_params.append(('q', q))
+            
+        if session_ids is not None:
+            
+            _query_params.append(('session_ids', session_ids))
+            
+        if var_from is not None:
+            if isinstance(var_from, datetime):
+                _query_params.append(
+                    (
+                        'from',
+                        var_from.strftime(
+                            self.api_client.configuration.datetime_format
+                        )
+                    )
+                )
+            else:
+                _query_params.append(('from', var_from))
+            
+        if to is not None:
+            if isinstance(to, datetime):
+                _query_params.append(
+                    (
+                        'to',
+                        to.strftime(
+                            self.api_client.configuration.datetime_format
+                        )
+                    )
+                )
+            else:
+                _query_params.append(('to', to))
+            
+        if role is not None:
+            
+            _query_params.append(('role', role))
+            
+        if limit is not None:
+            
+            _query_params.append(('limit', limit))
+            
+        # process the header parameters
+        if authorization is not None:
+            _header_params['authorization'] = authorization
+        # process the form parameters
+        # process the body parameter
+
+
+        # set the HTTP header `Accept`
+        if 'Accept' not in _header_params:
+            _header_params['Accept'] = self.api_client.select_header_accept(
+                [
+                    'application/json'
+                ]
+            )
+
+
+        # authentication setting
+        _auth_settings: List[str] = [
+        ]
+
+        return self.api_client.param_serialize(
+            method='GET',
+            resource_path='/v1/default/banks/{bank_id}/sessions/search',
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth
+        )
+
+
+
+
+    @validate_call
+    async def update_session(
+        self,
+        bank_id: StrictStr,
+        session_id: StrictStr,
+        session_update_request: SessionUpdateRequest,
+        authorization: Optional[StrictStr] = None,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> SessionSummary:
+        """Change a session's flags
+
+        Turn `document`, `thoughts`, `drop_saved_turns` or `index_tool_output` on or off. The flags left out stay as they are.
+
+        :param bank_id: (required)
+        :type bank_id: str
+        :param session_id: (required)
+        :type session_id: str
+        :param session_update_request: (required)
+        :type session_update_request: SessionUpdateRequest
+        :param authorization:
+        :type authorization: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._update_session_serialize(
+            bank_id=bank_id,
+            session_id=session_id,
+            session_update_request=session_update_request,
+            authorization=authorization,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '200': "SessionSummary",
+            '422': "HTTPValidationError",
+        }
+        response_data = await self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+
+    @validate_call
+    async def update_session_with_http_info(
+        self,
+        bank_id: StrictStr,
+        session_id: StrictStr,
+        session_update_request: SessionUpdateRequest,
+        authorization: Optional[StrictStr] = None,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[SessionSummary]:
+        """Change a session's flags
+
+        Turn `document`, `thoughts`, `drop_saved_turns` or `index_tool_output` on or off. The flags left out stay as they are.
+
+        :param bank_id: (required)
+        :type bank_id: str
+        :param session_id: (required)
+        :type session_id: str
+        :param session_update_request: (required)
+        :type session_update_request: SessionUpdateRequest
+        :param authorization:
+        :type authorization: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._update_session_serialize(
+            bank_id=bank_id,
+            session_id=session_id,
+            session_update_request=session_update_request,
+            authorization=authorization,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '200': "SessionSummary",
+            '422': "HTTPValidationError",
+        }
+        response_data = await self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+
+    @validate_call
+    async def update_session_without_preload_content(
+        self,
+        bank_id: StrictStr,
+        session_id: StrictStr,
+        session_update_request: SessionUpdateRequest,
+        authorization: Optional[StrictStr] = None,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Change a session's flags
+
+        Turn `document`, `thoughts`, `drop_saved_turns` or `index_tool_output` on or off. The flags left out stay as they are.
+
+        :param bank_id: (required)
+        :type bank_id: str
+        :param session_id: (required)
+        :type session_id: str
+        :param session_update_request: (required)
+        :type session_update_request: SessionUpdateRequest
+        :param authorization:
+        :type authorization: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._update_session_serialize(
+            bank_id=bank_id,
+            session_id=session_id,
+            session_update_request=session_update_request,
+            authorization=authorization,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '200': "SessionSummary",
+            '422': "HTTPValidationError",
+        }
+        response_data = await self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        return response_data.response
+
+
+    def _update_session_serialize(
+        self,
+        bank_id,
+        session_id,
+        session_update_request,
+        authorization,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: Dict[str, str] = {
+        }
+
+        _path_params: Dict[str, str] = {}
+        _query_params: List[Tuple[str, str]] = []
+        _header_params: Dict[str, Optional[str]] = _headers or {}
+        _form_params: List[Tuple[str, str]] = []
+        _files: Dict[
+            str, Union[str, bytes, List[str], List[bytes], List[Tuple[str, bytes]]]
+        ] = {}
+        _body_params: Optional[bytes] = None
+
+        # process the path parameters
+        if bank_id is not None:
+            _path_params['bank_id'] = bank_id
+        if session_id is not None:
+            _path_params['session_id'] = session_id
+        # process the query parameters
+        # process the header parameters
+        if authorization is not None:
+            _header_params['authorization'] = authorization
+        # process the form parameters
+        # process the body parameter
+        if session_update_request is not None:
+            _body_params = session_update_request
+
+
+        # set the HTTP header `Accept`
+        if 'Accept' not in _header_params:
+            _header_params['Accept'] = self.api_client.select_header_accept(
+                [
+                    'application/json'
+                ]
+            )
+
+        # set the HTTP header `Content-Type`
+        if _content_type:
+            _header_params['Content-Type'] = _content_type
+        else:
+            _default_content_type = (
+                self.api_client.select_header_content_type(
+                    [
+                        'application/json'
+                    ]
+                )
+            )
+            if _default_content_type is not None:
+                _header_params['Content-Type'] = _default_content_type
+
+        # authentication setting
+        _auth_settings: List[str] = [
+        ]
+
+        return self.api_client.param_serialize(
+            method='PATCH',
+            resource_path='/v1/default/banks/{bank_id}/sessions/{session_id}',
             path_params=_path_params,
             query_params=_query_params,
             header_params=_header_params,

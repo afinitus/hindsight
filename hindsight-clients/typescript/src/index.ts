@@ -1076,6 +1076,14 @@ export class HindsightClient {
       memoryDefense?: Record<string, unknown>;
       /** Write an audit log entry for each operation on this bank. */
       auditLogEnabled?: boolean;
+      /** New sessions are saved into their document (memories extracted). */
+      sessionDocument?: boolean;
+      /** New sessions are followed live and get thoughts back. */
+      sessionThoughts?: boolean;
+      /** New sessions delete their turns once saved into the document. */
+      sessionDropSavedTurns?: boolean;
+      /** New sessions make tool outputs searchable. */
+      sessionIndexToolOutput?: boolean;
       signal?: AbortSignal;
     }
   ): Promise<BankConfigResponse> {
@@ -1199,6 +1207,12 @@ export class HindsightClient {
       updates.llm_gemini_safety_settings = options.llmGeminiSafetySettings;
     if (options.memoryDefense !== undefined) updates.memory_defense = options.memoryDefense;
     if (options.auditLogEnabled !== undefined) updates.audit_log_enabled = options.auditLogEnabled;
+    if (options.sessionDocument !== undefined) updates.session_document = options.sessionDocument;
+    if (options.sessionThoughts !== undefined) updates.session_thoughts = options.sessionThoughts;
+    if (options.sessionDropSavedTurns !== undefined)
+      updates.session_drop_saved_turns = options.sessionDropSavedTurns;
+    if (options.sessionIndexToolOutput !== undefined)
+      updates.session_index_tool_output = options.sessionIndexToolOutput;
 
     const response = await sdk.updateBankConfig({
       client: this.client,

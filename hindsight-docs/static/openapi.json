@@ -6592,7 +6592,7 @@
           "Sessions"
         ],
         "summary": "Append to a live session",
-        "description": "Send the messages of a live session since the last append, and get back Hindsight's notes. The session is created on its first append.\n\nSafe to retry: each message carries the client's own `id`, and a message already stored is skipped. Messages are stored in the order sent, after the session's earlier ones.\n\nWith `live` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append (one with no messages only fetches notes). `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.",
+        "description": "Send the messages of a live session since the last append, and get back Hindsight's notes. The session is created on its first append.\n\nSafe to retry: each message carries the client's own `id`, and a message already stored is skipped. Messages are stored in the order sent, after the session's earlier ones.\n\nEach message is stored as a turn of the session, numbered by `seq`. With `thoughts` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append (one with no messages only fetches notes). `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.",
         "operationId": "append_session_events",
         "parameters": [
           {
@@ -6767,6 +6767,173 @@
         }
       }
     },
+    "/v1/default/banks/{bank_id}/sessions/search": {
+      "get": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Search sessions",
+        "description": "The turns of the bank's sessions whose words match `q`, best first (BM25 on the server's text-search backend), each with the words around the match. Read the turns around a hit with `GET .../sessions/{session_id}/turns`. Text search only: no embeddings.",
+        "operationId": "search_sessions",
+        "parameters": [
+          {
+            "name": "bank_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Bank Id"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "The words to find.",
+              "title": "Q"
+            },
+            "description": "The words to find."
+          },
+          {
+            "name": "session_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only these sessions.",
+              "title": "Session Ids"
+            },
+            "description": "Only these sessions."
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only turns from this time on.",
+              "title": "From"
+            },
+            "description": "Only turns from this time on."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only turns before this time.",
+              "title": "To"
+            },
+            "description": "Only turns before this time."
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "user",
+                    "assistant"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only what the user said, or only what the assistant said.",
+              "title": "Role"
+            },
+            "description": "Only what the user said, or only what the assistant said."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Max hits to return.",
+              "default": 25,
+              "title": "Limit"
+            },
+            "description": "Max hits to return."
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionSearchResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/default/banks/{bank_id}/sessions/{session_id}": {
       "get": {
         "tags": [
@@ -6834,12 +7001,88 @@
           }
         }
       },
+      "patch": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Change a session's flags",
+        "description": "Turn `document`, `thoughts`, `drop_saved_turns` or `index_tool_output` on or off. The flags left out stay as they are.",
+        "operationId": "update_session",
+        "parameters": [
+          {
+            "name": "bank_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Bank Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "Sessions"
         ],
         "summary": "Delete a session",
-        "description": "Delete the session, with its notes and the turns not saved yet. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.",
+        "description": "Delete the session, with its notes and its turns. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.",
         "operationId": "delete_session",
         "parameters": [
           {
@@ -6901,14 +7144,14 @@
         }
       }
     },
-    "/v1/default/banks/{bank_id}/sessions/{session_id}/transcript": {
+    "/v1/default/banks/{bank_id}/sessions/{session_id}/turns": {
       "get": {
         "tags": [
           "Sessions"
         ],
-        "summary": "Read a session's conversation",
-        "description": "The conversation as the session saves it, newest first: what the user and the agent said, and one line per tool call (the tool and its target, never its output). Read from the session's document plus the lines waiting for the next save.",
-        "operationId": "get_session_transcript",
+        "summary": "Read a session's turns",
+        "description": "The session's turns in `seq` order, each typed by its role: what the user said, what the assistant said and the tools it called, and each tool's output. Turns a save deleted (`drop_saved_turns`) are not there.",
+        "operationId": "list_session_turns",
         "parameters": [
           {
             "name": "bank_id",
@@ -6929,47 +7172,49 @@
             }
           },
           {
+            "name": "from_seq",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The first turn to return.",
+              "default": 1,
+              "title": "From Seq"
+            },
+            "description": "The first turn to return."
+          },
+          {
+            "name": "to_seq",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The last turn to return.",
+              "title": "To Seq"
+            },
+            "description": "The last turn to return."
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "description": "Max lines to return. Values above 1000 are trimmed to 1000.",
-              "default": 200,
+              "description": "Max turns to return. Values above 1000 are trimmed to 1000.",
+              "default": 100,
               "title": "Limit"
             },
-            "description": "Max lines to return. Values above 1000 are trimmed to 1000."
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 0,
-              "default": 0,
-              "title": "Offset"
-            }
-          },
-          {
-            "name": "until",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "date-time"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Only the lines up to this time: what was happening at a moment or a thought",
-              "title": "Until"
-            },
-            "description": "Only the lines up to this time: what was happening at a moment or a thought"
+            "description": "Max turns to return. Values above 1000 are trimmed to 1000."
           },
           {
             "name": "authorization",
@@ -6994,7 +7239,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SessionTranscriptResponse"
+                  "$ref": "#/components/schemas/SessionTurnsResponse"
                 }
               }
             }
@@ -11604,6 +11849,52 @@
           "update_disposition": true
         }
       },
+      "AssistantTurn": {
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "title": "Seq",
+            "description": "Its position in the session, from 1."
+          },
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The client's id for the message."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At",
+            "description": "When the server received it."
+          },
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "description": "What was said, or the tool's output.",
+            "default": ""
+          },
+          "role": {
+            "type": "string",
+            "const": "assistant",
+            "title": "Role",
+            "default": "assistant"
+          },
+          "tool_calls": {
+            "items": {
+              "$ref": "#/components/schemas/ToolCall"
+            },
+            "type": "array",
+            "title": "Tool Calls"
+          }
+        },
+        "type": "object",
+        "required": [
+          "seq",
+          "id",
+          "at"
+        ],
+        "title": "AssistantTurn"
+      },
       "AsyncOperationSubmitResponse": {
         "properties": {
           "operation_id": {
@@ -13177,6 +13468,54 @@
             "title": "Audit Log Enabled",
             "description": "Enable audit logging for this bank (overrides the server default)"
           },
+          "session_document": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Document",
+            "description": "New sessions are saved into their document (unless their append says)"
+          },
+          "session_thoughts": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Thoughts",
+            "description": "New sessions get thoughts back"
+          },
+          "session_drop_saved_turns": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Drop Saved Turns",
+            "description": "New sessions delete their turns once saved into the document"
+          },
+          "session_index_tool_output": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Index Tool Output",
+            "description": "New sessions make tool outputs searchable"
+          },
           "store_document_text": {
             "anyOf": [
               {
@@ -13795,6 +14134,18 @@
             "type": "string",
             "title": "Moment",
             "description": "The moment in short: the request or command, or the file an edit touched."
+          },
+          "turn_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turn Seq",
+            "description": "The `seq` of the turn that made the moment."
           },
           "outcome": {
             "type": "string",
@@ -22026,6 +22377,18 @@
             "description": "The moment the check judged, in short (never code).",
             "default": ""
           },
+          "turn_seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turn Seq",
+            "description": "The `seq` of the turn that made the moment it judged."
+          },
           "gate": {
             "anyOf": [
               {
@@ -25398,13 +25761,25 @@
             "type": "string",
             "title": "Document Id"
           },
-          "live": {
+          "document": {
             "type": "boolean",
-            "title": "Live"
+            "title": "Document",
+            "description": "The conversation is saved into its document."
           },
-          "retain": {
-            "type": "string",
-            "title": "Retain"
+          "thoughts": {
+            "type": "boolean",
+            "title": "Thoughts",
+            "description": "Hindsight follows the session and may send thoughts back."
+          },
+          "drop_saved_turns": {
+            "type": "boolean",
+            "title": "Drop Saved Turns",
+            "description": "Turns are deleted once saved into the document."
+          },
+          "index_tool_output": {
+            "type": "boolean",
+            "title": "Index Tool Output",
+            "description": "Tool outputs are searchable."
           },
           "message_count": {
             "type": "integer",
@@ -25430,15 +25805,20 @@
             "title": "Dismissed Count",
             "description": "Notes the agent told the user it did not need or found wrong, each counted once: assistant lines carrying `\ud83e\udde0 Hindsight thought #<note number> \u2014 ...`."
           },
+          "turn_count": {
+            "type": "integer",
+            "title": "Turn Count",
+            "description": "Turns the session has stored, by `seq`: the last turn's `seq`."
+          },
           "saved_turns": {
             "type": "integer",
             "title": "Saved Turns",
-            "description": "Lines of the conversation saved into its document so far."
+            "description": "Turns saved into its document so far."
           },
           "unsaved_turns": {
             "type": "integer",
             "title": "Unsaved Turns",
-            "description": "Lines waiting for the next save."
+            "description": "Turns waiting for the next save."
           },
           "acked_note": {
             "type": "integer",
@@ -25518,20 +25898,23 @@
           "save_every_turns": {
             "type": "integer",
             "title": "Save Every Turns",
-            "description": "The save comes once this many turns have ended (`retain: turns`)."
+            "description": "The save comes once this many turns have ended (with `document`)."
           }
         },
         "type": "object",
         "required": [
           "session_id",
           "document_id",
-          "live",
-          "retain",
+          "document",
+          "thoughts",
+          "drop_saved_turns",
+          "index_tool_output",
           "message_count",
           "check_count",
           "note_count",
           "credit_count",
           "dismissed_count",
+          "turn_count",
           "saved_turns",
           "unsaved_turns",
           "acked_note",
@@ -25739,7 +26122,7 @@
             "title": "Document Id",
             "description": "The document the conversation is saved into. Defaults to `session:<session_id>`. Fixed once the session exists."
           },
-          "live": {
+          "document": {
             "anyOf": [
               {
                 "type": "boolean"
@@ -25748,25 +26131,44 @@
                 "type": "null"
               }
             ],
-            "title": "Live",
-            "description": "Hindsight follows the session live and may send notes back when memory records a decision the work goes against. Off by default: the session is only saved."
+            "title": "Document",
+            "description": "Save the conversation into its document, where memories are extracted from it: every few turns (the server's `HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS`, 10 by default) and when the session goes idle. The bank's `session_document` when unset (on by default)."
           },
-          "retain": {
+          "thoughts": {
             "anyOf": [
               {
-                "type": "string",
-                "enum": [
-                  "turns",
-                  "idle",
-                  "off"
-                ]
+                "type": "boolean"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Retain",
-            "description": "When the conversation is saved into its document: every few turns (the server's `HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS`, 10 by default) and when the session goes idle (`turns`, the default), only when the session goes idle (`idle`: one extraction for the whole session), or never (`off`)."
+            "title": "Thoughts",
+            "description": "Hindsight follows the session live and may send thoughts back when memory records a decision the work goes against. Works without `document`: it reads the bank's memories, not this session's. The bank's `session_thoughts` when unset (off by default)."
+          },
+          "drop_saved_turns": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drop Saved Turns",
+            "description": "Delete the session's turns once they are saved into the document, for a client that only wants the memories. The bank's `session_drop_saved_turns` when unset (off by default)."
+          },
+          "index_tool_output": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index Tool Output",
+            "description": "Make tool outputs searchable. Off, they are still stored and read back, only not searched. The bank's `session_index_tool_output` when unset (on by default)."
           },
           "tags": {
             "anyOf": [
@@ -25856,6 +26258,76 @@
         "title": "SessionOptions",
         "description": "How the session is set up. Applied when an append creates the session; later appends that\ncarry options update the fields they set."
       },
+      "SessionSearchHit": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "seq": {
+            "type": "integer",
+            "title": "Seq",
+            "description": "The turn's `seq`: read the turns around it."
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant",
+              "tool"
+            ],
+            "title": "Role"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "snippet": {
+            "type": "string",
+            "title": "Snippet",
+            "description": "The words around the match."
+          },
+          "score": {
+            "type": "number",
+            "title": "Score",
+            "description": "Higher is better; comparable within one search only."
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "seq",
+          "role",
+          "at",
+          "snippet",
+          "score"
+        ],
+        "title": "SessionSearchHit"
+      },
+      "SessionSearchResponse": {
+        "properties": {
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/SessionSearchHit"
+            },
+            "type": "array",
+            "title": "Hits",
+            "description": "Best first."
+          },
+          "more": {
+            "type": "boolean",
+            "title": "More",
+            "description": "More turns matched than `limit`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "hits",
+          "more"
+        ],
+        "title": "SessionSearchResponse"
+      },
       "SessionState": {
         "properties": {
           "files": {
@@ -25888,13 +26360,25 @@
             "type": "string",
             "title": "Document Id"
           },
-          "live": {
+          "document": {
             "type": "boolean",
-            "title": "Live"
+            "title": "Document",
+            "description": "The conversation is saved into its document."
           },
-          "retain": {
-            "type": "string",
-            "title": "Retain"
+          "thoughts": {
+            "type": "boolean",
+            "title": "Thoughts",
+            "description": "Hindsight follows the session and may send thoughts back."
+          },
+          "drop_saved_turns": {
+            "type": "boolean",
+            "title": "Drop Saved Turns",
+            "description": "Turns are deleted once saved into the document."
+          },
+          "index_tool_output": {
+            "type": "boolean",
+            "title": "Index Tool Output",
+            "description": "Tool outputs are searchable."
           },
           "message_count": {
             "type": "integer",
@@ -25920,15 +26404,20 @@
             "title": "Dismissed Count",
             "description": "Notes the agent told the user it did not need or found wrong, each counted once: assistant lines carrying `\ud83e\udde0 Hindsight thought #<note number> \u2014 ...`."
           },
+          "turn_count": {
+            "type": "integer",
+            "title": "Turn Count",
+            "description": "Turns the session has stored, by `seq`: the last turn's `seq`."
+          },
           "saved_turns": {
             "type": "integer",
             "title": "Saved Turns",
-            "description": "Lines of the conversation saved into its document so far."
+            "description": "Turns saved into its document so far."
           },
           "unsaved_turns": {
             "type": "integer",
             "title": "Unsaved Turns",
-            "description": "Lines waiting for the next save."
+            "description": "Turns waiting for the next save."
           },
           "acked_note": {
             "type": "integer",
@@ -25967,13 +26456,16 @@
         "required": [
           "session_id",
           "document_id",
-          "live",
-          "retain",
+          "document",
+          "thoughts",
+          "drop_saved_turns",
+          "index_tool_output",
           "message_count",
           "check_count",
           "note_count",
           "credit_count",
           "dismissed_count",
+          "turn_count",
           "saved_turns",
           "unsaved_turns",
           "acked_note",
@@ -25982,38 +26474,97 @@
         ],
         "title": "SessionSummary"
       },
-      "SessionTranscriptResponse": {
+      "SessionTurnsResponse": {
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/TranscriptLine"
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/UserTurn"
+                },
+                {
+                  "$ref": "#/components/schemas/AssistantTurn"
+                },
+                {
+                  "$ref": "#/components/schemas/ToolTurn"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "role",
+                "mapping": {
+                  "assistant": "#/components/schemas/AssistantTurn",
+                  "tool": "#/components/schemas/ToolTurn",
+                  "user": "#/components/schemas/UserTurn"
+                }
+              }
             },
             "type": "array",
-            "title": "Items",
-            "description": "Newest first."
+            "title": "Items"
           },
-          "total": {
-            "type": "integer",
-            "title": "Total"
-          },
-          "limit": {
-            "type": "integer",
-            "title": "Limit"
-          },
-          "offset": {
-            "type": "integer",
-            "title": "Offset"
+          "more": {
+            "type": "boolean",
+            "title": "More",
+            "description": "More turns follow in the range: read on from the last `seq` + 1."
           }
         },
         "type": "object",
         "required": [
           "items",
-          "total",
-          "limit",
-          "offset"
+          "more"
         ],
-        "title": "SessionTranscriptResponse",
-        "description": "The conversation as the session saves it: what was said, and one line per tool call (never its\noutput). Read from the session's document plus the lines not saved yet."
+        "title": "SessionTurnsResponse",
+        "description": "A page of the session's turns, in `seq` order."
+      },
+      "SessionUpdateRequest": {
+        "properties": {
+          "document": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document"
+          },
+          "thoughts": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thoughts"
+          },
+          "drop_saved_turns": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drop Saved Turns"
+          },
+          "index_tool_output": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index Tool Output"
+          }
+        },
+        "type": "object",
+        "title": "SessionUpdateRequest",
+        "description": "The session's flags to change; the ones left out stay as they are."
       },
       "SetBankAliasPrimaryRequest": {
         "properties": {
@@ -26685,6 +27236,56 @@
         "title": "ToolCallsIncludeOptions",
         "description": "Options for including tool calls in reflect results."
       },
+      "ToolTurn": {
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "title": "Seq",
+            "description": "Its position in the session, from 1."
+          },
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The client's id for the message."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At",
+            "description": "When the server received it."
+          },
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "description": "What was said, or the tool's output.",
+            "default": ""
+          },
+          "role": {
+            "type": "string",
+            "const": "tool",
+            "title": "Role",
+            "default": "tool"
+          },
+          "tool_call_id": {
+            "type": "string",
+            "title": "Tool Call Id",
+            "description": "The call it answers.",
+            "default": ""
+          },
+          "is_error": {
+            "type": "boolean",
+            "title": "Is Error",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "seq",
+          "id",
+          "at"
+        ],
+        "title": "ToolTurn"
+      },
       "TraceMemory": {
         "properties": {
           "id": {
@@ -26728,37 +27329,6 @@
         ],
         "title": "TraceStep",
         "description": "One step reflect took for the check: a search it ran, or a model call and what it decided."
-      },
-      "TranscriptLine": {
-        "properties": {
-          "role": {
-            "type": "string",
-            "title": "Role",
-            "description": "user, assistant, or action (one line per tool call: the tool and its target)."
-          },
-          "content": {
-            "type": "string",
-            "title": "Content"
-          },
-          "timestamp": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Timestamp"
-          },
-          "saved": {
-            "type": "boolean",
-            "title": "Saved",
-            "description": "Already in the session's document; false while it waits for the next save."
-          }
-        },
-        "type": "object",
-        "required": [
-          "role",
-          "content",
-          "timestamp",
-          "saved"
-        ],
-        "title": "TranscriptLine"
       },
       "UpdateDirectiveRequest": {
         "properties": {
@@ -27300,6 +27870,45 @@
         "type": "object",
         "title": "UpdateWebhookRequest",
         "description": "Request model for updating a webhook. Only provided fields are updated."
+      },
+      "UserTurn": {
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "title": "Seq",
+            "description": "Its position in the session, from 1."
+          },
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The client's id for the message."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At",
+            "description": "When the server received it."
+          },
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "description": "What was said, or the tool's output.",
+            "default": ""
+          },
+          "role": {
+            "type": "string",
+            "const": "user",
+            "title": "Role",
+            "default": "user"
+          }
+        },
+        "type": "object",
+        "required": [
+          "seq",
+          "id",
+          "at"
+        ],
+        "title": "UserTurn"
       },
       "ValidationError": {
         "properties": {

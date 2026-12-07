@@ -3634,6 +3634,11 @@ class Hindsight:
         # Security / audit
         memory_defense: dict[str, Any] | None = None,
         audit_log_enabled: bool | None = None,
+        # A new session's flags (when its first append does not set them)
+        session_document: bool | None = None,
+        session_thoughts: bool | None = None,
+        session_drop_saved_turns: bool | None = None,
+        session_index_tool_output: bool | None = None,
     ) -> dict[str, Any]:
         """
         Update configuration overrides for a bank (sync wrapper — prefer :meth:`aupdate_bank_config` in async code).
@@ -3709,6 +3714,10 @@ class Hindsight:
                 llm_gemini_safety_settings=llm_gemini_safety_settings,
                 memory_defense=memory_defense,
                 audit_log_enabled=audit_log_enabled,
+                session_document=session_document,
+                session_thoughts=session_thoughts,
+                session_drop_saved_turns=session_drop_saved_turns,
+                session_index_tool_output=session_index_tool_output,
             )
         )
 
@@ -3793,6 +3802,11 @@ class Hindsight:
         # Security / audit
         memory_defense: dict[str, Any] | None = None,
         audit_log_enabled: bool | None = None,
+        # A new session's flags (when its first append does not set them)
+        session_document: bool | None = None,
+        session_thoughts: bool | None = None,
+        session_drop_saved_turns: bool | None = None,
+        session_index_tool_output: bool | None = None,
     ) -> dict[str, Any]:
         """
         Update configuration overrides for a bank (async — preferred over :meth:`update_bank_config`).
@@ -3896,6 +3910,10 @@ class Hindsight:
                 ``{"category": ..., "threshold": ...}`` dicts (the shape the provider takes).
             memory_defense: Memory-defense (prompt-injection / secret redaction) settings.
             audit_log_enabled: Write an audit log entry for each operation on this bank.
+            session_document: New sessions are saved into their document (memories extracted).
+            session_thoughts: New sessions are followed live and get thoughts back.
+            session_drop_saved_turns: New sessions delete their turns once saved into the document.
+            session_index_tool_output: New sessions make tool outputs searchable.
 
         Returns:
             dict with ``bank_id``, ``config`` (fully resolved), and ``overrides`` (bank-level only)
@@ -3973,6 +3991,10 @@ class Hindsight:
                 "llm_gemini_safety_settings": llm_gemini_safety_settings,
                 "memory_defense": memory_defense,
                 "audit_log_enabled": audit_log_enabled,
+                "session_document": session_document,
+                "session_thoughts": session_thoughts,
+                "session_drop_saved_turns": session_drop_saved_turns,
+                "session_index_tool_output": session_index_tool_output,
             }.items()
             if v is not None
         }

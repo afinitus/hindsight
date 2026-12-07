@@ -27,6 +27,7 @@ hindsight_client_api/exceptions.py
 hindsight_client_api/models/__init__.py
 hindsight_client_api/models/add_background_request.py
 hindsight_client_api/models/arguments.py
+hindsight_client_api/models/assistant_turn.py
 hindsight_client_api/models/async_operation_submit_response.py
 hindsight_client_api/models/audit_log_entry.py
 hindsight_client_api/models/audit_log_list_response.py
@@ -251,9 +252,13 @@ hindsight_client_api/models/session_message.py
 hindsight_client_api/models/session_note.py
 hindsight_client_api/models/session_note_source.py
 hindsight_client_api/models/session_options.py
+hindsight_client_api/models/session_search_hit.py
+hindsight_client_api/models/session_search_response.py
 hindsight_client_api/models/session_state.py
 hindsight_client_api/models/session_summary.py
-hindsight_client_api/models/session_transcript_response.py
+hindsight_client_api/models/session_turns_response.py
+hindsight_client_api/models/session_turns_response_items_inner.py
+hindsight_client_api/models/session_update_request.py
 hindsight_client_api/models/set_bank_alias_primary_request.py
 hindsight_client_api/models/source_facts_include_options.py
 hindsight_client_api/models/stats_summary_response.py
@@ -277,9 +282,9 @@ hindsight_client_api/models/token_usage.py
 hindsight_client_api/models/tool_call.py
 hindsight_client_api/models/tool_call_function.py
 hindsight_client_api/models/tool_calls_include_options.py
+hindsight_client_api/models/tool_turn.py
 hindsight_client_api/models/trace_memory.py
 hindsight_client_api/models/trace_step.py
-hindsight_client_api/models/transcript_line.py
 hindsight_client_api/models/update_directive_request.py
 hindsight_client_api/models/update_disposition_request.py
 hindsight_client_api/models/update_document_observation_scopes.py
@@ -289,6 +294,7 @@ hindsight_client_api/models/update_memory_request.py
 hindsight_client_api/models/update_mental_model_request.py
 hindsight_client_api/models/update_node_request.py
 hindsight_client_api/models/update_webhook_request.py
+hindsight_client_api/models/user_turn.py
 hindsight_client_api/models/validation_error.py
 hindsight_client_api/models/validation_error_loc_inner.py
 hindsight_client_api/models/version_response.py

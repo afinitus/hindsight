@@ -25,6 +25,44 @@ export type AddBackgroundRequest = {
 };
 
 /**
+ * AssistantTurn
+ */
+export type AssistantTurn = {
+  /**
+   * Seq
+   *
+   * Its position in the session, from 1.
+   */
+  seq: number;
+  /**
+   * Id
+   *
+   * The client's id for the message.
+   */
+  id: string;
+  /**
+   * At
+   *
+   * When the server received it.
+   */
+  at: string;
+  /**
+   * Content
+   *
+   * What was said, or the tool's output.
+   */
+  content?: string;
+  /**
+   * Role
+   */
+  role?: "assistant";
+  /**
+   * Tool Calls
+   */
+  tool_calls?: Array<ToolCall>;
+};
+
+/**
  * AsyncOperationSubmitResponse
  *
  * Response model for submitting an async operation.
@@ -899,6 +937,30 @@ export type BankTemplateConfig = {
    */
   audit_log_enabled?: boolean | null;
   /**
+   * Session Document
+   *
+   * New sessions are saved into their document (unless their append says)
+   */
+  session_document?: boolean | null;
+  /**
+   * Session Thoughts
+   *
+   * New sessions get thoughts back
+   */
+  session_thoughts?: boolean | null;
+  /**
+   * Session Drop Saved Turns
+   *
+   * New sessions delete their turns once saved into the document
+   */
+  session_drop_saved_turns?: boolean | null;
+  /**
+   * Session Index Tool Output
+   *
+   * New sessions make tool outputs searchable
+   */
+  session_index_tool_output?: boolean | null;
+  /**
    * Store Document Text
    *
    * Persist raw source text (documents.original_text / chunks.chunk_text). Set false to keep only derived facts.
@@ -1319,6 +1381,12 @@ export type CheckRecord = {
    * The moment in short: the request or command, or the file an edit touched.
    */
   moment: string;
+  /**
+   * Turn Seq
+   *
+   * The `seq` of the turn that made the moment.
+   */
+  turn_seq?: number | null;
   /**
    * Outcome
    *
@@ -6479,6 +6547,12 @@ export type NoteLog = {
    */
   moment?: string;
   /**
+   * Turn Seq
+   *
+   * The `seq` of the turn that made the moment it judged.
+   */
+  turn_seq?: number | null;
+  /**
    * Gate
    *
    * The decision model's probability that the note was worth sending.
@@ -8398,13 +8472,29 @@ export type SessionDetail = {
    */
   document_id: string;
   /**
-   * Live
+   * Document
+   *
+   * The conversation is saved into its document.
    */
-  live: boolean;
+  document: boolean;
   /**
-   * Retain
+   * Thoughts
+   *
+   * Hindsight follows the session and may send thoughts back.
    */
-  retain: string;
+  thoughts: boolean;
+  /**
+   * Drop Saved Turns
+   *
+   * Turns are deleted once saved into the document.
+   */
+  drop_saved_turns: boolean;
+  /**
+   * Index Tool Output
+   *
+   * Tool outputs are searchable.
+   */
+  index_tool_output: boolean;
   /**
    * Message Count
    *
@@ -8434,15 +8524,21 @@ export type SessionDetail = {
    */
   dismissed_count: number;
   /**
+   * Turn Count
+   *
+   * Turns the session has stored, by `seq`: the last turn's `seq`.
+   */
+  turn_count: number;
+  /**
    * Saved Turns
    *
-   * Lines of the conversation saved into its document so far.
+   * Turns saved into its document so far.
    */
   saved_turns: number;
   /**
    * Unsaved Turns
    *
-   * Lines waiting for the next save.
+   * Turns waiting for the next save.
    */
   unsaved_turns: number;
   /**
@@ -8512,7 +8608,7 @@ export type SessionDetail = {
   /**
    * Save Every Turns
    *
-   * The save comes once this many turns have ended (`retain: turns`).
+   * The save comes once this many turns have ended (with `document`).
    */
   save_every_turns: number;
 };
@@ -8644,17 +8740,29 @@ export type SessionOptions = {
    */
   document_id?: string | null;
   /**
-   * Live
+   * Document
    *
-   * Hindsight follows the session live and may send notes back when memory records a decision the work goes against. Off by default: the session is only saved.
+   * Save the conversation into its document, where memories are extracted from it: every few turns (the server's `HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS`, 10 by default) and when the session goes idle. The bank's `session_document` when unset (on by default).
    */
-  live?: boolean | null;
+  document?: boolean | null;
   /**
-   * Retain
+   * Thoughts
    *
-   * When the conversation is saved into its document: every few turns (the server's `HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS`, 10 by default) and when the session goes idle (`turns`, the default), only when the session goes idle (`idle`: one extraction for the whole session), or never (`off`).
+   * Hindsight follows the session live and may send thoughts back when memory records a decision the work goes against. Works without `document`: it reads the bank's memories, not this session's. The bank's `session_thoughts` when unset (off by default).
    */
-  retain?: "turns" | "idle" | "off" | null;
+  thoughts?: boolean | null;
+  /**
+   * Drop Saved Turns
+   *
+   * Delete the session's turns once they are saved into the document, for a client that only wants the memories. The bank's `session_drop_saved_turns` when unset (off by default).
+   */
+  drop_saved_turns?: boolean | null;
+  /**
+   * Index Tool Output
+   *
+   * Make tool outputs searchable. Off, they are still stored and read back, only not searched. The bank's `session_index_tool_output` when unset (on by default).
+   */
+  index_tool_output?: boolean | null;
   /**
    * Tags
    *
@@ -8696,6 +8804,60 @@ export type SessionOptions = {
 };
 
 /**
+ * SessionSearchHit
+ */
+export type SessionSearchHit = {
+  /**
+   * Session Id
+   */
+  session_id: string;
+  /**
+   * Seq
+   *
+   * The turn's `seq`: read the turns around it.
+   */
+  seq: number;
+  /**
+   * Role
+   */
+  role: "user" | "assistant" | "tool";
+  /**
+   * At
+   */
+  at: string;
+  /**
+   * Snippet
+   *
+   * The words around the match.
+   */
+  snippet: string;
+  /**
+   * Score
+   *
+   * Higher is better; comparable within one search only.
+   */
+  score: number;
+};
+
+/**
+ * SessionSearchResponse
+ */
+export type SessionSearchResponse = {
+  /**
+   * Hits
+   *
+   * Best first.
+   */
+  hits: Array<SessionSearchHit>;
+  /**
+   * More
+   *
+   * More turns matched than `limit`.
+   */
+  more: boolean;
+};
+
+/**
  * SessionState
  */
 export type SessionState = {
@@ -8720,13 +8882,29 @@ export type SessionSummary = {
    */
   document_id: string;
   /**
-   * Live
+   * Document
+   *
+   * The conversation is saved into its document.
    */
-  live: boolean;
+  document: boolean;
   /**
-   * Retain
+   * Thoughts
+   *
+   * Hindsight follows the session and may send thoughts back.
    */
-  retain: string;
+  thoughts: boolean;
+  /**
+   * Drop Saved Turns
+   *
+   * Turns are deleted once saved into the document.
+   */
+  drop_saved_turns: boolean;
+  /**
+   * Index Tool Output
+   *
+   * Tool outputs are searchable.
+   */
+  index_tool_output: boolean;
   /**
    * Message Count
    *
@@ -8756,15 +8934,21 @@ export type SessionSummary = {
    */
   dismissed_count: number;
   /**
+   * Turn Count
+   *
+   * Turns the session has stored, by `seq`: the last turn's `seq`.
+   */
+  turn_count: number;
+  /**
    * Saved Turns
    *
-   * Lines of the conversation saved into its document so far.
+   * Turns saved into its document so far.
    */
   saved_turns: number;
   /**
    * Unsaved Turns
    *
-   * Lines waiting for the next save.
+   * Turns waiting for the next save.
    */
   unsaved_turns: number;
   /**
@@ -8796,30 +8980,55 @@ export type SessionSummary = {
 };
 
 /**
- * SessionTranscriptResponse
+ * SessionTurnsResponse
  *
- * The conversation as the session saves it: what was said, and one line per tool call (never its
- * output). Read from the session's document plus the lines not saved yet.
+ * A page of the session's turns, in `seq` order.
  */
-export type SessionTranscriptResponse = {
+export type SessionTurnsResponse = {
   /**
    * Items
+   */
+  items: Array<
+    | ({
+        role: "user";
+      } & UserTurn)
+    | ({
+        role: "assistant";
+      } & AssistantTurn)
+    | ({
+        role: "tool";
+      } & ToolTurn)
+  >;
+  /**
+   * More
    *
-   * Newest first.
+   * More turns follow in the range: read on from the last `seq` + 1.
    */
-  items: Array<TranscriptLine>;
+  more: boolean;
+};
+
+/**
+ * SessionUpdateRequest
+ *
+ * The session's flags to change; the ones left out stay as they are.
+ */
+export type SessionUpdateRequest = {
   /**
-   * Total
+   * Document
    */
-  total: number;
+  document?: boolean | null;
   /**
-   * Limit
+   * Thoughts
    */
-  limit: number;
+  thoughts?: boolean | null;
   /**
-   * Offset
+   * Drop Saved Turns
    */
-  offset: number;
+  drop_saved_turns?: boolean | null;
+  /**
+   * Index Tool Output
+   */
+  index_tool_output?: boolean | null;
 };
 
 /**
@@ -9287,6 +9496,50 @@ export type ToolCallsIncludeOptions = {
 };
 
 /**
+ * ToolTurn
+ */
+export type ToolTurn = {
+  /**
+   * Seq
+   *
+   * Its position in the session, from 1.
+   */
+  seq: number;
+  /**
+   * Id
+   *
+   * The client's id for the message.
+   */
+  id: string;
+  /**
+   * At
+   *
+   * When the server received it.
+   */
+  at: string;
+  /**
+   * Content
+   *
+   * What was said, or the tool's output.
+   */
+  content?: string;
+  /**
+   * Role
+   */
+  role?: "tool";
+  /**
+   * Tool Call Id
+   *
+   * The call it answers.
+   */
+  tool_call_id?: string;
+  /**
+   * Is Error
+   */
+  is_error?: boolean;
+};
+
+/**
  * TraceMemory
  */
 export type TraceMemory = {
@@ -9322,32 +9575,6 @@ export type TraceStep = {
    * The search's query and how many memories it found, or the decision.
    */
   detail?: string;
-};
-
-/**
- * TranscriptLine
- */
-export type TranscriptLine = {
-  /**
-   * Role
-   *
-   * user, assistant, or action (one line per tool call: the tool and its target).
-   */
-  role: string;
-  /**
-   * Content
-   */
-  content: string;
-  /**
-   * Timestamp
-   */
-  timestamp: string;
-  /**
-   * Saved
-   *
-   * Already in the session's document; false while it waits for the next save.
-   */
-  saved: boolean;
 };
 
 /**
@@ -9625,6 +9852,40 @@ export type UpdateWebhookRequest = {
    * HTTP delivery configuration
    */
   http_config?: WebhookHttpConfig | null;
+};
+
+/**
+ * UserTurn
+ */
+export type UserTurn = {
+  /**
+   * Seq
+   *
+   * Its position in the session, from 1.
+   */
+  seq: number;
+  /**
+   * Id
+   *
+   * The client's id for the message.
+   */
+  id: string;
+  /**
+   * At
+   *
+   * When the server received it.
+   */
+  at: string;
+  /**
+   * Content
+   *
+   * What was said, or the tool's output.
+   */
+  content?: string;
+  /**
+   * Role
+   */
+  role?: "user";
 };
 
 /**
@@ -13498,6 +13759,79 @@ export type ListSessionsResponses = {
 
 export type ListSessionsResponse = ListSessionsResponses[keyof ListSessionsResponses];
 
+export type SearchSessionsData = {
+  body?: never;
+  headers?: {
+    /**
+     * Authorization
+     */
+    authorization?: string | null;
+  };
+  path: {
+    /**
+     * Bank Id
+     */
+    bank_id: string;
+  };
+  query: {
+    /**
+     * Q
+     *
+     * The words to find.
+     */
+    q: string;
+    /**
+     * Session Ids
+     *
+     * Only these sessions.
+     */
+    session_ids?: Array<string> | null;
+    /**
+     * From
+     *
+     * Only turns from this time on.
+     */
+    from?: string | null;
+    /**
+     * To
+     *
+     * Only turns before this time.
+     */
+    to?: string | null;
+    /**
+     * Role
+     *
+     * Only what the user said, or only what the assistant said.
+     */
+    role?: "user" | "assistant" | null;
+    /**
+     * Limit
+     *
+     * Max hits to return.
+     */
+    limit?: number;
+  };
+  url: "/v1/default/banks/{bank_id}/sessions/search";
+};
+
+export type SearchSessionsErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type SearchSessionsError = SearchSessionsErrors[keyof SearchSessionsErrors];
+
+export type SearchSessionsResponses = {
+  /**
+   * Successful Response
+   */
+  200: SessionSearchResponse;
+};
+
+export type SearchSessionsResponse = SearchSessionsResponses[keyof SearchSessionsResponses];
+
 export type DeleteSessionData = {
   body?: never;
   headers?: {
@@ -13578,7 +13912,47 @@ export type GetSessionResponses = {
 
 export type GetSessionResponse = GetSessionResponses[keyof GetSessionResponses];
 
-export type GetSessionTranscriptData = {
+export type UpdateSessionData = {
+  body: SessionUpdateRequest;
+  headers?: {
+    /**
+     * Authorization
+     */
+    authorization?: string | null;
+  };
+  path: {
+    /**
+     * Bank Id
+     */
+    bank_id: string;
+    /**
+     * Session Id
+     */
+    session_id: string;
+  };
+  query?: never;
+  url: "/v1/default/banks/{bank_id}/sessions/{session_id}";
+};
+
+export type UpdateSessionErrors = {
+  /**
+   * Validation Error
+   */
+  422: HttpValidationError;
+};
+
+export type UpdateSessionError = UpdateSessionErrors[keyof UpdateSessionErrors];
+
+export type UpdateSessionResponses = {
+  /**
+   * Successful Response
+   */
+  200: SessionSummary;
+};
+
+export type UpdateSessionResponse = UpdateSessionResponses[keyof UpdateSessionResponses];
+
+export type ListSessionTurnsData = {
   body?: never;
   headers?: {
     /**
@@ -13598,44 +13972,44 @@ export type GetSessionTranscriptData = {
   };
   query?: {
     /**
+     * From Seq
+     *
+     * The first turn to return.
+     */
+    from_seq?: number;
+    /**
+     * To Seq
+     *
+     * The last turn to return.
+     */
+    to_seq?: number | null;
+    /**
      * Limit
      *
-     * Max lines to return. Values above 1000 are trimmed to 1000.
+     * Max turns to return. Values above 1000 are trimmed to 1000.
      */
     limit?: number;
-    /**
-     * Offset
-     */
-    offset?: number;
-    /**
-     * Until
-     *
-     * Only the lines up to this time: what was happening at a moment or a thought
-     */
-    until?: string | null;
   };
-  url: "/v1/default/banks/{bank_id}/sessions/{session_id}/transcript";
+  url: "/v1/default/banks/{bank_id}/sessions/{session_id}/turns";
 };
 
-export type GetSessionTranscriptErrors = {
+export type ListSessionTurnsErrors = {
   /**
    * Validation Error
    */
   422: HttpValidationError;
 };
 
-export type GetSessionTranscriptError =
-  GetSessionTranscriptErrors[keyof GetSessionTranscriptErrors];
+export type ListSessionTurnsError = ListSessionTurnsErrors[keyof ListSessionTurnsErrors];
 
-export type GetSessionTranscriptResponses = {
+export type ListSessionTurnsResponses = {
   /**
    * Successful Response
    */
-  200: SessionTranscriptResponse;
+  200: SessionTurnsResponse;
 };
 
-export type GetSessionTranscriptResponse =
-  GetSessionTranscriptResponses[keyof GetSessionTranscriptResponses];
+export type ListSessionTurnsResponse = ListSessionTurnsResponses[keyof ListSessionTurnsResponses];
 
 export type GetDocumentHistoryData = {
   body?: never;

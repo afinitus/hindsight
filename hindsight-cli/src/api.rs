@@ -994,23 +994,75 @@ impl ApiClient {
         })
     }
 
-    pub fn get_session_transcript(
+    pub fn list_session_turns(
         &self,
         bank_id: &str,
         session_id: &str,
+        from_seq: u64,
+        to_seq: Option<u64>,
         limit: u64,
-        offset: u64,
-    ) -> Result<types::SessionTranscriptResponse> {
+    ) -> Result<types::SessionTurnsResponse> {
         self.runtime.block_on(async {
             let response = self
                 .client
-                .get_session_transcript(
+                .list_session_turns(
                     bank_id,
                     session_id,
+                    std::num::NonZeroU64::new(from_seq),
                     std::num::NonZeroU64::new(limit),
-                    Some(offset),
+                    to_seq.and_then(std::num::NonZeroU64::new),
                     None,
                 )
+                .humanized()
+                .await?;
+            Ok(response.into_inner())
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn search_sessions(
+        &self,
+        bank_id: &str,
+        q: &str,
+        session_ids: Option<&Vec<String>>,
+        from: Option<&chrono::DateTime<chrono::Utc>>,
+        to: Option<&chrono::DateTime<chrono::Utc>>,
+        role: Option<types::SearchSessionsRole>,
+        limit: u64,
+    ) -> Result<types::SessionSearchResponse> {
+        let q: types::Q = q
+            .parse()
+            .map_err(|e| anyhow::anyhow!("invalid query '{}': {}", q, e))?;
+        self.runtime.block_on(async {
+            let response = self
+                .client
+                .search_sessions(
+                    bank_id,
+                    from,
+                    std::num::NonZeroU64::new(limit),
+                    &q,
+                    role,
+                    session_ids,
+                    to,
+                    None,
+                )
+                .humanized()
+                .await?;
+            Ok(response.into_inner())
+        })
+    }
+
+    pub fn update_session(
+        &self,
+        bank_id: &str,
+        session_id: &str,
+        body: serde_json::Value,
+    ) -> Result<types::SessionSummary> {
+        let request: types::SessionUpdateRequest = serde_json::from_value(body)?;
+        self.runtime.block_on(async {
+            let response = self
+                .client
+                .update_session(bank_id, session_id, None, &request)
                 .humanized()
                 .await?;
             Ok(response.into_inner())

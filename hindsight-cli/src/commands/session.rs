@@ -1,7 +1,8 @@
 //! Session commands: live sessions streamed into a bank, and what Hindsight did in them.
 //!
 //! `session get` shows one session: its counts, the request and files the watcher reads, and every
-//! note with what the agent said it did with it. `session transcript` shows the conversation as saved.
+//! note with what the agent said it did with it. `session turns` reads its turns by seq, and
+//! `session search` finds turns across the bank's sessions by their words.
 
 use anyhow::{Context, Result};
 use colored::Colorize;
@@ -215,53 +216,142 @@ pub fn get(
     Ok(())
 }
 
-/// One transcript line: the role coloured, a tool call dim, a line not saved yet marked.
-fn transcript_line(l: &Value) -> String {
-    let role = text(l, "role");
-    let content = text(l, "content");
-    let unsaved = if l["saved"].as_bool().unwrap_or(true) {
-        String::new()
-    } else {
-        format!(" {}", ui::dim("(not saved yet)"))
-    };
-    let body = match role.as_str() {
-        "user" => format!("{} {}", "user:".cyan().bold(), content),
-        "assistant" => format!("{} {}", "assistant:".green().bold(), content),
-        _ => ui::dim(&format!("{role}: {content}")),
-    };
-    format!("{body}{unsaved}")
+/// One turn as a line: the role coloured, tool calls and tool output dim.
+fn turn_line(t: &Value) -> String {
+    let seq = ui::dim(&format!("#{}", t["seq"]));
+    let content = clip(&text(t, "content"), 300);
+    match text(t, "role").as_str() {
+        "user" => format!("{seq} {} {content}", "user:".cyan().bold()),
+        "assistant" => {
+            let mut line = format!("{seq} {} {content}", "assistant:".green().bold());
+            for c in t["tool_calls"].as_array().into_iter().flatten() {
+                let call = format!(
+                    "→ {} {}",
+                    text(&c["function"], "name"),
+                    clip(
+                        &match &c["function"]["arguments"] {
+                            Value::String(s) => s.clone(),
+                            other => other.to_string(),
+                        },
+                        120
+                    )
+                );
+                line.push_str(&format!("\n      {}", ui::dim(&call)));
+            }
+            line
+        }
+        role => {
+            let failed = if t["is_error"].as_bool().unwrap_or(false) {
+                " (failed)"
+            } else {
+                ""
+            };
+            format!("{seq} {}", ui::dim(&format!("{role}{failed}: {content}")))
+        }
+    }
 }
 
-pub fn transcript(
+pub fn turns(
     client: &ApiClient,
     bank_id: &str,
     session_id: &str,
+    from_seq: u64,
+    to_seq: Option<u64>,
     limit: u64,
-    offset: u64,
     output_format: OutputFormat,
 ) -> Result<()> {
-    let result = client.get_session_transcript(bank_id, session_id, limit, offset)?;
+    let result = client.list_session_turns(bank_id, session_id, from_seq, to_seq, limit)?;
     if output_format != OutputFormat::Pretty {
         return output::print_output(&result, output_format);
     }
     let v = serde_json::to_value(&result)?;
-    ui::print_section_header(&format!("Transcript: {}", session_id));
+    ui::print_section_header(&format!("Turns: {}", session_id));
     let items = v["items"].as_array().cloned().unwrap_or_default();
     if items.is_empty() {
-        println!("  {}", ui::dim("Nothing said yet."));
+        println!("  {}", ui::dim("No turns."));
     }
-    // The server sends the newest first; read the page top to bottom, oldest first.
-    for l in items.iter().rev() {
-        println!("  {}", transcript_line(l));
+    for t in &items {
+        println!("  {}", turn_line(t));
     }
-    println!();
-    println!(
-        "  {} {} of {} lines (offset {})",
-        ui::dim("Showing:"),
-        items.len(),
-        v["total"],
-        offset
-    );
+    if v["more"].as_bool().unwrap_or(false) {
+        let next = items.last().and_then(|t| t["seq"].as_u64()).unwrap_or(0) + 1;
+        println!();
+        println!("  {}", ui::dim(&format!("More: --from-seq {next}")));
+    }
+    Ok(())
+}
+
+/// What `session search` looks for.
+pub struct SearchArgs {
+    pub query: String,
+    pub sessions: Vec<String>,
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub role: Option<String>,
+    pub limit: u64,
+}
+
+fn time_of(flag: &str, value: &Option<String>) -> Result<Option<chrono::DateTime<chrono::Utc>>> {
+    value
+        .as_deref()
+        .map(|v| {
+            chrono::DateTime::parse_from_rfc3339(v)
+                .map(|t| t.with_timezone(&chrono::Utc))
+                .with_context(|| {
+                    format!("--{flag} must be an ISO 8601 time, like 2026-12-01T10:00:00Z")
+                })
+        })
+        .transpose()
+}
+
+pub fn search(
+    client: &ApiClient,
+    bank_id: &str,
+    args: SearchArgs,
+    output_format: OutputFormat,
+) -> Result<()> {
+    let role = args
+        .role
+        .as_deref()
+        .map(|r| serde_json::from_value(json!(r)))
+        .transpose()
+        .context("--role must be user or assistant")?;
+    let sessions = (!args.sessions.is_empty()).then_some(&args.sessions);
+    let from = time_of("from", &args.from)?;
+    let to = time_of("to", &args.to)?;
+    let result = client.search_sessions(
+        bank_id,
+        &args.query,
+        sessions,
+        from.as_ref(),
+        to.as_ref(),
+        role,
+        args.limit,
+    )?;
+    if output_format != OutputFormat::Pretty {
+        return output::print_output(&result, output_format);
+    }
+    let v = serde_json::to_value(&result)?;
+    ui::print_section_header(&format!("Search: {}", args.query));
+    let hits = v["hits"].as_array().cloned().unwrap_or_default();
+    if hits.is_empty() {
+        println!("  {}", ui::dim("Nothing found."));
+    }
+    for h in &hits {
+        println!(
+            "  {} {}",
+            format!("{} #{}", text(h, "session_id"), h["seq"]).bold(),
+            ui::dim(&format!("{} · {}", text(h, "role"), text(h, "at")))
+        );
+        println!("    {}", clip(&text(h, "snippet"), 300));
+    }
+    if v["more"].as_bool().unwrap_or(false) {
+        println!();
+        println!(
+            "  {}",
+            ui::dim("More matched: raise --limit or narrow the search.")
+        );
+    }
     Ok(())
 }
 
@@ -276,9 +366,43 @@ pub struct MessageArgs {
     pub turn_end: bool,
 }
 
-pub struct SessionArgs {
-    pub live: bool,
-    pub retain: Option<String>,
+/// A session's flags, on `session append` (applied when it creates the session, or changed) and
+/// `session update`. Unset ones stay as they are (a new session takes the bank's).
+#[derive(clap::Args)]
+pub struct SessionFlags {
+    /// Save the conversation into its document, where memories are extracted
+    #[arg(long)]
+    pub document: Option<bool>,
+
+    /// Follow the session live and send thoughts back
+    #[arg(long)]
+    pub thoughts: Option<bool>,
+
+    /// Delete the turns once they are saved into the document
+    #[arg(long)]
+    pub drop_saved_turns: Option<bool>,
+
+    /// Make tool outputs searchable
+    #[arg(long)]
+    pub index_tool_output: Option<bool>,
+}
+
+impl SessionFlags {
+    /// The flags that were set, as JSON, or None when none was.
+    fn json(&self) -> Option<Value> {
+        let mut out = serde_json::Map::new();
+        for (key, value) in [
+            ("document", self.document),
+            ("thoughts", self.thoughts),
+            ("drop_saved_turns", self.drop_saved_turns),
+            ("index_tool_output", self.index_tool_output),
+        ] {
+            if let Some(v) = value {
+                out.insert(key.to_string(), json!(v));
+            }
+        }
+        (!out.is_empty()).then_some(Value::Object(out))
+    }
 }
 
 fn messages_of(a: &MessageArgs) -> Result<Vec<Value>> {
@@ -310,7 +434,7 @@ pub fn append(
     bank_id: &str,
     session_id: &str,
     messages: MessageArgs,
-    session: SessionArgs,
+    flags: SessionFlags,
     ack: Option<u64>,
     output_format: OutputFormat,
 ) -> Result<()> {
@@ -321,14 +445,7 @@ pub fn append(
     if let Some(a) = ack {
         body["ack"] = json!(a);
     }
-    if session.live || session.retain.is_some() {
-        let mut opts = json!({});
-        if session.live {
-            opts["live"] = json!(true);
-        }
-        if let Some(r) = &session.retain {
-            opts["retain"] = json!(r);
-        }
+    if let Some(opts) = flags.json() {
         body["session"] = opts;
     }
     let result = client.append_session_events(bank_id, session_id, body)?;
@@ -351,6 +468,35 @@ pub fn append(
     Ok(())
 }
 
+pub fn update(
+    client: &ApiClient,
+    bank_id: &str,
+    session_id: &str,
+    flags: SessionFlags,
+    output_format: OutputFormat,
+) -> Result<()> {
+    let body = flags.json().ok_or_else(|| {
+        anyhow::anyhow!(
+            "nothing to change: pass --document, --thoughts, --drop-saved-turns or --index-tool-output"
+        )
+    })?;
+    let result = client.update_session(bank_id, session_id, body)?;
+    if output_format != OutputFormat::Pretty {
+        return output::print_output(&result, output_format);
+    }
+    let v = serde_json::to_value(&result)?;
+    ui::print_success(&format!("Session '{}' updated", session_id));
+    for key in [
+        "document",
+        "thoughts",
+        "drop_saved_turns",
+        "index_tool_output",
+    ] {
+        println!("  {key}: {}", v[key]);
+    }
+    Ok(())
+}
+
 pub fn delete(
     client: &ApiClient,
     bank_id: &str,
@@ -368,7 +514,7 @@ pub fn delete(
 
 #[cfg(test)]
 mod tests {
-    use super::{detail_lines, messages_of, transcript_line, MessageArgs};
+    use super::{detail_lines, messages_of, turn_line, MessageArgs, SessionFlags};
     use serde_json::json;
 
     #[test]
@@ -422,12 +568,38 @@ mod tests {
     }
 
     #[test]
-    fn a_transcript_line_marks_what_is_not_saved_yet() {
-        let user = transcript_line(&json!({"role": "user", "content": "hi", "saved": true}));
-        assert!(user.contains("user:") && user.ends_with("hi"));
-        let action =
-            transcript_line(&json!({"role": "action", "content": "Edit a.py", "saved": false}));
-        assert!(action.contains("action: Edit a.py") && action.contains("(not saved yet)"));
+    fn a_turn_shows_its_seq_role_tool_calls_and_failures() {
+        let user = turn_line(&json!({"seq": 1, "role": "user", "content": "hi"}));
+        assert!(user.contains("#1") && user.contains("user:") && user.ends_with("hi"));
+        let call = turn_line(
+            &json!({"seq": 2, "role": "assistant", "content": "Looking.",
+            "tool_calls": [{"id": "c", "type": "function",
+                            "function": {"name": "Bash", "arguments": "{\"command\": \"ls\"}"}}]}),
+        );
+        assert!(call.contains("Looking.") && call.contains("→ Bash {\"command\": \"ls\"}"));
+        let failed =
+            turn_line(&json!({"seq": 3, "role": "tool", "content": "boom", "is_error": true}));
+        assert!(failed.contains("tool (failed): boom"));
+    }
+
+    #[test]
+    fn only_the_flags_given_are_sent() {
+        let none = SessionFlags {
+            document: None,
+            thoughts: None,
+            drop_saved_turns: None,
+            index_tool_output: None,
+        };
+        assert_eq!(none.json(), None);
+        let some = SessionFlags {
+            thoughts: Some(true),
+            document: Some(false),
+            ..none
+        };
+        assert_eq!(
+            some.json(),
+            Some(json!({"document": false, "thoughts": true}))
+        );
     }
 
     #[test]

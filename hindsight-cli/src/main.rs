@@ -100,7 +100,7 @@ enum Commands {
     #[command(subcommand)]
     Operation(OperationCommands),
 
-    /// Live sessions: list, show, transcript, append, delete
+    /// Sessions: list, show, read turns, search, append, update, delete
     #[command(subcommand)]
     Session(SessionCommands),
 
@@ -1143,20 +1143,63 @@ enum SessionCommands {
         trace: bool,
     },
 
-    /// Show the conversation as saved (one line per message, one per tool call)
-    Transcript {
+    /// Read a session's turns in order: what was said, the tools called and their output
+    Turns {
         /// Bank ID
         bank_id: String,
         /// Session ID
         session_id: String,
 
-        /// Maximum number of lines (the newest)
-        #[arg(short = 'l', long, default_value = "200")]
-        limit: u64,
+        /// The first turn to show
+        #[arg(long, default_value = "1")]
+        from_seq: u64,
 
-        /// Skip this many of the newest lines
-        #[arg(short = 's', long, default_value = "0")]
-        offset: u64,
+        /// The last turn to show
+        #[arg(long)]
+        to_seq: Option<u64>,
+
+        /// Maximum number of turns
+        #[arg(short = 'l', long, default_value = "100")]
+        limit: u64,
+    },
+
+    /// Search what was said in a bank's sessions, best match first
+    Search {
+        /// Bank ID
+        bank_id: String,
+        /// The words to find
+        query: String,
+
+        /// Only this session (repeat for more)
+        #[arg(long = "session")]
+        sessions: Vec<String>,
+
+        /// Only turns from this time on (ISO 8601)
+        #[arg(long)]
+        from: Option<String>,
+
+        /// Only turns before this time (ISO 8601)
+        #[arg(long)]
+        to: Option<String>,
+
+        /// Only what this side said: user or assistant
+        #[arg(long)]
+        role: Option<String>,
+
+        /// Maximum number of hits
+        #[arg(short = 'l', long, default_value = "25")]
+        limit: u64,
+    },
+
+    /// Change a session's flags
+    Update {
+        /// Bank ID
+        bank_id: String,
+        /// Session ID
+        session_id: String,
+
+        #[command(flatten)]
+        flags: commands::session::SessionFlags,
     },
 
     /// Send events to a session (creating it), and print the notes it has for you
@@ -1191,13 +1234,8 @@ enum SessionCommands {
         #[arg(long)]
         turn_end: bool,
 
-        /// Make it a live session: Hindsight follows it and may send notes back
-        #[arg(long)]
-        live: bool,
-
-        /// When the conversation is saved: turns, idle, off
-        #[arg(long)]
-        retain: Option<String>,
+        #[command(flatten)]
+        flags: commands::session::SessionFlags,
 
         /// The seq of the last note you delivered: only notes after it come back
         #[arg(long)]
@@ -2443,19 +2481,47 @@ fn run() -> Result<()> {
                 session_id,
                 trace,
             } => commands::session::get(&client, &bank_id, &session_id, trace, output_format),
-            SessionCommands::Transcript {
+            SessionCommands::Turns {
                 bank_id,
                 session_id,
+                from_seq,
+                to_seq,
                 limit,
-                offset,
-            } => commands::session::transcript(
+            } => commands::session::turns(
                 &client,
                 &bank_id,
                 &session_id,
+                from_seq,
+                to_seq,
                 limit,
-                offset,
                 output_format,
             ),
+            SessionCommands::Search {
+                bank_id,
+                query,
+                sessions,
+                from,
+                to,
+                role,
+                limit,
+            } => commands::session::search(
+                &client,
+                &bank_id,
+                commands::session::SearchArgs {
+                    query,
+                    sessions,
+                    from,
+                    to,
+                    role,
+                    limit,
+                },
+                output_format,
+            ),
+            SessionCommands::Update {
+                bank_id,
+                session_id,
+                flags,
+            } => commands::session::update(&client, &bank_id, &session_id, flags, output_format),
             SessionCommands::Append {
                 bank_id,
                 session_id,
@@ -2465,8 +2531,7 @@ fn run() -> Result<()> {
                 text,
                 tool_call_id,
                 turn_end,
-                live,
-                retain,
+                flags,
                 ack,
             } => commands::session::append(
                 &client,
@@ -2480,7 +2545,7 @@ fn run() -> Result<()> {
                     tool_call_id,
                     turn_end,
                 },
-                commands::session::SessionArgs { live, retain },
+                flags,
                 ack,
                 output_format,
             ),

@@ -17,7 +17,7 @@ import pprint
 import re  # noqa: F401
 import json
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from typing import Any, ClassVar, Dict, List, Optional
 from typing_extensions import Annotated
 from hindsight_client_api.models.observation_scopes2 import ObservationScopes2
@@ -29,14 +29,16 @@ class SessionOptions(BaseModel):
     How the session is set up. Applied when an append creates the session; later appends that carry options update the fields they set.
     """ # noqa: E501
     document_id: Optional[Annotated[str, Field(strict=True, max_length=512)]] = None
-    live: Optional[StrictBool] = None
-    retain: Optional[StrictStr] = None
+    document: Optional[StrictBool] = None
+    thoughts: Optional[StrictBool] = None
+    drop_saved_turns: Optional[StrictBool] = None
+    index_tool_output: Optional[StrictBool] = None
     tags: Optional[List[StrictStr]] = None
     context: Optional[Annotated[str, Field(strict=True, max_length=2000)]] = None
     strategy: Optional[Annotated[str, Field(strict=True, max_length=256)]] = None
     observation_scopes: Optional[ObservationScopes2] = None
     metadata: Optional[Dict[str, StrictStr]] = None
-    __properties: ClassVar[List[str]] = ["document_id", "live", "retain", "tags", "context", "strategy", "observation_scopes", "metadata"]
+    __properties: ClassVar[List[str]] = ["document_id", "document", "thoughts", "drop_saved_turns", "index_tool_output", "tags", "context", "strategy", "observation_scopes", "metadata"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -85,15 +87,25 @@ class SessionOptions(BaseModel):
         if self.document_id is None and "document_id" in self.model_fields_set:
             _dict['document_id'] = None
 
-        # set to None if live (nullable) is None
+        # set to None if document (nullable) is None
         # and model_fields_set contains the field
-        if self.live is None and "live" in self.model_fields_set:
-            _dict['live'] = None
+        if self.document is None and "document" in self.model_fields_set:
+            _dict['document'] = None
 
-        # set to None if retain (nullable) is None
+        # set to None if thoughts (nullable) is None
         # and model_fields_set contains the field
-        if self.retain is None and "retain" in self.model_fields_set:
-            _dict['retain'] = None
+        if self.thoughts is None and "thoughts" in self.model_fields_set:
+            _dict['thoughts'] = None
+
+        # set to None if drop_saved_turns (nullable) is None
+        # and model_fields_set contains the field
+        if self.drop_saved_turns is None and "drop_saved_turns" in self.model_fields_set:
+            _dict['drop_saved_turns'] = None
+
+        # set to None if index_tool_output (nullable) is None
+        # and model_fields_set contains the field
+        if self.index_tool_output is None and "index_tool_output" in self.model_fields_set:
+            _dict['index_tool_output'] = None
 
         # set to None if tags (nullable) is None
         # and model_fields_set contains the field
@@ -133,8 +145,10 @@ class SessionOptions(BaseModel):
 
         _obj = cls.model_validate({
             "document_id": obj.get("document_id"),
-            "live": obj.get("live"),
-            "retain": obj.get("retain"),
+            "document": obj.get("document"),
+            "thoughts": obj.get("thoughts"),
+            "drop_saved_turns": obj.get("drop_saved_turns"),
+            "index_tool_output": obj.get("index_tool_output"),
             "tags": obj.get("tags"),
             "context": obj.get("context"),
             "strategy": obj.get("strategy"),

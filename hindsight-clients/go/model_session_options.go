@@ -20,8 +20,10 @@ var _ MappedNullable = &SessionOptions{}
 // SessionOptions How the session is set up. Applied when an append creates the session; later appends that carry options update the fields they set.
 type SessionOptions struct {
 	DocumentId NullableString `json:"document_id,omitempty"`
-	Live NullableBool `json:"live,omitempty"`
-	Retain NullableString `json:"retain,omitempty"`
+	Document NullableBool `json:"document,omitempty"`
+	Thoughts NullableBool `json:"thoughts,omitempty"`
+	DropSavedTurns NullableBool `json:"drop_saved_turns,omitempty"`
+	IndexToolOutput NullableBool `json:"index_tool_output,omitempty"`
 	Tags []string `json:"tags,omitempty"`
 	Context NullableString `json:"context,omitempty"`
 	Strategy NullableString `json:"strategy,omitempty"`
@@ -88,88 +90,172 @@ func (o *SessionOptions) UnsetDocumentId() {
 	o.DocumentId.Unset()
 }
 
-// GetLive returns the Live field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *SessionOptions) GetLive() bool {
-	if o == nil || IsNil(o.Live.Get()) {
+// GetDocument returns the Document field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *SessionOptions) GetDocument() bool {
+	if o == nil || IsNil(o.Document.Get()) {
 		var ret bool
 		return ret
 	}
-	return *o.Live.Get()
+	return *o.Document.Get()
 }
 
-// GetLiveOk returns a tuple with the Live field value if set, nil otherwise
+// GetDocumentOk returns a tuple with the Document field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 // NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *SessionOptions) GetLiveOk() (*bool, bool) {
+func (o *SessionOptions) GetDocumentOk() (*bool, bool) {
 	if o == nil {
 		return nil, false
 	}
-	return o.Live.Get(), o.Live.IsSet()
+	return o.Document.Get(), o.Document.IsSet()
 }
 
-// HasLive returns a boolean if a field has been set.
-func (o *SessionOptions) HasLive() bool {
-	if o != nil && o.Live.IsSet() {
+// HasDocument returns a boolean if a field has been set.
+func (o *SessionOptions) HasDocument() bool {
+	if o != nil && o.Document.IsSet() {
 		return true
 	}
 
 	return false
 }
 
-// SetLive gets a reference to the given NullableBool and assigns it to the Live field.
-func (o *SessionOptions) SetLive(v bool) {
-	o.Live.Set(&v)
+// SetDocument gets a reference to the given NullableBool and assigns it to the Document field.
+func (o *SessionOptions) SetDocument(v bool) {
+	o.Document.Set(&v)
 }
-// SetLiveNil sets the value for Live to be an explicit nil
-func (o *SessionOptions) SetLiveNil() {
-	o.Live.Set(nil)
-}
-
-// UnsetLive ensures that no value is present for Live, not even an explicit nil
-func (o *SessionOptions) UnsetLive() {
-	o.Live.Unset()
+// SetDocumentNil sets the value for Document to be an explicit nil
+func (o *SessionOptions) SetDocumentNil() {
+	o.Document.Set(nil)
 }
 
-// GetRetain returns the Retain field value if set, zero value otherwise (both if not set or set to explicit null).
-func (o *SessionOptions) GetRetain() string {
-	if o == nil || IsNil(o.Retain.Get()) {
-		var ret string
+// UnsetDocument ensures that no value is present for Document, not even an explicit nil
+func (o *SessionOptions) UnsetDocument() {
+	o.Document.Unset()
+}
+
+// GetThoughts returns the Thoughts field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *SessionOptions) GetThoughts() bool {
+	if o == nil || IsNil(o.Thoughts.Get()) {
+		var ret bool
 		return ret
 	}
-	return *o.Retain.Get()
+	return *o.Thoughts.Get()
 }
 
-// GetRetainOk returns a tuple with the Retain field value if set, nil otherwise
+// GetThoughtsOk returns a tuple with the Thoughts field value if set, nil otherwise
 // and a boolean to check if the value has been set.
 // NOTE: If the value is an explicit nil, `nil, true` will be returned
-func (o *SessionOptions) GetRetainOk() (*string, bool) {
+func (o *SessionOptions) GetThoughtsOk() (*bool, bool) {
 	if o == nil {
 		return nil, false
 	}
-	return o.Retain.Get(), o.Retain.IsSet()
+	return o.Thoughts.Get(), o.Thoughts.IsSet()
 }
 
-// HasRetain returns a boolean if a field has been set.
-func (o *SessionOptions) HasRetain() bool {
-	if o != nil && o.Retain.IsSet() {
+// HasThoughts returns a boolean if a field has been set.
+func (o *SessionOptions) HasThoughts() bool {
+	if o != nil && o.Thoughts.IsSet() {
 		return true
 	}
 
 	return false
 }
 
-// SetRetain gets a reference to the given NullableString and assigns it to the Retain field.
-func (o *SessionOptions) SetRetain(v string) {
-	o.Retain.Set(&v)
+// SetThoughts gets a reference to the given NullableBool and assigns it to the Thoughts field.
+func (o *SessionOptions) SetThoughts(v bool) {
+	o.Thoughts.Set(&v)
 }
-// SetRetainNil sets the value for Retain to be an explicit nil
-func (o *SessionOptions) SetRetainNil() {
-	o.Retain.Set(nil)
+// SetThoughtsNil sets the value for Thoughts to be an explicit nil
+func (o *SessionOptions) SetThoughtsNil() {
+	o.Thoughts.Set(nil)
 }
 
-// UnsetRetain ensures that no value is present for Retain, not even an explicit nil
-func (o *SessionOptions) UnsetRetain() {
-	o.Retain.Unset()
+// UnsetThoughts ensures that no value is present for Thoughts, not even an explicit nil
+func (o *SessionOptions) UnsetThoughts() {
+	o.Thoughts.Unset()
+}
+
+// GetDropSavedTurns returns the DropSavedTurns field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *SessionOptions) GetDropSavedTurns() bool {
+	if o == nil || IsNil(o.DropSavedTurns.Get()) {
+		var ret bool
+		return ret
+	}
+	return *o.DropSavedTurns.Get()
+}
+
+// GetDropSavedTurnsOk returns a tuple with the DropSavedTurns field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+// NOTE: If the value is an explicit nil, `nil, true` will be returned
+func (o *SessionOptions) GetDropSavedTurnsOk() (*bool, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.DropSavedTurns.Get(), o.DropSavedTurns.IsSet()
+}
+
+// HasDropSavedTurns returns a boolean if a field has been set.
+func (o *SessionOptions) HasDropSavedTurns() bool {
+	if o != nil && o.DropSavedTurns.IsSet() {
+		return true
+	}
+
+	return false
+}
+
+// SetDropSavedTurns gets a reference to the given NullableBool and assigns it to the DropSavedTurns field.
+func (o *SessionOptions) SetDropSavedTurns(v bool) {
+	o.DropSavedTurns.Set(&v)
+}
+// SetDropSavedTurnsNil sets the value for DropSavedTurns to be an explicit nil
+func (o *SessionOptions) SetDropSavedTurnsNil() {
+	o.DropSavedTurns.Set(nil)
+}
+
+// UnsetDropSavedTurns ensures that no value is present for DropSavedTurns, not even an explicit nil
+func (o *SessionOptions) UnsetDropSavedTurns() {
+	o.DropSavedTurns.Unset()
+}
+
+// GetIndexToolOutput returns the IndexToolOutput field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *SessionOptions) GetIndexToolOutput() bool {
+	if o == nil || IsNil(o.IndexToolOutput.Get()) {
+		var ret bool
+		return ret
+	}
+	return *o.IndexToolOutput.Get()
+}
+
+// GetIndexToolOutputOk returns a tuple with the IndexToolOutput field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+// NOTE: If the value is an explicit nil, `nil, true` will be returned
+func (o *SessionOptions) GetIndexToolOutputOk() (*bool, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.IndexToolOutput.Get(), o.IndexToolOutput.IsSet()
+}
+
+// HasIndexToolOutput returns a boolean if a field has been set.
+func (o *SessionOptions) HasIndexToolOutput() bool {
+	if o != nil && o.IndexToolOutput.IsSet() {
+		return true
+	}
+
+	return false
+}
+
+// SetIndexToolOutput gets a reference to the given NullableBool and assigns it to the IndexToolOutput field.
+func (o *SessionOptions) SetIndexToolOutput(v bool) {
+	o.IndexToolOutput.Set(&v)
+}
+// SetIndexToolOutputNil sets the value for IndexToolOutput to be an explicit nil
+func (o *SessionOptions) SetIndexToolOutputNil() {
+	o.IndexToolOutput.Set(nil)
+}
+
+// UnsetIndexToolOutput ensures that no value is present for IndexToolOutput, not even an explicit nil
+func (o *SessionOptions) UnsetIndexToolOutput() {
+	o.IndexToolOutput.Unset()
 }
 
 // GetTags returns the Tags field value if set, zero value otherwise (both if not set or set to explicit null).
@@ -377,11 +463,17 @@ func (o SessionOptions) ToMap() (map[string]interface{}, error) {
 	if o.DocumentId.IsSet() {
 		toSerialize["document_id"] = o.DocumentId.Get()
 	}
-	if o.Live.IsSet() {
-		toSerialize["live"] = o.Live.Get()
+	if o.Document.IsSet() {
+		toSerialize["document"] = o.Document.Get()
 	}
-	if o.Retain.IsSet() {
-		toSerialize["retain"] = o.Retain.Get()
+	if o.Thoughts.IsSet() {
+		toSerialize["thoughts"] = o.Thoughts.Get()
+	}
+	if o.DropSavedTurns.IsSet() {
+		toSerialize["drop_saved_turns"] = o.DropSavedTurns.Get()
+	}
+	if o.IndexToolOutput.IsSet() {
+		toSerialize["index_tool_output"] = o.IndexToolOutput.Get()
 	}
 	if o.Tags != nil {
 		toSerialize["tags"] = o.Tags

@@ -236,9 +236,6 @@ import type {
   GetSessionData,
   GetSessionErrors,
   GetSessionResponses,
-  GetSessionTranscriptData,
-  GetSessionTranscriptErrors,
-  GetSessionTranscriptResponses,
   GetStatsSummaryData,
   GetStatsSummaryErrors,
   GetStatsSummaryResponses,
@@ -312,6 +309,9 @@ import type {
   ListSessionsData,
   ListSessionsErrors,
   ListSessionsResponses,
+  ListSessionTurnsData,
+  ListSessionTurnsErrors,
+  ListSessionTurnsResponses,
   ListTagsData,
   ListTagsErrors,
   ListTagsResponses,
@@ -374,6 +374,9 @@ import type {
   SearchPagesData,
   SearchPagesErrors,
   SearchPagesResponses,
+  SearchSessionsData,
+  SearchSessionsErrors,
+  SearchSessionsResponses,
   SetBankAliasPrimaryData,
   SetBankAliasPrimaryErrors,
   SetBankAliasPrimaryResponses,
@@ -413,6 +416,9 @@ import type {
   UpdatePageNodeData,
   UpdatePageNodeErrors,
   UpdatePageNodeResponses,
+  UpdateSessionData,
+  UpdateSessionErrors,
+  UpdateSessionResponses,
   UpdateWebhookData,
   UpdateWebhookErrors,
   UpdateWebhookResponses,
@@ -1620,7 +1626,7 @@ export const listDocumentChunks = <ThrowOnError extends boolean = false>(
  *
  * Safe to retry: each message carries the client's own `id`, and a message already stored is skipped. Messages are stored in the order sent, after the session's earlier ones.
  *
- * With `live` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append (one with no messages only fetches notes). `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
+ * Each message is stored as a turn of the session, numbered by `seq`. With `thoughts` on, each moment worth a check (a request, a plan, a command that changes things, an edit, a failure) queues one reflect in the background. The append never waits for it: its note comes back with a later append (one with no messages only fetches notes). `ack` is the `seq` of the last note this client delivered; the response carries the notes after it.
  */
 export const appendSessionEvents = <ThrowOnError extends boolean = false>(
   options: Options<AppendSessionEventsData, ThrowOnError>
@@ -1652,9 +1658,22 @@ export const listSessions = <ThrowOnError extends boolean = false>(
   });
 
 /**
+ * Search sessions
+ *
+ * The turns of the bank's sessions whose words match `q`, best first (BM25 on the server's text-search backend), each with the words around the match. Read the turns around a hit with `GET .../sessions/{session_id}/turns`. Text search only: no embeddings.
+ */
+export const searchSessions = <ThrowOnError extends boolean = false>(
+  options: Options<SearchSessionsData, ThrowOnError>
+) =>
+  (options.client ?? client).get<SearchSessionsResponses, SearchSessionsErrors, ThrowOnError>({
+    url: "/v1/default/banks/{bank_id}/sessions/search",
+    ...options,
+  });
+
+/**
  * Delete a session
  *
- * Delete the session, with its notes and the turns not saved yet. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.
+ * Delete the session, with its notes and its turns. The document it saved into the bank stays (delete it as a document); memories extracted from it are not touched.
  */
 export const deleteSession = <ThrowOnError extends boolean = false>(
   options: Options<DeleteSessionData, ThrowOnError>
@@ -1678,18 +1697,34 @@ export const getSession = <ThrowOnError extends boolean = false>(
   });
 
 /**
- * Read a session's conversation
+ * Change a session's flags
  *
- * The conversation as the session saves it, newest first: what the user and the agent said, and one line per tool call (the tool and its target, never its output). Read from the session's document plus the lines waiting for the next save.
+ * Turn `document`, `thoughts`, `drop_saved_turns` or `index_tool_output` on or off. The flags left out stay as they are.
  */
-export const getSessionTranscript = <ThrowOnError extends boolean = false>(
-  options: Options<GetSessionTranscriptData, ThrowOnError>
+export const updateSession = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateSessionData, ThrowOnError>
 ) =>
-  (options.client ?? client).get<
-    GetSessionTranscriptResponses,
-    GetSessionTranscriptErrors,
-    ThrowOnError
-  >({ url: "/v1/default/banks/{bank_id}/sessions/{session_id}/transcript", ...options });
+  (options.client ?? client).patch<UpdateSessionResponses, UpdateSessionErrors, ThrowOnError>({
+    url: "/v1/default/banks/{bank_id}/sessions/{session_id}",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+/**
+ * Read a session's turns
+ *
+ * The session's turns in `seq` order, each typed by its role: what the user said, what the assistant said and the tools it called, and each tool's output. Turns a save deleted (`drop_saved_turns`) are not there.
+ */
+export const listSessionTurns = <ThrowOnError extends boolean = false>(
+  options: Options<ListSessionTurnsData, ThrowOnError>
+) =>
+  (options.client ?? client).get<ListSessionTurnsResponses, ListSessionTurnsErrors, ThrowOnError>({
+    url: "/v1/default/banks/{bank_id}/sessions/{session_id}/turns",
+    ...options,
+  });
 
 /**
  * Get document change history

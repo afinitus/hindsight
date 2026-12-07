@@ -35,6 +35,7 @@ class NoteLog(BaseModel):
     text: StrictStr
     trigger: StrictStr = Field(description="What it answered: task, plan, command, edit or failure.")
     moment: Optional[StrictStr] = Field(default='', description="The moment the check judged, in short (never code).")
+    turn_seq: Optional[StrictInt] = None
     gate: Optional[Union[StrictFloat, StrictInt]] = None
     memory_ids: List[StrictStr]
     source: Optional[SessionNoteSource] = None
@@ -42,7 +43,7 @@ class NoteLog(BaseModel):
     created_at: datetime
     handed_at: Optional[datetime] = None
     feedback: Optional[NoteFeedback] = None
-    __properties: ClassVar[List[str]] = ["seq", "number", "text", "trigger", "moment", "gate", "memory_ids", "source", "trace", "created_at", "handed_at", "feedback"]
+    __properties: ClassVar[List[str]] = ["seq", "number", "text", "trigger", "moment", "turn_seq", "gate", "memory_ids", "source", "trace", "created_at", "handed_at", "feedback"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -92,6 +93,11 @@ class NoteLog(BaseModel):
         # override the default output from pydantic by calling `to_dict()` of feedback
         if self.feedback:
             _dict['feedback'] = self.feedback.to_dict()
+        # set to None if turn_seq (nullable) is None
+        # and model_fields_set contains the field
+        if self.turn_seq is None and "turn_seq" in self.model_fields_set:
+            _dict['turn_seq'] = None
+
         # set to None if gate (nullable) is None
         # and model_fields_set contains the field
         if self.gate is None and "gate" in self.model_fields_set:
@@ -134,6 +140,7 @@ class NoteLog(BaseModel):
             "text": obj.get("text"),
             "trigger": obj.get("trigger"),
             "moment": obj.get("moment") if obj.get("moment") is not None else '',
+            "turn_seq": obj.get("turn_seq"),
             "gate": obj.get("gate"),
             "memory_ids": obj.get("memory_ids"),
             "source": SessionNoteSource.from_dict(obj["source"]) if obj.get("source") is not None else None,

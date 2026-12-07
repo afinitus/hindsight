@@ -32,15 +32,18 @@ class SessionDetail(BaseModel):
     """ # noqa: E501
     session_id: StrictStr
     document_id: StrictStr
-    live: StrictBool
-    retain: StrictStr
+    document: StrictBool = Field(description="The conversation is saved into its document.")
+    thoughts: StrictBool = Field(description="Hindsight follows the session and may send thoughts back.")
+    drop_saved_turns: StrictBool = Field(description="Turns are deleted once saved into the document.")
+    index_tool_output: StrictBool = Field(description="Tool outputs are searchable.")
     message_count: StrictInt = Field(description="Messages the client sent.")
     check_count: StrictInt = Field(description="Moments the watcher checked against memory.")
     note_count: StrictInt
     credit_count: StrictInt = Field(description="Notes the agent told the user it used, each counted once: assistant lines carrying `**Thanks to Hindsight thought #<note number>**`.")
     dismissed_count: StrictInt = Field(description="Notes the agent told the user it did not need or found wrong, each counted once: assistant lines carrying `🧠 Hindsight thought #<note number> — ...`.")
-    saved_turns: StrictInt = Field(description="Lines of the conversation saved into its document so far.")
-    unsaved_turns: StrictInt = Field(description="Lines waiting for the next save.")
+    turn_count: StrictInt = Field(description="Turns the session has stored, by `seq`: the last turn's `seq`.")
+    saved_turns: StrictInt = Field(description="Turns saved into its document so far.")
+    unsaved_turns: StrictInt = Field(description="Turns waiting for the next save.")
     acked_note: StrictInt = Field(description="The `seq` of the last note the client delivered.")
     checking: StrictBool
     created_at: datetime
@@ -52,8 +55,8 @@ class SessionDetail(BaseModel):
     notes: List[NoteLog] = Field(description="Oldest first.")
     recent_checks: List[CheckRecord] = Field(description="The latest checks, oldest first.")
     turns_since_save: StrictInt = Field(description="Turns ended since the last save.")
-    save_every_turns: StrictInt = Field(description="The save comes once this many turns have ended (`retain: turns`).")
-    __properties: ClassVar[List[str]] = ["session_id", "document_id", "live", "retain", "message_count", "check_count", "note_count", "credit_count", "dismissed_count", "saved_turns", "unsaved_turns", "acked_note", "checking", "created_at", "last_event_at", "metadata", "request", "files", "checks", "notes", "recent_checks", "turns_since_save", "save_every_turns"]
+    save_every_turns: StrictInt = Field(description="The save comes once this many turns have ended (with `document`).")
+    __properties: ClassVar[List[str]] = ["session_id", "document_id", "document", "thoughts", "drop_saved_turns", "index_tool_output", "message_count", "check_count", "note_count", "credit_count", "dismissed_count", "turn_count", "saved_turns", "unsaved_turns", "acked_note", "checking", "created_at", "last_event_at", "metadata", "request", "files", "checks", "notes", "recent_checks", "turns_since_save", "save_every_turns"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -134,13 +137,16 @@ class SessionDetail(BaseModel):
         _obj = cls.model_validate({
             "session_id": obj.get("session_id"),
             "document_id": obj.get("document_id"),
-            "live": obj.get("live"),
-            "retain": obj.get("retain"),
+            "document": obj.get("document"),
+            "thoughts": obj.get("thoughts"),
+            "drop_saved_turns": obj.get("drop_saved_turns"),
+            "index_tool_output": obj.get("index_tool_output"),
             "message_count": obj.get("message_count"),
             "check_count": obj.get("check_count"),
             "note_count": obj.get("note_count"),
             "credit_count": obj.get("credit_count"),
             "dismissed_count": obj.get("dismissed_count"),
+            "turn_count": obj.get("turn_count"),
             "saved_turns": obj.get("saved_turns"),
             "unsaved_turns": obj.get("unsaved_turns"),
             "acked_note": obj.get("acked_note"),

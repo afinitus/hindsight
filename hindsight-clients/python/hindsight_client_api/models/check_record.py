@@ -32,11 +32,12 @@ class CheckRecord(BaseModel):
     started_at: Optional[datetime] = None
     trigger: StrictStr
     moment: StrictStr = Field(description="The moment in short: the request or command, or the file an edit touched.")
+    turn_seq: Optional[StrictInt] = None
     outcome: StrictStr = Field(description="note, silent, repeat, dropped, error, `skipped: <why>` (taken but not checked), or `not checked: <why>` (set aside before a check: replaced by a newer moment, the request's thoughts used up).")
     gate: Optional[Union[StrictFloat, StrictInt]] = None
     ms: Optional[StrictInt] = None
     note_number: Optional[StrictInt] = None
-    __properties: ClassVar[List[str]] = ["at", "seen_at", "started_at", "trigger", "moment", "outcome", "gate", "ms", "note_number"]
+    __properties: ClassVar[List[str]] = ["at", "seen_at", "started_at", "trigger", "moment", "turn_seq", "outcome", "gate", "ms", "note_number"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -87,6 +88,11 @@ class CheckRecord(BaseModel):
         if self.started_at is None and "started_at" in self.model_fields_set:
             _dict['started_at'] = None
 
+        # set to None if turn_seq (nullable) is None
+        # and model_fields_set contains the field
+        if self.turn_seq is None and "turn_seq" in self.model_fields_set:
+            _dict['turn_seq'] = None
+
         # set to None if gate (nullable) is None
         # and model_fields_set contains the field
         if self.gate is None and "gate" in self.model_fields_set:
@@ -119,6 +125,7 @@ class CheckRecord(BaseModel):
             "started_at": obj.get("started_at"),
             "trigger": obj.get("trigger"),
             "moment": obj.get("moment"),
+            "turn_seq": obj.get("turn_seq"),
             "outcome": obj.get("outcome"),
             "gate": obj.get("gate"),
             "ms": obj.get("ms"),

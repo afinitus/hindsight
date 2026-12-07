@@ -31,6 +31,7 @@ type NoteLog struct {
 	Trigger string `json:"trigger"`
 	// The moment the check judged, in short (never code).
 	Moment *string `json:"moment,omitempty"`
+	TurnSeq NullableInt32 `json:"turn_seq,omitempty"`
 	Gate NullableFloat32 `json:"gate,omitempty"`
 	MemoryIds []string `json:"memory_ids"`
 	Source NullableSessionNoteSource `json:"source,omitempty"`
@@ -195,6 +196,48 @@ func (o *NoteLog) HasMoment() bool {
 // SetMoment gets a reference to the given string and assigns it to the Moment field.
 func (o *NoteLog) SetMoment(v string) {
 	o.Moment = &v
+}
+
+// GetTurnSeq returns the TurnSeq field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *NoteLog) GetTurnSeq() int32 {
+	if o == nil || IsNil(o.TurnSeq.Get()) {
+		var ret int32
+		return ret
+	}
+	return *o.TurnSeq.Get()
+}
+
+// GetTurnSeqOk returns a tuple with the TurnSeq field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+// NOTE: If the value is an explicit nil, `nil, true` will be returned
+func (o *NoteLog) GetTurnSeqOk() (*int32, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.TurnSeq.Get(), o.TurnSeq.IsSet()
+}
+
+// HasTurnSeq returns a boolean if a field has been set.
+func (o *NoteLog) HasTurnSeq() bool {
+	if o != nil && o.TurnSeq.IsSet() {
+		return true
+	}
+
+	return false
+}
+
+// SetTurnSeq gets a reference to the given NullableInt32 and assigns it to the TurnSeq field.
+func (o *NoteLog) SetTurnSeq(v int32) {
+	o.TurnSeq.Set(&v)
+}
+// SetTurnSeqNil sets the value for TurnSeq to be an explicit nil
+func (o *NoteLog) SetTurnSeqNil() {
+	o.TurnSeq.Set(nil)
+}
+
+// UnsetTurnSeq ensures that no value is present for TurnSeq, not even an explicit nil
+func (o *NoteLog) UnsetTurnSeq() {
+	o.TurnSeq.Unset()
 }
 
 // GetGate returns the Gate field value if set, zero value otherwise (both if not set or set to explicit null).
@@ -471,6 +514,9 @@ func (o NoteLog) ToMap() (map[string]interface{}, error) {
 	toSerialize["trigger"] = o.Trigger
 	if !IsNil(o.Moment) {
 		toSerialize["moment"] = o.Moment
+	}
+	if o.TurnSeq.IsSet() {
+		toSerialize["turn_seq"] = o.TurnSeq.Get()
 	}
 	if o.Gate.IsSet() {
 		toSerialize["gate"] = o.Gate.Get()
