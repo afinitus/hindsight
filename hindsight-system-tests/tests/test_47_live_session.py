@@ -5,7 +5,8 @@ appends what happens; the server decides what is worth a check, runs the check i
 keeps the note on the session, hands it back on a later append until the client acknowledges it,
 records what the agent said it did with it, and at the end of the turn saves the conversation into
 the session's document, where extraction finds it like any retained document. (The suite's server
-saves every turn: ``HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS=1``.)
+saves every turn: ``HINDSIGHT_API_SESSION_SAVE_EVERY_TURNS=1``.) The session keeps its turns too:
+they read back by ``seq``, typed by role, and a search of the bank's sessions finds them by their words.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from hindsight_client_api.models import (
     SessionMessage,
     SessionOptions,
     SessionState,
+    SessionUpdateRequest,
 )
 
 from hindsight_system_tests.payloads import extracted, fact, observes
@@ -67,14 +69,14 @@ async def test_a_watched_session_hears_the_decision_once_and_its_turn_is_saved(c
         decided_bank,
         session,
         SessionAppendRequest(
-            session=SessionOptions(live=True, retain="turns"),
+            session=SessionOptions(thoughts=True, document=True),
             messages=[SessionMessage.from_dict({"id": "1", "role": "user", "content": REQUEST})],
         ),
     )
     assert r.notes == [], "the append never waits for the check"
 
     s = await _session_once(client, decided_bank, session, lambda s: s.notes, "note")
-    assert [(n.seq, n.trigger, n.text) for n in s.notes] == [(1, "task", NOTE)]
+    assert [(n.seq, n.trigger, n.text, n.turn_seq) for n in s.notes] == [(1, "task", NOTE, 1)]
     assert s.request == REQUEST and s.checks.get("note") == 1
     assert s.notes[0].handed_at is None and s.notes[0].feedback is None
 
@@ -127,3 +129,23 @@ async def test_a_watched_session_hears_the_decision_once_and_its_turn_is_saved(c
     assert logged.feedback.verdict == "used" and logged.feedback.reason == "I read K as binary."
     # The files the work changed, by name and size only.
     assert [(f.path, f.added, f.removed) for f in s.files] == [("pkg/quantity.py", 3, 1)]
+
+    # The turns read back in order, typed by who said them, the agent's reply as it was sent.
+    turns = await client.sessions.list_session_turns(decided_bank, session)
+    assert [(t.actual_instance.seq, t.actual_instance.role, t.actual_instance.content) for t in turns.items] == [
+        (1, "user", REQUEST),
+        (2, "assistant", reply),
+    ]
+    assert not turns.more
+    later = await client.sessions.list_session_turns(decided_bank, session, from_seq=2)
+    assert [t.actual_instance.seq for t in later.items] == [2]
+
+    # A search of the bank's sessions finds the turn that says it, with the words around the match.
+    found = await client.sessions.search_sessions(decided_bank, q="binary", role="assistant")
+    assert [(h.session_id, h.seq, h.role) for h in found.hits] == [(session, 2, "assistant")]
+    assert "binary" in found.hits[0].snippet and not found.more
+    assert (await client.sessions.search_sessions(decided_bank, q="binary", role="user")).hits == []
+
+    # The watcher can be turned off later; the session goes on being saved.
+    summary = await client.sessions.update_session(decided_bank, session, SessionUpdateRequest(thoughts=False))
+    assert (summary.thoughts, summary.document, summary.turn_count) == (False, True, 2)
