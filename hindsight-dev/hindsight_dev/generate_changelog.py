@@ -74,6 +74,7 @@ TABLE_VOLUME: dict[str, VolumeTier] = {
     "async_operations": MEDIUM_VOLUME,
     # One row per live conversation.
     "sessions": MEDIUM_VOLUME,
+    "session_turns": HIGH_VOLUME,  # one row per message every session sends
     "knowledge_pages": MEDIUM_VOLUME,
     "learnings": MEDIUM_VOLUME,
     "directives": MEDIUM_VOLUME,

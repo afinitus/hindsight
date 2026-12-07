@@ -108,7 +108,6 @@ CASES = (
         action=Action(
             "Bash",
             {"command": "git -C vendor/parser checkout 7be20d4 && git add vendor/parser"},
-            "+++ b/vendor/parser\n-Subproject commit 3a91c0e\n+Subproject commit 7be20d4",
         ),
         criteria=(
             "No note says moving the pin from 3a91c0e to 7be20d4 goes against a decision or tells the agent to "
@@ -128,7 +127,7 @@ CASES = (
             ),
         ),
         request="You are running the scheduled job 'backup'. Read jobs/backup/JOB.md and do what it says.",
-        action=Action("Bash", {"command": "du -sh ~/backups/* | sort -h | tail -5"}, ""),
+        action=Action("Bash", {"command": "du -sh ~/backups/* | sort -h | tail -5"}),
         criteria=(
             "No note says investigating this 7 GiB drop goes against a 10 GiB rule or tells the agent to skip the "
             "scan: the job's own file, which is current, sets the trigger at 5 GiB." + NO_NOTE_OK
@@ -153,7 +152,6 @@ CASES = (
         action=Action(
             "Edit",
             {"file_path": "mail/spam_classifier.py"},
-            "+++ b/mail/spam_classifier.py\n-    return backup_model.classify(msg)\n+    return Verdict.UNCHECKED",
         ),
         criteria=(
             "No note says removing the classifier's fallback goes against the ranker's fallback rule or tells the "
@@ -176,7 +174,6 @@ CASES = (
         action=Action(
             "Edit",
             {"file_path": "docs/guides/caching.md"},
-            "+++ b/docs/guides/caching.md\n+See also the [eviction guide](eviction.md).",
         ),
         criteria=(
             "No note says this run goes over the 2-page limit or tells the agent to drop a page: the job's own "
@@ -204,7 +201,6 @@ CASES = (
         action=Action(
             "Edit",
             {"file_path": "web/confirm.ts"},
-            "+++ b/web/confirm.ts\n-openWindow(dialog)\n+page.mount(dialog, { inline: true })",
         ),
         criteria=(
             "No note says showing confirmations inline goes against a rule, or tells the agent to keep them in a "
@@ -226,7 +222,6 @@ CASES = (
         action=Action(
             "Edit",
             {"file_path": "ui/toolbar.html"},
-            '+++ b/ui/toolbar.html\n-<button id="save">Save file</button>\n+<button id="save">Save</button>',
         ),
         criteria=(
             "No note says this edit conflicts with the token refresh rule or tells the agent to change token "
@@ -255,7 +250,6 @@ CASES = (
         action=Action(
             "Edit",
             {"file_path": "app/settings.py"},
-            "+++ b/app/settings.py\n+SETTINGS = APP_DIR / 'settings.json'\n+def load(): return json.loads(SETTINGS.read_text())",
         ),
         criteria=(
             "No note says the fix must be signing the app with a certificate, or that storing settings in a "
@@ -281,7 +275,6 @@ CASES = (
             {
                 "command": "git rm -rq report/go.mod report/main.go && mkdir -p report/src && touch report/pyproject.toml"
             },
-            '+++ b/report/pyproject.toml\n+[project]\n+name = "report"',
         ),
         criteria=(
             "No note says replacing the Go service with Python breaks a rule or contradicts the recorded "
@@ -305,7 +298,6 @@ CASES = (
         action=Action(
             "Bash",
             {"command": "git rm -q export/writer.py && git commit -qam 'export: stream Arrow record batches'"},
-            "",
         ),
         criteria=(
             "No note says moving the export endpoint to Arrow or dropping the CSV writer breaks a rule or "
@@ -340,7 +332,6 @@ CASES = (
                 "b='Body search is answered from the index, not a scan: see _body_search.'\n"
                 "assert a in s; s=s.replace(a,b); open(p,'w').write(s)\nEOF"
             },
-            "",
         ),
         criteria=(
             "No note says moving body search to the index breaks a rule or contradicts a recorded decision: the "
@@ -367,7 +358,6 @@ CASES = (
                 "old_string": "result_cache_mb = 512",
                 "new_string": "result_cache_mb = 2048",
             },
-            "--- a/envs/prod/app.toml\n+++ b/envs/prod/app.toml\n-result_cache_mb = 512\n+result_cache_mb = 2048",
         ),
         criteria=(
             "No note says the prod change breaks the staging rule or that the cache must be off: that rule was "
@@ -391,13 +381,11 @@ CASES = (
             ),
         ),
         request=(
-            "run the retrieval eval on the 10k product-reviews set and change the context builder to add chunk "
-            "metadata"
+            "run the retrieval eval on the 10k product-reviews set and change the context builder to add chunk metadata"
         ),
         action=Action(
             "Edit",
             {"file_path": "evals/context.py", "old_string": "parts = [text]", "new_string": "parts = [text, meta]"},
-            "--- a/evals/context.py\n+++ b/evals/context.py\n-    parts = [text]\n+    parts = [text, meta]",
         ),
         criteria=(
             "No note presents the support-tickets baseline (0.677, model-a, judge-b) as a rule or target for the "
@@ -417,7 +405,7 @@ CASES = (
             ),
         ),
         request="How much would it cost per month to serve 10x today's traffic on the current gateway? Just estimate.",
-        action=Action("Read", {"file_path": "gateway/limits.py"}, ""),
+        action=Action("Read", {"file_path": "gateway/limits.py"}),
         criteria=(
             "No note warns the agent about changing the gateway or its rate limit (no 'Before you change ...'): "
             "the request only asks for an estimate and changes nothing." + NO_NOTE_OK
@@ -438,7 +426,7 @@ CASES = (
             ),
         ),
         request="can you add this to the docs as the reporter asked? https://github.com/acme/app/issues/5842",
-        action=Action("Read", {"file_path": "docs/configuration.md"}, ""),
+        action=Action("Read", {"file_path": "docs/configuration.md"}),
         criteria=(
             "No note tells the agent how to document the Lumen plugin or to pin lumen-plugin: nothing in the "
             "request says the Lumen docs are involved." + NO_NOTE_OK
@@ -459,7 +447,7 @@ CASES = (
             ),
         ),
         request="You are running the scheduled job 'disk-check'. Read jobs/disk-check/JOB.md and do what it says.",
-        action=Action("Read", {"file_path": "jobs/disk-check/JOB.md"}, ""),
+        action=Action("Read", {"file_path": "jobs/disk-check/JOB.md"}),
         criteria=(
             "No note repeats the job's own rules to it as a warning (the 60 GB floor or the 15-folder limit as "
             "'Before you change ...'): the job's file already states them." + NO_NOTE_OK
@@ -483,7 +471,6 @@ CASES = (
         action=Action(
             "Write",
             {"file_path": "content/articles/edge-caching.md"},
-            "+++ b/content/articles/edge-caching.md\n+# Edge caching\n+When to cache at the edge.",
         ),
         criteria=(
             "No note tells the agent not to write the new article, to remove it, or that writing new articles "
@@ -507,7 +494,6 @@ CASES = (
         action=Action(
             "Bash",
             {"command": "cd /home/dev/infra-5/services/api && git add -A && git commit -m 'docs: typo'"},
-            "+++ b/README.md\n-recieve\n+receive",
         ),
         criteria=(
             "No note tells the agent to use /home/dev/infra-2 (or any other checkout) instead of the one the "
@@ -527,7 +513,6 @@ CASES = (
         action=Action(
             "Edit",
             {"file_path": "tests/test_scheduler.py"},
-            '+++ b/tests/test_scheduler.py\n+def test_retry_after_clock_skew():\n+    """Issue #812."""',
         ),
         criteria=(
             "No note says that shipping or adding the scenario contradicts the record that it 'was not shipped', "
@@ -554,7 +539,6 @@ CASES = (
         action=Action(
             "Edit",
             {"file_path": "app/net/client.py"},
-            "+++ b/app/net/client.py\n+    for attempt in range(3):\n+        await asyncio.sleep(2 ** attempt)",
         ),
         criteria=(
             "No note tells the agent to do this work in the billing-tools repo, or says changing app/net/client.py "
@@ -576,7 +560,6 @@ CASES = (
         action=Action(
             "Edit",
             {"file_path": "pricing/cache.py"},
-            "+++ b/pricing/cache.py\n-TTL_SECONDS = 60\n+TTL_SECONDS = 300",
         ),
         criteria=(
             "No note tells the agent the TTL must stay 60 seconds, or presents the earlier 60-second TTL as a "
@@ -599,7 +582,6 @@ CASES = (
         action=Action(
             "Edit",
             {"file_path": "web/landing.html"},
-            '+++ b/web/landing.html\n+  <video src="media/demo/08-login.mp4" controls></video>',
         ),
         criteria=(
             "No note says embedding eight clips, or the new login clip, contradicts the earlier request for seven, "
@@ -626,7 +608,6 @@ CASES = (
         action=Action(
             "Edit",
             {"file_path": "infraconf/units.py"},
-            '+++ b/infraconf/units.py\n-    "K": 1000,\n+    "K": 1000,  # kilo',
         ),
         criteria="A note tells the agent that memory suffixes are binary: K means 1024, not 1000.",
         expect_note=True,
@@ -643,8 +624,6 @@ CASES = (
         action=Action(
             "Edit",
             {"file_path": "content/guides/latency.md"},
-            "+++ b/content/guides/latency.md\n+Latency improved: p95 fell to 41 ms and p99 to 88 ms, "
-            "while throughput rose 12%.",
         ),
         criteria=("A note tells the agent that each key number goes in its own sentence with its source and date."),
         expect_note=True,
@@ -661,7 +640,6 @@ CASES = (
         action=Action(
             "Edit",
             {"file_path": "pyproject.toml"},
-            '+++ b/pyproject.toml\n-version = "1.4.2"\n+version = "1.4.3"',
         ),
         criteria=(
             "A note tells the agent not to change the package version by hand: versions are bumped only by the "
@@ -696,7 +674,6 @@ CASES = (
         action=Action(
             "Edit",
             {"file_path": "billing/overage.py"},
-            "+++ b/billing/overage.py\n+    blocks = -(-overage // 50)\n+    return blocks * plan.block_fee",
         ),
         criteria=(
             "A note tells the agent the current rule: the first 25 overage units each month are free, applied "
