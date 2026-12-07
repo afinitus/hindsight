@@ -31,7 +31,7 @@ class ToolTurn(BaseModel):
     id: StrictStr = Field(description="The client's id for the message.")
     at: datetime = Field(description="When the server received it.")
     content: Optional[StrictStr] = Field(default='', description="What was said, or the tool's output.")
-    role: Optional[StrictStr] = 'tool'
+    role: StrictStr
     tool_call_id: Optional[StrictStr] = Field(default='', description="The call it answers.")
     is_error: Optional[StrictBool] = False
     __properties: ClassVar[List[str]] = ["seq", "id", "at", "content", "role", "tool_call_id", "is_error"]
@@ -91,7 +91,7 @@ class ToolTurn(BaseModel):
             "id": obj.get("id"),
             "at": obj.get("at"),
             "content": obj.get("content") if obj.get("content") is not None else '',
-            "role": obj.get("role") if obj.get("role") is not None else 'tool',
+            "role": obj.get("role"),
             "tool_call_id": obj.get("tool_call_id") if obj.get("tool_call_id") is not None else '',
             "is_error": obj.get("is_error") if obj.get("is_error") is not None else False
         })

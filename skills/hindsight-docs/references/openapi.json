@@ -11875,9 +11875,11 @@
           },
           "role": {
             "type": "string",
+            "enum": [
+              "assistant"
+            ],
             "const": "assistant",
-            "title": "Role",
-            "default": "assistant"
+            "title": "Role"
           },
           "tool_calls": {
             "items": {
@@ -11891,7 +11893,8 @@
         "required": [
           "seq",
           "id",
-          "at"
+          "at",
+          "role"
         ],
         "title": "AssistantTurn"
       },
@@ -27262,9 +27265,11 @@
           },
           "role": {
             "type": "string",
+            "enum": [
+              "tool"
+            ],
             "const": "tool",
-            "title": "Role",
-            "default": "tool"
+            "title": "Role"
           },
           "tool_call_id": {
             "type": "string",
@@ -27282,7 +27287,8 @@
         "required": [
           "seq",
           "id",
-          "at"
+          "at",
+          "role"
         ],
         "title": "ToolTurn"
       },
@@ -27897,16 +27903,19 @@
           },
           "role": {
             "type": "string",
+            "enum": [
+              "user"
+            ],
             "const": "user",
-            "title": "Role",
-            "default": "user"
+            "title": "Role"
           }
         },
         "type": "object",
         "required": [
           "seq",
           "id",
-          "at"
+          "at",
+          "role"
         ],
         "title": "UserTurn"
       },

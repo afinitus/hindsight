@@ -98,6 +98,41 @@ class SessionTurnsResponseItemsInner(BaseModel):
         error_messages = []
         match = 0
 
+        # use oneOf discriminator to lookup the data type
+        _data_type = json.loads(json_str).get("role")
+        if not _data_type:
+            raise ValueError("Failed to lookup data type from the field `role` in the input.")
+
+        # check if data type is `AssistantTurn`
+        if _data_type == "assistant":
+            instance.actual_instance = AssistantTurn.from_json(json_str)
+            return instance
+
+        # check if data type is `ToolTurn`
+        if _data_type == "tool":
+            instance.actual_instance = ToolTurn.from_json(json_str)
+            return instance
+
+        # check if data type is `UserTurn`
+        if _data_type == "user":
+            instance.actual_instance = UserTurn.from_json(json_str)
+            return instance
+
+        # check if data type is `AssistantTurn`
+        if _data_type == "AssistantTurn":
+            instance.actual_instance = AssistantTurn.from_json(json_str)
+            return instance
+
+        # check if data type is `ToolTurn`
+        if _data_type == "ToolTurn":
+            instance.actual_instance = ToolTurn.from_json(json_str)
+            return instance
+
+        # check if data type is `UserTurn`
+        if _data_type == "UserTurn":
+            instance.actual_instance = UserTurn.from_json(json_str)
+            return instance
+
         # deserialize data into UserTurn
         try:
             instance.actual_instance = UserTurn.from_json(json_str)

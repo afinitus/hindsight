@@ -334,6 +334,9 @@ class SessionUpdateRequest(BaseModel):
     index_tool_output: bool | None = None
 
 
+# Each turn type names its role as a required one-value enum, not a defaulted const: the generated
+# Python client tells the three apart by validating `role`, and it skips a const (every turn matched
+# all three types, and reading turns failed with "multiple matches").
 class _TurnBase(BaseModel):
     seq: int = Field(description="Its position in the session, from 1.")
     id: str = Field(description="The client's id for the message.")
@@ -342,16 +345,16 @@ class _TurnBase(BaseModel):
 
 
 class UserTurn(_TurnBase):
-    role: Literal["user"] = "user"
+    role: Literal["user"] = Field(json_schema_extra={"enum": ["user"]})
 
 
 class AssistantTurn(_TurnBase):
-    role: Literal["assistant"] = "assistant"
+    role: Literal["assistant"] = Field(json_schema_extra={"enum": ["assistant"]})
     tool_calls: list[ToolCall] = Field(default_factory=list)
 
 
 class ToolTurn(_TurnBase):
-    role: Literal["tool"] = "tool"
+    role: Literal["tool"] = Field(json_schema_extra={"enum": ["tool"]})
     tool_call_id: str = Field(default="", description="The call it answers.")
     is_error: bool = False
 

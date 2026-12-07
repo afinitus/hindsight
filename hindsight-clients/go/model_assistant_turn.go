@@ -30,7 +30,7 @@ type AssistantTurn struct {
 	At time.Time `json:"at"`
 	// What was said, or the tool's output.
 	Content *string `json:"content,omitempty"`
-	Role *string `json:"role,omitempty"`
+	Role string `json:"role"`
 	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
 }
 
@@ -40,15 +40,14 @@ type _AssistantTurn AssistantTurn
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewAssistantTurn(seq int32, id string, at time.Time) *AssistantTurn {
+func NewAssistantTurn(seq int32, id string, at time.Time, role string) *AssistantTurn {
 	this := AssistantTurn{}
 	this.Seq = seq
 	this.Id = id
 	this.At = at
 	var content string = ""
 	this.Content = &content
-	var role string = "assistant"
-	this.Role = &role
+	this.Role = role
 	return &this
 }
 
@@ -59,8 +58,6 @@ func NewAssistantTurnWithDefaults() *AssistantTurn {
 	this := AssistantTurn{}
 	var content string = ""
 	this.Content = &content
-	var role string = "assistant"
-	this.Role = &role
 	return &this
 }
 
@@ -168,36 +165,28 @@ func (o *AssistantTurn) SetContent(v string) {
 	o.Content = &v
 }
 
-// GetRole returns the Role field value if set, zero value otherwise.
+// GetRole returns the Role field value
 func (o *AssistantTurn) GetRole() string {
-	if o == nil || IsNil(o.Role) {
+	if o == nil {
 		var ret string
 		return ret
 	}
-	return *o.Role
+
+	return o.Role
 }
 
-// GetRoleOk returns a tuple with the Role field value if set, nil otherwise
+// GetRoleOk returns a tuple with the Role field value
 // and a boolean to check if the value has been set.
 func (o *AssistantTurn) GetRoleOk() (*string, bool) {
-	if o == nil || IsNil(o.Role) {
+	if o == nil {
 		return nil, false
 	}
-	return o.Role, true
+	return &o.Role, true
 }
 
-// HasRole returns a boolean if a field has been set.
-func (o *AssistantTurn) HasRole() bool {
-	if o != nil && !IsNil(o.Role) {
-		return true
-	}
-
-	return false
-}
-
-// SetRole gets a reference to the given string and assigns it to the Role field.
+// SetRole sets field value
 func (o *AssistantTurn) SetRole(v string) {
-	o.Role = &v
+	o.Role = v
 }
 
 // GetToolCalls returns the ToolCalls field value if set, zero value otherwise.
@@ -248,9 +237,7 @@ func (o AssistantTurn) ToMap() (map[string]interface{}, error) {
 	if !IsNil(o.Content) {
 		toSerialize["content"] = o.Content
 	}
-	if !IsNil(o.Role) {
-		toSerialize["role"] = o.Role
-	}
+	toSerialize["role"] = o.Role
 	if !IsNil(o.ToolCalls) {
 		toSerialize["tool_calls"] = o.ToolCalls
 	}
@@ -265,6 +252,7 @@ func (o *AssistantTurn) UnmarshalJSON(data []byte) (err error) {
 		"seq",
 		"id",
 		"at",
+		"role",
 	}
 
 	allProperties := make(map[string]interface{})

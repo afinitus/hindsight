@@ -30,7 +30,7 @@ type UserTurn struct {
 	At time.Time `json:"at"`
 	// What was said, or the tool's output.
 	Content *string `json:"content,omitempty"`
-	Role *string `json:"role,omitempty"`
+	Role string `json:"role"`
 }
 
 type _UserTurn UserTurn
@@ -39,15 +39,14 @@ type _UserTurn UserTurn
 // This constructor will assign default values to properties that have it defined,
 // and makes sure properties required by API are set, but the set of arguments
 // will change when the set of required properties is changed
-func NewUserTurn(seq int32, id string, at time.Time) *UserTurn {
+func NewUserTurn(seq int32, id string, at time.Time, role string) *UserTurn {
 	this := UserTurn{}
 	this.Seq = seq
 	this.Id = id
 	this.At = at
 	var content string = ""
 	this.Content = &content
-	var role string = "user"
-	this.Role = &role
+	this.Role = role
 	return &this
 }
 
@@ -58,8 +57,6 @@ func NewUserTurnWithDefaults() *UserTurn {
 	this := UserTurn{}
 	var content string = ""
 	this.Content = &content
-	var role string = "user"
-	this.Role = &role
 	return &this
 }
 
@@ -167,36 +164,28 @@ func (o *UserTurn) SetContent(v string) {
 	o.Content = &v
 }
 
-// GetRole returns the Role field value if set, zero value otherwise.
+// GetRole returns the Role field value
 func (o *UserTurn) GetRole() string {
-	if o == nil || IsNil(o.Role) {
+	if o == nil {
 		var ret string
 		return ret
 	}
-	return *o.Role
+
+	return o.Role
 }
 
-// GetRoleOk returns a tuple with the Role field value if set, nil otherwise
+// GetRoleOk returns a tuple with the Role field value
 // and a boolean to check if the value has been set.
 func (o *UserTurn) GetRoleOk() (*string, bool) {
-	if o == nil || IsNil(o.Role) {
+	if o == nil {
 		return nil, false
 	}
-	return o.Role, true
+	return &o.Role, true
 }
 
-// HasRole returns a boolean if a field has been set.
-func (o *UserTurn) HasRole() bool {
-	if o != nil && !IsNil(o.Role) {
-		return true
-	}
-
-	return false
-}
-
-// SetRole gets a reference to the given string and assigns it to the Role field.
+// SetRole sets field value
 func (o *UserTurn) SetRole(v string) {
-	o.Role = &v
+	o.Role = v
 }
 
 func (o UserTurn) MarshalJSON() ([]byte, error) {
@@ -215,9 +204,7 @@ func (o UserTurn) ToMap() (map[string]interface{}, error) {
 	if !IsNil(o.Content) {
 		toSerialize["content"] = o.Content
 	}
-	if !IsNil(o.Role) {
-		toSerialize["role"] = o.Role
-	}
+	toSerialize["role"] = o.Role
 	return toSerialize, nil
 }
 
@@ -229,6 +216,7 @@ func (o *UserTurn) UnmarshalJSON(data []byte) (err error) {
 		"seq",
 		"id",
 		"at",
+		"role",
 	}
 
 	allProperties := make(map[string]interface{})

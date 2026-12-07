@@ -31,7 +31,7 @@ class UserTurn(BaseModel):
     id: StrictStr = Field(description="The client's id for the message.")
     at: datetime = Field(description="When the server received it.")
     content: Optional[StrictStr] = Field(default='', description="What was said, or the tool's output.")
-    role: Optional[StrictStr] = 'user'
+    role: StrictStr
     __properties: ClassVar[List[str]] = ["seq", "id", "at", "content", "role"]
 
     model_config = ConfigDict(
@@ -89,7 +89,7 @@ class UserTurn(BaseModel):
             "id": obj.get("id"),
             "at": obj.get("at"),
             "content": obj.get("content") if obj.get("content") is not None else '',
-            "role": obj.get("role") if obj.get("role") is not None else 'user'
+            "role": obj.get("role")
         })
         return _obj
 

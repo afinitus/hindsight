@@ -276,7 +276,10 @@ def test_a_saved_reply_leaves_out_the_lines_about_notes():
     )
 
     def lines(text: str) -> list[str]:
-        return [x.content for x in _saved_lines(AssistantTurn(seq=1, id="a", at=datetime.now(UTC), content=text))]
+        return [
+            x.content
+            for x in _saved_lines(AssistantTurn(role="assistant", seq=1, id="a", at=datetime.now(UTC), content=text))
+        ]
 
     assert lines(reply) == ["Freed 12 GB from the build caches."]
     assert lines("> 🧠 *Hindsight thought #9, already done* — x") == []

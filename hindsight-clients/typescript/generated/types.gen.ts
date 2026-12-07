@@ -55,7 +55,7 @@ export type AssistantTurn = {
   /**
    * Role
    */
-  role?: "assistant";
+  role: "assistant";
   /**
    * Tool Calls
    */
@@ -9526,7 +9526,7 @@ export type ToolTurn = {
   /**
    * Role
    */
-  role?: "tool";
+  role: "tool";
   /**
    * Tool Call Id
    *
@@ -9885,7 +9885,7 @@ export type UserTurn = {
   /**
    * Role
    */
-  role?: "user";
+  role: "user";
 };
 
 /**

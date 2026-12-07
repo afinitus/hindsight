@@ -32,7 +32,7 @@ class AssistantTurn(BaseModel):
     id: StrictStr = Field(description="The client's id for the message.")
     at: datetime = Field(description="When the server received it.")
     content: Optional[StrictStr] = Field(default='', description="What was said, or the tool's output.")
-    role: Optional[StrictStr] = 'assistant'
+    role: StrictStr
     tool_calls: Optional[List[ToolCall]] = None
     __properties: ClassVar[List[str]] = ["seq", "id", "at", "content", "role", "tool_calls"]
 
@@ -98,7 +98,7 @@ class AssistantTurn(BaseModel):
             "id": obj.get("id"),
             "at": obj.get("at"),
             "content": obj.get("content") if obj.get("content") is not None else '',
-            "role": obj.get("role") if obj.get("role") is not None else 'assistant',
+            "role": obj.get("role"),
             "tool_calls": [ToolCall.from_dict(_item) for _item in obj["tool_calls"]] if obj.get("tool_calls") is not None else None
         })
         return _obj

@@ -8267,7 +8267,6 @@ components:
           title: Content
           type: string
         role:
-          default: assistant
           enum:
           - assistant
           title: Role
@@ -8279,6 +8278,7 @@ components:
       required:
       - at
       - id
+      - role
       - seq
       title: AssistantTurn
     AsyncOperationSubmitResponse:
@@ -19348,7 +19348,6 @@ components:
           title: Content
           type: string
         role:
-          default: tool
           enum:
           - tool
           title: Role
@@ -19365,6 +19364,7 @@ components:
       required:
       - at
       - id
+      - role
       - seq
       title: ToolTurn
     TraceMemory:
@@ -19702,7 +19702,6 @@ components:
           title: Content
           type: string
         role:
-          default: user
           enum:
           - user
           title: Role
@@ -19710,6 +19709,7 @@ components:
       required:
       - at
       - id
+      - role
       - seq
       title: UserTurn
     ValidationError:

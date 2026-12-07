@@ -3353,7 +3353,11 @@ async def _seed_session(memory, bank_id: str, session_id: str, document_id: str)
             session_id,
             [
                 AssistantTurn(
-                    seq=3, id="e3", at=datetime(2026, 11, 1, 10, tzinfo=timezone.utc), content="Booked the flight."
+                    role="assistant",
+                    seq=3,
+                    id="e3",
+                    at=datetime(2026, 11, 1, 10, tzinfo=timezone.utc),
+                    content="Booked the flight.",
                 )
             ],
             index_tool_output=True,
