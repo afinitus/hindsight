@@ -23,6 +23,7 @@ from pydantic import TypeAdapter
 
 from ..._text_search import session_turns_indexed_text, text_search_index_name
 from ...config import get_config
+from ...knowledge.store import idf_term_ctes
 from ..db.ops_postgresql import pg_search_vector_expr
 from ..db_utils import acquire_with_retry, as_connection
 from ..schema import fq_table
@@ -35,6 +36,8 @@ _TURN = TypeAdapter(SessionTurn)
 # Words around a hit, as Hatchery's sessions_search shows them (~32 tokens).
 _SNIPPET_WORDS = 32
 _SNIPPET_CHARS = 240
+# The most matches native search ranks, newest first (see PostgresTurnStore.search).
+RANK_POOL = 2000
 
 
 @dataclass
@@ -180,26 +183,50 @@ class PostgresTurnStore(TurnStore):
         async with acquire_with_retry(backend) as conn:
             backend_type = conn.backend_type
             dialect = create_sql_dialect(backend_type)
-            args: list[Any] = [
-                bank_id,
-                dialect.prepare_bm25_text(
-                    tokens,
-                    search.query,
-                    text_search_extension=config.text_search_extension,
+            args: list[Any] = [bank_id]
+            ctes: list[str] = []
+            if backend_type != "oracle" and config.text_search_extension == "native":
+                # Native ranks by BM25's IDF, as the knowledge passages do (knowledge/store.py,
+                # idf_term_ctes): each matching word counts by its rarity in the bank, and a word much
+                # commoner than the query's rarest is left out. ts_rank_cd alone has no IDF: on a live
+                # bank (312k turns) "sankey labels" ranked turns holding only "labels" first, and the
+                # ones about sankey never surfaced. ts_rank_cd only breaks ties. N is the bank's turns
+                # by the sessions' last seq: a count of the turns themselves grows with the bank.
+                args.append(search.query)
+                ctes = idf_term_ctes(
+                    table=fq_table("session_turns"),
+                    bank_param="$1",
+                    query_param=f"${len(args)}",
+                    n_sql=f"SELECT coalesce(sum(last_seq), 0)::float8 FROM {fq_table('sessions')} WHERE bank_id = $1",
+                )
+                order_by = (
+                    "(SELECT coalesce(sum(w.idf), 0) FROM terms w "
+                    "WHERE t.search_vector @@ to_tsquery('simple', quote_literal(w.w))) DESC, "
+                    "ts_rank_cd(t.search_vector, (SELECT q FROM tq)) DESC, t.created_at DESC, t.session_id, t.seq DESC"
+                )
+                # No word rare enough leaves tq.q NULL, and `@@ NULL` matches nothing.
+                match_filter = "AND t.search_vector @@ (SELECT q FROM tq)"
+            else:
+                args.append(
+                    dialect.prepare_bm25_text(
+                        tokens,
+                        search.query,
+                        text_search_extension=config.text_search_extension,
+                        max_query_terms=config.bm25_max_query_terms,
+                    )
+                )
+                bm25 = page_bm25_arm(
+                    config.text_search_extension,
+                    table_alias="t",
+                    text_param=f"${len(args)}",
+                    pg_search_function_schema=config.text_search_extension_pg_search_function_schema,
+                    pg_search_tokenizer=config.text_search_extension_pg_search_tokenizer,
                     max_query_terms=config.bm25_max_query_terms,
-                ),
-            ]
-            bm25 = page_bm25_arm(
-                config.text_search_extension,
-                table_alias="t",
-                text_param="$2",
-                pg_search_function_schema=config.text_search_extension_pg_search_function_schema,
-                pg_search_tokenizer=config.text_search_extension_pg_search_tokenizer,
-                max_query_terms=config.bm25_max_query_terms,
-                backend_type=backend_type,
-                table="session_turns",
-                index_name=fq_table(text_search_index_name("session_turns")),
-            )
+                    backend_type=backend_type,
+                    table="session_turns",
+                    index_name=fq_table(text_search_index_name("session_turns")),
+                )
+                order_by, match_filter = bm25.order_by, bm25.match_filter
             where = ""
             if search.session_ids:
                 args.append(search.session_ids)
@@ -225,16 +252,42 @@ class PostgresTurnStore(TurnStore):
                     f'\'MaxWords={_SNIPPET_WORDS}, MinWords={_SNIPPET_WORDS // 2}, StartSel="", StopSel=""\')'
                 )
             args.append(search.limit + 1)
-            # Ranked, not raw: each backend's BM25 operator has its own scale (ts_rank_cd, a negated
-            # distance, paradedb.score); the rank does not, as in the page search.
+            # Two steps: the page's keys, best first, then the snippet for those rows only. ts_headline
+            # in the ranking query ran on every match before the LIMIT. The score is the rank, not the
+            # raw one: each backend's BM25 has its own scale (an IDF sum, a negated distance,
+            # paradedb.score), as in the page search.
+            source = f"{fq_table('session_turns')} t WHERE t.bank_id = $1{where} {match_filter}"
+            if ctes:
+                # Native: rank only the newest RANK_POOL matches. Ranking reads each match's stored
+                # tsvector from TOAST: a common word matched ~190k of a bank's 850k turns, and ranking
+                # them all took 15-19 s; ranking a pool of 2,000 took 29 ms warm, 280 ms cold. The pool
+                # reads only heap columns (no search_vector), newest first: GIN hands matches back in
+                # storage order, oldest first, and a cut there would miss the recent turns. Filters
+                # stay fast as they drop rows before ranking. The other backends rank in their own
+                # BM25 index, with the LIMIT, and need no pool.
+                ctes.append(
+                    f"""pool AS (
+                        SELECT t.session_id, t.seq FROM {source}
+                        ORDER BY t.created_at DESC LIMIT {RANK_POOL})"""
+                )
+                source = (
+                    f"pool p JOIN {fq_table('session_turns')} t "
+                    "ON t.bank_id = $1 AND t.session_id = p.session_id AND t.seq = p.seq"
+                )
+            ctes.append(
+                f"""page AS (
+                    SELECT t.session_id, t.seq, ROW_NUMBER() OVER (ORDER BY {order_by}) AS rnk
+                    FROM {source}
+                    ORDER BY {order_by}
+                    LIMIT ${len(args)})"""
+            )
             rows = await conn.fetch(
                 f"""
-                SELECT t.session_id, t.seq, t.role, t.created_at, {snippet} AS snippet,
-                       1.0 / (60 + ROW_NUMBER() OVER (ORDER BY {bm25.order_by})) AS score
-                FROM {fq_table("session_turns")} t
-                WHERE t.bank_id = $1{where} {bm25.match_filter}
-                ORDER BY {bm25.order_by}
-                LIMIT ${len(args)}
+                WITH {", ".join(ctes)}
+                SELECT t.session_id, t.seq, t.role, t.created_at, {snippet} AS snippet, 1.0 / (60 + p.rnk) AS score
+                FROM page p
+                JOIN {fq_table("session_turns")} t ON t.bank_id = $1 AND t.session_id = p.session_id AND t.seq = p.seq
+                ORDER BY p.rnk
                 """,
                 *args,
             )

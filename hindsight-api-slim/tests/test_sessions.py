@@ -1478,7 +1478,7 @@ async def test_mcp_session_tools_list_search_and_read_within_hatchery_limits(mem
 
     listed = await call("sessions_list", limit=500)
     assert [x["session_id"] for x in listed["sessions"]] == ["s1"] and listed["next_cursor"] is None
-    found = await call("sessions_search", query="deploy slow", role="assistant")
+    found = await call("sessions_search", query="deploy warmup", role="assistant")
     assert [(h["session_id"], h["seq"]) for h in found["hits"]] == [("s1", 3)]
     read = await call("sessions_read", session_id="s1", limit=500)
     assert [t["seq"] for t in read["turns"]] == [1, 2, 3] and not read["more"] and read["truncated"]
@@ -1520,3 +1520,46 @@ async def test_the_native_turn_index_is_bank_scoped_with_no_pending_list(memory)
             "AND schemaname = current_schema()"
         )
     assert "USING gin (bank_id, search_vector)" in indexdef and "fastupdate=off" in indexdef
+
+
+async def test_a_rare_word_ranks_above_a_common_one(memory, request_context):
+    """Native search weights words by rarity (BM25 IDF): a turn with the rare word of the query beats
+    turns that say only its common word, however often. ts_rank_cd alone ranked the common word first."""
+    from hindsight_api.config import get_config
+
+    if get_config().text_search_extension != "native":
+        pytest.skip("the native ranking only")
+    bank, s = _bank(), memory.sessions
+    common = [{"id": str(i), "role": "assistant", "text": "labels labels labels on every chart"} for i in range(30)]
+    await s.append(bank, "busy", _req(*common), request_context=request_context)
+    await s.append(
+        bank, "rare", _req({"id": "1", "role": "user", "text": "the sankey chart"}), request_context=request_context
+    )
+    found = await s.search(bank, TurnSearch(query="sankey labels", limit=3), request_context=request_context)
+    assert [(h.session_id, h.seq) for h in found.hits] == [("rare", 1)]
+    assert found.hits[0].snippet == "the sankey chart" and not found.more
+    # The common word alone still finds its turns.
+    only_common = await s.search(bank, TurnSearch(query="labels", limit=3), request_context=request_context)
+    assert len(only_common.hits) == 3 and only_common.more
+
+
+async def test_native_search_ranks_the_newest_matches_only(memory, request_context, monkeypatch):
+    """Ranking reads each match's vector, so native search ranks a pool of the newest RANK_POOL
+    matches (850k turns: 15-19 s for a common word, 29 ms with a pool of 2,000). Newest, not the
+    index's storage order, which hands back the oldest first."""
+    from hindsight_api.config import get_config
+    from hindsight_api.engine.sessions import turns as T
+
+    if get_config().text_search_extension != "native":
+        pytest.skip("the native ranking only")
+    monkeypatch.setattr(T, "RANK_POOL", 3)
+    bank, s = _bank(), memory.sessions
+    for i in range(1, 7):
+        await s.append(
+            bank,
+            "s1",
+            _req({"id": str(i), "role": "user", "text": f"deploy step {i}"}),
+            request_context=request_context,
+        )
+    found = await s.search(bank, TurnSearch(query="deploy", limit=10), request_context=request_context)
+    assert [h.seq for h in found.hits] == [6, 5, 4] and not found.more
