@@ -93,7 +93,10 @@ async def test_real_model_keeps_an_older_repeat_out_of_the_earlier_states() -> N
         same: "The team standup is at 9:30 every weekday.",
         different: "The user's favorite framework is Svelte.",
     }
-    pool = [MemoryFact(id=oid, text=t, fact_type="observation", mentioned_at=now) for oid, t in observations.items()]
+    pool = [
+        MemoryFact(id=oid, text=t, fact_type="observation", mentioned_at=now.isoformat())
+        for oid, t in observations.items()
+    ]
     stated = now - timedelta(days=30)
     repeat = {"id": uuid.uuid4(), "text": "The team's standup happens at 9:30 each weekday.", "mentioned_at": stated}
     older = {"id": uuid.uuid4(), "text": "The user's favorite framework is React.", "mentioned_at": stated}
