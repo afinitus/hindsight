@@ -2923,7 +2923,6 @@
     "memoriesCount": "{count, plural, one {# souvenir} other {# souvenirs}}"
   },
   "sessionsView": {
-    "title": "Sessions",
     "description": "Les conversations en direct que les agents envoient dans cette banque, et ce que Hindsight leur a dit en chemin.",
     "searchPlaceholder": "Rechercher ce qui a été dit, un ID de session ou une pensée (#123)",
     "sessionCount": "{count, plural, one {# session} other {# sessions}}",

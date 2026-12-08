@@ -2923,7 +2923,6 @@
     "memoriesCount": "기억 {count}개"
   },
   "sessionsView": {
-    "title": "세션",
     "description": "에이전트가 이 뱅크로 실시간 전송하는 대화와, 그 과정에서 Hindsight가 전한 내용입니다.",
     "searchPlaceholder": "한 말, 세션 ID 또는 생각(#123) 검색",
     "sessionCount": "{count, plural, other {세션 #개}}",

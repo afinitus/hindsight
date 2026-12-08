@@ -2923,7 +2923,6 @@
     "memoriesCount": "{count}件の記憶"
   },
   "sessionsView": {
-    "title": "セッション",
     "description": "エージェントがこのバンクにライブで送る会話と、その途中で Hindsight が伝えた内容です。",
     "searchPlaceholder": "発言、セッションID、または考え（#123）を検索",
     "sessionCount": "{count, plural, other {# 件のセッション}}",

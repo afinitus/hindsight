@@ -2923,7 +2923,6 @@
     "memoriesCount": "{count} 条记忆"
   },
   "sessionsView": {
-    "title": "会话",
     "description": "智能体实时写入此记忆库的对话,以及 Hindsight 在过程中告诉它们的内容。",
     "searchPlaceholder": "搜索说过的话、会话 ID 或想法 (#123)",
     "sessionCount": "{count, plural, other {# 个会话}}",

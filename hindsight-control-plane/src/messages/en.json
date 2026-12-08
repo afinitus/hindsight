@@ -2923,7 +2923,6 @@
     "memoriesCount": "{count, plural, one {# memory} other {# memories}}"
   },
   "sessionsView": {
-    "title": "Sessions",
     "description": "Live conversations agents stream into this bank, and what Hindsight told them along the way.",
     "searchPlaceholder": "Search what was said, a session id, or a thought (#123)",
     "sessionCount": "{count, plural, one {# session} other {# sessions}}",

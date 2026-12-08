@@ -196,12 +196,7 @@ function SessionsList({ onOpenSession }: { onOpenSession: (id: string, seq?: num
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-3xl font-bold mb-2 text-foreground">{t("title")}</h1>
-          <p className="text-muted-foreground max-w-2xl">{t("description")}</p>
-        </div>
-      </div>
+      <p className="mb-4 text-sm text-muted-foreground max-w-2xl">{t("description")}</p>
 
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <div className="relative w-full sm:w-96">

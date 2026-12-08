@@ -78,11 +78,11 @@ type NavItem =
   | "reflect"
   | "data"
   | "documents"
-  | "sessions"
   | "entities"
   | "pages"
   | "profile";
 type DataSubTab = "world" | "experience" | "observations";
+type DocumentsTab = "documents" | "sessions";
 type PagesTab = "pages" | "models" | "tree";
 type BankConfigTab =
   | "general"
@@ -114,7 +114,14 @@ export default function BankPage() {
 
   // "knowledge" / knowledgeTab are the tab's old names, still in bookmarked links.
   const rawView = searchParams.get("view") || "home";
-  const view = (rawView === "knowledge" ? "pages" : rawView) as NavItem;
+  // "sessions" was its own sidebar item before it became a tab of Documents.
+  const view = (
+    rawView === "knowledge" ? "pages" : rawView === "sessions" ? "documents" : rawView
+  ) as NavItem;
+  const documentsTab: DocumentsTab =
+    rawView === "sessions" || searchParams.get("documentsTab") === "sessions"
+      ? "sessions"
+      : "documents";
   // Memories reopens on the sub-tab the user last picked, not always World —
   // unless the URL names one, so a shared link still wins. `undefined` until
   // storage has been read after mount (it can't be read during server render),
@@ -212,11 +219,26 @@ export default function BankPage() {
       bankRoute(
         bankId,
         sessionId
-          ? `?view=sessions&session=${encodeURIComponent(sessionId)}${at}`
-          : "?view=sessions"
+          ? `?view=documents&documentsTab=sessions&session=${encodeURIComponent(sessionId)}${at}`
+          : "?view=documents&documentsTab=sessions"
       )
     );
   };
+
+  const handleDocumentsTabChange = (tab: DocumentsTab) => {
+    if (!bankId) return;
+    router.push(bankRoute(bankId, `?view=documents&documentsTab=${tab}`));
+  };
+  const documentsTabs = (
+    <UnderlineTabs
+      value={documentsTab}
+      onChange={handleDocumentsTabChange}
+      tabs={[
+        { id: "documents", label: t("documents") },
+        { id: "sessions", label: t("sidebar.sessions") },
+      ]}
+    />
+  );
 
   const handleDataSubTabChange = (newSubTab: DataSubTab) => {
     if (!bankId) return;
@@ -692,24 +714,26 @@ export default function BankPage() {
                 </div>
               )}
 
-              {/* Documents Tab — DocumentsView renders its own title row so the
-                Export/Import Actions menu can sit beside the heading. */}
-              {view === "documents" && (
-                <div>
-                  <DocumentsView />
-                </div>
-              )}
-
-              {/* Sessions Tab — live conversations a client streams into the bank.
-                  Keyed by bank so a bank switch drops the open session's state. */}
-              {view === "sessions" && (
-                <SessionsView
-                  key={bankId ?? "no-bank"}
-                  sessionId={sessionParam}
-                  focusSeq={seqParam}
-                  onOpenSession={handleOpenSession}
-                />
-              )}
+              {/* Documents Tab — Documents | Sessions. DocumentsView renders its own
+                title row so the Export/Import Actions menu can sit beside the heading;
+                the tabs go under it. Sessions used to be its own sidebar item. */}
+              {view === "documents" &&
+                (documentsTab === "documents" ? (
+                  <DocumentsView tabs={documentsTabs} />
+                ) : (
+                  <div>
+                    <h1 className="text-3xl font-bold mb-2 text-foreground">{t("documents")}</h1>
+                    <p className="text-muted-foreground mb-6">{t("documentsDescription")}</p>
+                    {documentsTabs}
+                    {/* Keyed by bank so a bank switch drops the open session's state. */}
+                    <SessionsView
+                      key={bankId ?? "no-bank"}
+                      sessionId={sessionParam}
+                      focusSeq={seqParam}
+                      onOpenSession={handleOpenSession}
+                    />
+                  </div>
+                ))}
 
               {/* Entities Tab */}
               {view === "entities" && (

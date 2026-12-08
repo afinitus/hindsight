@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, type ReactNode } from "react";
 import { useTranslations, useLocale } from "next-intl";
 import { toast } from "sonner";
 import { client, DocumentTimeField } from "@/lib/api";
@@ -633,7 +633,8 @@ function ChunkRow({ chunk, bankId }: { chunk: any; bankId: string }) {
   );
 }
 
-export function DocumentsView() {
+/** `tabs`: the Documents | Sessions row, shown under the header with its Actions menu. */
+export function DocumentsView({ tabs }: { tabs?: ReactNode }) {
   const t = useTranslations("documentsView");
   const tCommon = useTranslations("common");
   const tBank = useTranslations("bank");
@@ -1308,6 +1309,7 @@ export function DocumentsView() {
           </DropdownMenu>
         )}
       </div>
+      {tabs}
 
       {/* Export dialog: offers opt-in inclusion of derived/bank-level knowledge. */}
       <Dialog open={exportDialogOpen} onOpenChange={setExportDialogOpen}>

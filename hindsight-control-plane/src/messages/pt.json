@@ -2923,7 +2923,6 @@
     "memoriesCount": "{count, plural, one {# memória} other {# memórias}}"
   },
   "sessionsView": {
-    "title": "Sessões",
     "description": "Conversas ao vivo que os agentes enviam para este banco, e o que o Hindsight lhes disse pelo caminho.",
     "searchPlaceholder": "Pesquisar o que foi dito, um ID de sessão ou um pensamento (#123)",
     "sessionCount": "{count, plural, one {# sessão} other {# sessões}}",
