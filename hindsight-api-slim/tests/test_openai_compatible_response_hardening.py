@@ -662,3 +662,34 @@ async def test_content_filter_is_a_content_policy_refusal_and_not_retried():
             )
 
     assert create.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_a_reply_that_echoes_the_schema_is_drawn_again():
+    """Valid JSON of the wrong shape (gemma sending back the schema it was given) gets another
+    draw, like JSON that does not parse; with no retries left it still raises."""
+    echo = json.dumps({"description": "A reply.", "type": "object", "properties": {"ok": {"type": "boolean"}}})
+    llm = _llm()
+    create = AsyncMock(side_effect=[_response(content=echo), _response()])
+    llm._client.chat.completions.create = create
+    with (
+        patch("hindsight_api.engine.providers.openai_compatible_llm.get_metrics_collector"),
+        patch("hindsight_api.engine.providers.openai_compatible_llm.asyncio.sleep", AsyncMock()),
+    ):
+        result = (
+            await llm.call(
+                messages=[{"role": "user", "content": "Return whether this worked."}],
+                response_format=SimpleJsonResponse,
+                max_retries=1,
+            )
+        ).content
+        assert result.ok is True
+        assert create.await_count == 2
+
+        create.side_effect = [_response(content=echo)]
+        with pytest.raises(ValueError):
+            await llm.call(
+                messages=[{"role": "user", "content": "Return whether this worked."}],
+                response_format=SimpleJsonResponse,
+                max_retries=0,
+            )

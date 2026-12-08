@@ -34,6 +34,7 @@ from urllib.parse import parse_qs, urlparse, urlunparse
 
 import aiohttp
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI, LengthFinishReasonError, Timeout
+from pydantic import ValidationError
 
 from hindsight_api.config import get_config
 from hindsight_api.engine.aiohttp_session import LoopLocalSession, UpstreamHTTPError, raise_for_status
@@ -1519,7 +1520,22 @@ class OpenAICompatibleLLM(LLMInterface):
                     if skip_validation:
                         result = json_data
                     else:
-                        result = validate_reply(response_format, json_data)
+                        try:
+                            result = validate_reply(response_format, json_data)
+                        except ValidationError as val_err:
+                            # JSON of the wrong shape is retried like JSON that does not parse: gemma
+                            # now and then sends back the schema it was given instead of filling it in
+                            # (``{"description": ..., "type": "object", "properties": ...}``), and the
+                            # next draw fills it. Before, the error went straight to the caller.
+                            if attempt >= max_retries:
+                                raise
+                            logger.warning(
+                                f"Reply does not match {response_format.__name__} "
+                                f"(attempt {attempt + 1}/{max_retries + 1}), retrying: {str(json_data)[:200]!r}"
+                            )
+                            await asyncio.sleep(min(initial_backoff * (2**attempt), max_backoff))
+                            last_exception = val_err
+                            continue
                 else:
                     async with attempt_context() if attempt_context is not None else nullcontext():
                         set_stage(f"llm.{self.provider}.{scope}.attempt={attempt + 1}/{max_retries + 1}")
