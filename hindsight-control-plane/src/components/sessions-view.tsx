@@ -472,16 +472,19 @@ function SearchResults({
   );
 }
 
-function HitRow({
+/** One search hit; `inSession` leaves the session id out (the search inside one session). */
+export function HitRow({
   hit,
   query,
   locale,
   onOpen,
+  inSession = false,
 }: {
   hit: SessionSearchHit;
   query: string;
   locale: string;
   onOpen: (id: string, seq?: number) => void;
+  inSession?: boolean;
 }) {
   const t = useTranslations("sessionsView");
   const role =
@@ -505,7 +508,7 @@ function HitRow({
         >
           {role}
         </span>
-        <span className="min-w-0 truncate font-mono">{hit.session_id}</span>
+        {!inSession && <span className="min-w-0 truncate font-mono">{hit.session_id}</span>}
         <span>#{hit.seq}</span>
         <span title={new Date(hit.at).toLocaleString(locale)}>{relativeTime(hit.at, locale)}</span>
       </div>

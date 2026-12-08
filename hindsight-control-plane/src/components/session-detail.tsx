@@ -13,6 +13,7 @@ import {
   Lightbulb,
   Minus,
   Repeat,
+  Search,
   SkipForward,
   Wrench,
 } from "lucide-react";
@@ -22,6 +23,7 @@ import {
   type SessionDetail as Session,
   type SessionFlags,
   type SessionNoteLog,
+  type SessionSearchResponse,
   type SessionTurn,
 } from "@/lib/api";
 import { useBank } from "@/lib/bank-context";
@@ -69,7 +71,8 @@ import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { useRouter } from "next/navigation";
 import { bankRoute } from "@/lib/bank-url";
 import { cn } from "@/lib/utils";
-import { SessionStatusDot, sessionHarness } from "./sessions-view";
+import { HitRow, SessionStatusDot, sessionHarness } from "./sessions-view";
+import { Input } from "@/components/ui/input";
 
 // The detail is one GET (summary, notes, the latest checks); turns are read by seq, and a
 // re-read only asks for the turns that arrived since. It replaced a page that downloaded the
@@ -86,7 +89,8 @@ const GATE_BAR = 0.5;
 const OUTPUT_CAP = 2000;
 
 type Translate = ReturnType<typeof useTranslations<"sessionsView">>;
-type PageTab = "conversation" | "thoughts" | "settings";
+// One tab per feature: the session's own trace, what Hindsight did alongside it, its settings.
+type PageTab = "trace" | "thoughts" | "settings";
 
 const TRIGGERS = new Set(["task", "plan", "command", "edit", "failure"]);
 const OUTCOMES = new Set(["note", "silent", "dropped", "repeat", "skipped", "error"]);
@@ -181,7 +185,10 @@ export function SessionDetail({
     currentBank &&
     router.push(bankRoute(currentBank, `?view=documents&document=${encodeURIComponent(id)}`));
   const [opened, setOpened] = useState<Opened | null>(null);
-  const [tab, setTab] = useState<PageTab>("conversation");
+  const [tab, setTab] = useState<PageTab>("trace");
+  // The turn to open the page around and mark: the search hit the page was opened at, then the
+  // last hit picked in the trace's own search.
+  const [focus, setFocus] = useState<number | null>(focusSeq);
   const [turns, setTurns] = useState<SessionTurn[]>([]);
   const [range, setRange] = useState<LoadedRange | null>(null);
   const [turnsError, setTurnsError] = useState<string | null>(null);
@@ -222,7 +229,7 @@ export function SessionDetail({
     const count = detail.turn_count;
     let from: number;
     let to: number;
-    if (!r) ({ from, to } = firstRange(count, PAGE_SIZE, focusSeq));
+    if (!r) ({ from, to } = firstRange(count, PAGE_SIZE, focus));
     else if (r.end && count > r.hi) {
       from = r.hi + 1;
       to = Math.min(count, r.hi + PAGE_SIZE);
@@ -248,7 +255,7 @@ export function SessionDetail({
     } catch (e) {
       if (req === requestRef.current) setTurnsError(errorText(e));
     }
-  }, [currentBank, sessionId, focusSeq]);
+  }, [currentBank, sessionId, focus]);
 
   const loadMore = async (dir: "older" | "newer") => {
     const r = rangeRef.current;
@@ -320,17 +327,30 @@ export function SessionDetail({
   // wide layouts both render it, so the visible copy is the one to scroll to.
   const scrolledRef = useRef(false);
   useEffect(() => {
-    if (focusSeq === null || scrolledRef.current || tab !== "conversation") return;
-    const el = [...document.querySelectorAll<HTMLElement>(`[data-seq="${focusSeq}"]`)].find(
+    if (focus === null || scrolledRef.current || tab !== "trace") return;
+    const el = [...document.querySelectorAll<HTMLElement>(`[data-seq="${focus}"]`)].find(
       (e) => e.offsetParent !== null
     );
     if (el) {
       el.scrollIntoView({ block: "center" });
       scrolledRef.current = true;
     }
-  }, [focusSeq, turns, tab]);
+  }, [focus, turns, tab]);
+
+  // A hit of the trace's search: scroll to it when it is loaded, else read the page around it.
+  const jumpTo = (seq: number) => {
+    scrolledRef.current = false;
+    const r = rangeRef.current;
+    if (!r || seq < r.lo || seq > r.hi) {
+      updateRange(() => null);
+      setTurns([]);
+    }
+    setFocus(seq);
+  };
 
   const lanes = !!session?.thoughts;
+  // Hindsight's column only on the Thoughts tab: the trace is the conversation alone.
+  const lanesOn = lanes && tab === "thoughts";
   const delivered = useMemo(
     () => (session && lanes ? deliveryRows(turns, session.notes) : new Map<number, number[]>()),
     [session, lanes, turns]
@@ -338,16 +358,15 @@ export function SessionDetail({
   const names = useMemo(() => toolNames(turns), [turns]);
   const timeline = useMemo(() => {
     if (!session || !range) return [];
-    // With thoughts off the page is the conversation alone.
-    const f = lanes ? filters : { checks: false, tools: filters.tools, notesOnly: false };
+    const f = lanesOn ? filters : { checks: false, tools: filters.tools, notesOnly: false };
     return buildTimeline(
       turns,
-      lanes ? (session.recent_checks ?? []) : [],
-      lanes ? session.notes : [],
+      lanesOn ? (session.recent_checks ?? []) : [],
+      lanesOn ? session.notes : [],
       range,
       f
     );
-  }, [session, lanes, turns, range, filters]);
+  }, [session, lanesOn, turns, range, filters]);
 
   const back = (
     <button
@@ -385,6 +404,95 @@ export function SessionDetail({
   // Saves with drop_saved_turns delete the oldest turns: say so where they would be.
   const oldest = turns.length ? turns[turns.length - 1].seq : null;
   const dropped = !!range?.start && session.turn_count > 0 && (oldest === null || oldest > 1);
+
+  // The trace (conversation alone) and, on the Thoughts tab, the same turns with Hindsight's
+  // column beside them: one list, one loader, so switching tabs keeps what is loaded.
+  const timelineSection = (
+    <Section title={lanesOn ? t("timeline") : t("trace")} id="session-timeline">
+      <p className="mb-3 text-xs text-muted-foreground">
+        {lanesOn ? t("timelineHint") : t("traceHint")}
+      </p>
+      <div className="mb-3 flex flex-wrap gap-1.5">
+        {lanesOn && (
+          <FilterChip on={filters.checks} onClick={() => toggle("checks")}>
+            {t("filterChecks")}
+          </FilterChip>
+        )}
+        <FilterChip on={filters.tools} onClick={() => toggle("tools")}>
+          {t("filterTools")}
+        </FilterChip>
+        {lanesOn && (
+          <FilterChip on={filters.notesOnly} onClick={() => toggle("notesOnly")}>
+            {t("filterNotesOnly")}
+          </FilterChip>
+        )}
+      </div>
+
+      {turnsError && (
+        <div className="mb-3 rounded-lg border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
+          {t("turnsError", { message: turnsError })}
+        </div>
+      )}
+
+      {range && !range.end && (
+        <div className="mb-3">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => loadMore("newer")}
+            disabled={!!loadingMore}
+          >
+            {loadingMore === "newer" && <Spinner size="sm" />}
+            {t("loadNewer")}
+          </Button>
+        </div>
+      )}
+
+      {!range ? (
+        <Spinner size="sm" />
+      ) : timeline.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 py-8 text-center">
+          <Lightbulb className="h-6 w-6 text-muted-foreground/60" />
+          <div className="text-sm font-medium">{t("timelineEmpty")}</div>
+          <p className="max-w-md text-xs text-muted-foreground">
+            {session.thoughts ? t("noNotesLive") : t("noNotesOff")}
+          </p>
+        </div>
+      ) : (
+        <Lanes
+          timeline={timeline}
+          delivered={delivered}
+          lanes={lanesOn}
+          names={names}
+          focusSeq={focus}
+          t={t}
+          locale={locale}
+          onOpen={setOpened}
+        />
+      )}
+
+      <div
+        ref={sentinelRef}
+        className="mt-3 flex flex-wrap items-center gap-3 text-xs text-muted-foreground"
+      >
+        {session.turn_count > 0 && (
+          <span>{t("turnsShown", { shown: turns.length, total: session.turn_count })}</span>
+        )}
+        {canLoadOlder && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => loadMore("older")}
+            disabled={!!loadingMore}
+          >
+            {loadingMore === "older" && <Spinner size="sm" />}
+            {t("loadOlder")}
+          </Button>
+        )}
+        {dropped && <span>{t("turnsDropped")}</span>}
+      </div>
+    </Section>
+  );
 
   return (
     <div>
@@ -454,7 +562,7 @@ export function SessionDetail({
 
       <UnderlineTabs
         tabs={[
-          { id: "conversation" as const, label: t("tabConversation") },
+          { id: "trace" as const, label: t("tabTrace") },
           { id: "thoughts" as const, label: t("tabThoughts"), off: !session.thoughts },
           { id: "settings" as const, label: t("tabSettings") },
         ]}
@@ -463,91 +571,11 @@ export function SessionDetail({
         className="mb-4"
       />
 
-      {tab === "conversation" && (
-        <Section title={t("timeline")}>
-          <p className="mb-3 text-xs text-muted-foreground">
-            {lanes ? t("timelineHint") : t("timelineHintOff")}
-          </p>
-          <div className="mb-3 flex flex-wrap gap-1.5">
-            {lanes && (
-              <FilterChip on={filters.checks} onClick={() => toggle("checks")}>
-                {t("filterChecks")}
-              </FilterChip>
-            )}
-            <FilterChip on={filters.tools} onClick={() => toggle("tools")}>
-              {t("filterTools")}
-            </FilterChip>
-            {lanes && (
-              <FilterChip on={filters.notesOnly} onClick={() => toggle("notesOnly")}>
-                {t("filterNotesOnly")}
-              </FilterChip>
-            )}
-          </div>
-
-          {turnsError && (
-            <div className="mb-3 rounded-lg border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
-              {t("turnsError", { message: turnsError })}
-            </div>
-          )}
-
-          {range && !range.end && (
-            <div className="mb-3">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => loadMore("newer")}
-                disabled={!!loadingMore}
-              >
-                {loadingMore === "newer" && <Spinner size="sm" />}
-                {t("loadNewer")}
-              </Button>
-            </div>
-          )}
-
-          {!range ? (
-            <Spinner size="sm" />
-          ) : timeline.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 py-8 text-center">
-              <Lightbulb className="h-6 w-6 text-muted-foreground/60" />
-              <div className="text-sm font-medium">{t("timelineEmpty")}</div>
-              <p className="max-w-md text-xs text-muted-foreground">
-                {session.thoughts ? t("noNotesLive") : t("noNotesOff")}
-              </p>
-            </div>
-          ) : (
-            <Lanes
-              timeline={timeline}
-              delivered={delivered}
-              lanes={lanes}
-              names={names}
-              focusSeq={focusSeq}
-              t={t}
-              locale={locale}
-              onOpen={setOpened}
-            />
-          )}
-
-          <div
-            ref={sentinelRef}
-            className="mt-3 flex flex-wrap items-center gap-3 text-xs text-muted-foreground"
-          >
-            {session.turn_count > 0 && (
-              <span>{t("turnsShown", { shown: turns.length, total: session.turn_count })}</span>
-            )}
-            {canLoadOlder && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => loadMore("older")}
-                disabled={!!loadingMore}
-              >
-                {loadingMore === "older" && <Spinner size="sm" />}
-                {t("loadOlder")}
-              </Button>
-            )}
-            {dropped && <span>{t("turnsDropped")}</span>}
-          </div>
-        </Section>
+      {tab === "trace" && (
+        <div className="space-y-4">
+          <TurnSearch sessionId={sessionId} locale={locale} t={t} onPick={jumpTo} />
+          {timelineSection}
+        </div>
       )}
 
       {tab === "thoughts" &&
@@ -568,7 +596,9 @@ export function SessionDetail({
               t={t}
               locale={locale}
               onOpen={setOpened}
-              onJumpToTimeline={() => setTab("conversation")}
+              onJumpToTimeline={() =>
+                document.getElementById("session-timeline")?.scrollIntoView({ behavior: "smooth" })
+              }
             />
             <div className="grid gap-4 lg:grid-cols-3">
               <Section title={t("request")}>
@@ -643,6 +673,7 @@ export function SessionDetail({
                 )}
               </Section>
             </div>
+            {timelineSection}
           </div>
         ))}
 
@@ -743,6 +774,80 @@ function FlagsPanel({
   );
 }
 
+/** Search inside this session: the bank's session search with this session's id as the filter.
+ *  A hit scrolls the trace to its turn. */
+function TurnSearch({
+  sessionId,
+  locale,
+  t,
+  onPick,
+}: {
+  sessionId: string;
+  locale: string;
+  t: Translate;
+  onPick: (seq: number) => void;
+}) {
+  const { currentBank } = useBank();
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<SessionSearchResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    const q = query.trim();
+    if (!currentBank || !q) {
+      setHits(null);
+      return;
+    }
+    let live = true;
+    const id = window.setTimeout(() => {
+      client.searchSessions(currentBank, q, { sessionIds: [sessionId], limit: 25 }).then(
+        (r) => {
+          if (!live) return;
+          setHits(r);
+          setError(null);
+        },
+        (e) => live && setError(errorText(e))
+      );
+    }, 250);
+    return () => {
+      live = false;
+      window.clearTimeout(id);
+    };
+  }, [currentBank, sessionId, query]);
+  return (
+    <div>
+      <div className="relative w-full sm:w-96">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t("traceSearchPlaceholder")}
+          aria-label={t("traceSearchPlaceholder")}
+          className="pl-8"
+        />
+      </div>
+      {error && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{error}</p>}
+      {hits &&
+        (hits.hits.length === 0 ? (
+          <p className="mt-2 text-xs text-muted-foreground">{t("emptySearch")}</p>
+        ) : (
+          <ul className="mt-2 max-h-80 space-y-1.5 overflow-y-auto pr-1">
+            {hits.hits.map((hit) => (
+              <li key={hit.seq}>
+                <HitRow
+                  hit={hit}
+                  query={query.trim()}
+                  locale={locale}
+                  inSession
+                  onOpen={(_, seq) => seq !== undefined && onPick(seq)}
+                />
+              </li>
+            ))}
+          </ul>
+        ))}
+    </div>
+  );
+}
+
 /** What the client sent with the session (harness, branch, ...), as it was sent. */
 function MetadataPanel({ metadata, t }: { metadata: Record<string, unknown>; t: Translate }) {
   const entries = Object.entries(metadata ?? {});
@@ -775,9 +880,9 @@ function checkKey(check: SessionCheckRecord) {
   return `${check.at}-${check.turn_seq ?? ""}-${check.trigger}-${check.moment}-${check.outcome}`;
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, id, children }: { title: string; id?: string; children: ReactNode }) {
   return (
-    <section className="min-w-0 rounded-xl border border-border/60 bg-card p-4">
+    <section id={id} className="min-w-0 scroll-mt-4 rounded-xl border border-border/60 bg-card p-4">
       <h2 className="mb-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">
         {title}
       </h2>

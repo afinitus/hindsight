@@ -107,6 +107,17 @@ describe("claudeEventsOf", () => {
     expect(result).toEqual({ id: "u2b:0", role: "tool", tool_call_id: "t1", content: "ok" });
   });
 
+  it("sends no turn for a message that is only injected text", () => {
+    const only = "<task-notification>\n<task-id>b1</task-id>\n</task-notification>";
+    expect(claudeEventsOf({ type: "user", uuid: "u3", message: { content: only } }, 0)).toEqual([]);
+    expect(
+      claudeEventsOf(
+        { type: "user", uuid: "u4", message: { content: [{ type: "text", text: `${only}\nhi` }] } },
+        0
+      )
+    ).toEqual([{ id: "u4:0", role: "user", content: "\nhi" }]);
+  });
+
   it("skips meta lines and subagents", () => {
     expect(claudeEventsOf({ type: "user", isMeta: true, message: { content: "x" } }, 0)).toEqual(
       []

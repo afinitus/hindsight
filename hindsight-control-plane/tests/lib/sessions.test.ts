@@ -132,6 +132,11 @@ describe("sessions", () => {
     expect(kinds({ ...all, notesOnly: true })).toEqual(["note"]);
   });
 
+  it("leaves out a user turn with no words", () => {
+    const turns = [turn("  ", 5), turn("fix rounding", 4)];
+    expect(buildTimeline(turns, [], [], range(4, 5, true), all)).toHaveLength(1);
+  });
+
   it("counts each stage of the pipeline from the detail", () => {
     const counts = pipelineCounts({
       message_count: 40,

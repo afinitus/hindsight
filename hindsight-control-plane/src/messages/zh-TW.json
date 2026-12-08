@@ -3070,6 +3070,9 @@
     "contextUnavailable": "無法取得前後的對話。",
     "tabStory": "經過",
     "tabConversation": "對話",
+    "tabTrace": "追蹤",
+    "trace": "追蹤",
+    "traceSearchPlaceholder": "搜尋此會話中說過的話",
     "tabHood": "技術細節",
     "storyHappened": "發生了什麼",
     "storyRemembered": "Hindsight 想起了什麼",
@@ -3108,7 +3111,7 @@
       "skipped": "{reason, select, none {Hindsight 收到了這個時刻，但沒有檢查。} other {Hindsight 收到了這個時刻，但沒有檢查：{reason}。}}",
       "notChecked": "{reason, select, none {Hindsight 在檢查前把它擱置了。} other {Hindsight 把它擱置了：{reason}。}}"
     },
-    "timelineHintOff": "最新在前：使用者和代理說的話，以及每個工具的輸出。",
+    "traceHint": "最新在前：使用者和代理說的話，以及每個工具的輸出。",
     "thoughtsOn": "想法已開啟",
     "thoughtsOff": "想法已關閉",
     "documentOn": "儲存為記憶",

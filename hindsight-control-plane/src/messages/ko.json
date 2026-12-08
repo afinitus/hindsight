@@ -3070,6 +3070,9 @@
     "contextUnavailable": "주변 대화를 볼 수 없습니다.",
     "tabStory": "스토리",
     "tabConversation": "대화",
+    "tabTrace": "트레이스",
+    "trace": "트레이스",
+    "traceSearchPlaceholder": "이 세션에서 한 말 검색",
     "tabHood": "내부 동작",
     "storyHappened": "무슨 일이 있었나",
     "storyRemembered": "Hindsight가 기억해 낸 것",
@@ -3108,7 +3111,7 @@
       "skipped": "{reason, select, none {Hindsight가 이 순간을 받았지만 검사하지 않았습니다.} other {Hindsight가 이 순간을 받았지만 검사하지 않았습니다: {reason}.}}",
       "notChecked": "{reason, select, none {Hindsight가 검사 전에 제외했습니다.} other {Hindsight가 제외했습니다: {reason}.}}"
     },
-    "timelineHintOff": "최신순: 사용자와 에이전트가 한 말, 그리고 각 도구의 출력.",
+    "traceHint": "최신순: 사용자와 에이전트가 한 말, 그리고 각 도구의 출력.",
     "thoughtsOn": "생각 켜짐",
     "thoughtsOff": "생각 꺼짐",
     "documentOn": "메모리로 저장함",

@@ -115,8 +115,13 @@ export const claudeEventsOf: EventsOf = (line, offset) => {
   const base = typeof line.uuid === "string" && line.uuid ? line.uuid : `o${offset}`;
   const out: SessionMessage[] = [];
   const push = (m: Omit<SessionMessage, "id">) => out.push({ id: `${base}:${out.length}`, ...m });
-  const said = (role: "user" | "assistant", text: string) =>
-    push({ role, content: cap(stripInjectedMemory(text), MESSAGE_CAP) });
+  // A message that is only what Hindsight injected (its own thoughts, recalled memory) is empty
+  // once that is stripped: it is not something the user said, so it is not sent at all. It used
+  // to be sent as an empty user turn, thousands of them per long session.
+  const said = (role: "user" | "assistant", text: string) => {
+    const kept = stripInjectedMemory(text);
+    if (kept.trim()) push({ role, content: cap(kept, MESSAGE_CAP) });
+  };
   if (line.type === "assistant" && Array.isArray(content)) {
     for (const b of content as Record<string, unknown>[]) {
       if (b.type === "text" && typeof b.text === "string" && b.text.trim())

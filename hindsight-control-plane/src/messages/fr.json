@@ -3070,6 +3070,9 @@
     "contextUnavailable": "La conversation autour n'est pas disponible.",
     "tabStory": "Histoire",
     "tabConversation": "Conversation",
+    "tabTrace": "Trace",
+    "trace": "Trace",
+    "traceSearchPlaceholder": "Rechercher ce qui a été dit dans cette session",
     "tabHood": "Détails techniques",
     "storyHappened": "Ce qui s'est passé",
     "storyRemembered": "Ce dont Hindsight s'est souvenu",
@@ -3108,7 +3111,7 @@
       "skipped": "{reason, select, none {Hindsight a pris le moment mais ne l'a pas vérifié.} other {Hindsight a pris le moment mais ne l'a pas vérifié : {reason}.}}",
       "notChecked": "{reason, select, none {Hindsight l'a mis de côté avant de vérifier.} other {Hindsight l'a mis de côté : {reason}.}}"
     },
-    "timelineHintOff": "Le plus récent d'abord : ce que l'utilisateur et l'agent ont dit, et la sortie de chaque outil.",
+    "traceHint": "Le plus récent d'abord : ce que l'utilisateur et l'agent ont dit, et la sortie de chaque outil.",
     "thoughtsOn": "Pensées activées",
     "thoughtsOff": "Pensées désactivées",
     "documentOn": "Enregistrée comme souvenirs",

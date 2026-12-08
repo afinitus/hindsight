@@ -3070,6 +3070,9 @@
     "contextUnavailable": "前後の会話は利用できません。",
     "tabStory": "ストーリー",
     "tabConversation": "会話",
+    "tabTrace": "トレース",
+    "trace": "トレース",
+    "traceSearchPlaceholder": "このセッションでの発言を検索",
     "tabHood": "内部の仕組み",
     "storyHappened": "何が起きたか",
     "storyRemembered": "Hindsight が思い出したこと",
@@ -3108,7 +3111,7 @@
       "skipped": "{reason, select, none {Hindsight はこのタイミングを受け取りましたがチェックしませんでした。} other {Hindsight はこのタイミングを受け取りましたがチェックしませんでした：{reason}。}}",
       "notChecked": "{reason, select, none {Hindsight はチェック前に外しました。} other {Hindsight は外しました：{reason}。}}"
     },
-    "timelineHintOff": "新しい順：ユーザーとエージェントの発言、各ツールの出力。",
+    "traceHint": "新しい順：ユーザーとエージェントの発言、各ツールの出力。",
     "thoughtsOn": "考え：オン",
     "thoughtsOff": "考え：オフ",
     "documentOn": "メモリとして保存する",

@@ -135,6 +135,9 @@ export function buildTimeline(
   }
   if (!filters.notesOnly) {
     turns.forEach((turn, i) => {
+      // A user turn with no words was only text Hindsight injected (older plugins sent those):
+      // it would show as an empty bubble.
+      if (turn.role === "user" && !turn.content.trim()) return;
       if (filters.tools || turn.role !== "tool")
         items.push({ kind: "turn", at: turnTimes[i], turn });
     });

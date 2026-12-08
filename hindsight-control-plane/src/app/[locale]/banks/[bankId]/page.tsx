@@ -725,9 +725,17 @@ export default function BankPage() {
                   />
                 ) : (
                   <div>
-                    <h1 className="text-3xl font-bold mb-2 text-foreground">{t("documents")}</h1>
-                    <p className="text-muted-foreground mb-6">{t("documentsDescription")}</p>
-                    {documentsTabs}
+                    {/* An open session is a page of its own: its back link and its own tabs,
+                        not stacked under the Documents title and a second tab row. */}
+                    {!sessionParam && (
+                      <>
+                        <h1 className="text-3xl font-bold mb-2 text-foreground">
+                          {t("documents")}
+                        </h1>
+                        <p className="text-muted-foreground mb-6">{t("documentsDescription")}</p>
+                        {documentsTabs}
+                      </>
+                    )}
                     {/* Keyed by bank so a bank switch drops the open session's state. */}
                     <SessionsView
                       key={bankId ?? "no-bank"}

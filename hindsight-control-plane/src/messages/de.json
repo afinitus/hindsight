@@ -3070,6 +3070,9 @@
     "contextUnavailable": "Die Unterhaltung drumherum ist nicht verfügbar.",
     "tabStory": "Geschichte",
     "tabConversation": "Unterhaltung",
+    "tabTrace": "Verlauf",
+    "trace": "Verlauf",
+    "traceSearchPlaceholder": "In dieser Sitzung Gesagtes suchen",
     "tabHood": "Technische Details",
     "storyHappened": "Was passierte",
     "storyRemembered": "Woran Hindsight sich erinnerte",
@@ -3108,7 +3111,7 @@
       "skipped": "{reason, select, none {Hindsight nahm den Moment an, prüfte ihn aber nicht.} other {Hindsight nahm den Moment an, prüfte ihn aber nicht: {reason}.}}",
       "notChecked": "{reason, select, none {Hindsight legte ihn vor der Prüfung beiseite.} other {Hindsight legte ihn beiseite: {reason}.}}"
     },
-    "timelineHintOff": "Neueste zuerst: was Nutzer und Agent gesagt haben, und die Ausgabe jedes Tools.",
+    "traceHint": "Neueste zuerst: was Nutzer und Agent gesagt haben, und die Ausgabe jedes Tools.",
     "thoughtsOn": "Gedanken an",
     "thoughtsOff": "Gedanken aus",
     "documentOn": "Als Erinnerungen gespeichert",
