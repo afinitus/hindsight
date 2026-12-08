@@ -3123,6 +3123,8 @@
     "thoughtsOffTitle": "Gedanken sind für diese Sitzung aus",
     "thoughtsOffHint": "Hindsight verfolgt diese Sitzung nicht und schickt dem Agenten nichts. Schalte Gedanken in den Einstellungen ein, um zu sehen, wie Hindsight mitliest.",
     "flagsTitle": "Diese Sitzung",
+    "metadataTitle": "Metadaten",
+    "metadataEmpty": "Der Client hat keine Metadaten gesendet.",
     "flagsError": "Die Änderung wurde nicht gespeichert: {message}",
     "flag": {
       "document": {

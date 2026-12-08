@@ -66,7 +66,8 @@ import {
 } from "@/components/ui/dialog";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
-import { DocumentChunkModal } from "@/components/document-chunk-modal";
+import { useRouter } from "next/navigation";
+import { bankRoute } from "@/lib/bank-url";
 import { cn } from "@/lib/utils";
 import { SessionStatusDot, sessionHarness } from "./sessions-view";
 
@@ -173,7 +174,12 @@ export function SessionDetail({
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [openDocId, setOpenDocId] = useState<string | null>(null);
+  const router = useRouter();
+  // The Documents tab's own dialog (text, chunks, tags, history), not a reduced copy of it.
+  // It used to open a chunk-viewer dialog here, which showed only the text.
+  const openDocument = (id: string) =>
+    currentBank &&
+    router.push(bankRoute(currentBank, `?view=documents&document=${encodeURIComponent(id)}`));
   const [opened, setOpened] = useState<Opened | null>(null);
   const [tab, setTab] = useState<PageTab>("conversation");
   const [turns, setTurns] = useState<SessionTurn[]>([]);
@@ -432,7 +438,7 @@ export function SessionDetail({
             variant="outline"
             size="sm"
             className="self-start"
-            onClick={() => setOpenDocId(session.document_id)}
+            onClick={() => openDocument(session.document_id)}
           >
             <FileText />
             {t("openDocument")}
@@ -641,11 +647,14 @@ export function SessionDetail({
         ))}
 
       {tab === "settings" && (
-        <FlagsPanel
-          session={session}
-          t={t}
-          onChanged={(summary) => setSession((s) => (s ? { ...s, ...summary } : s))}
-        />
+        <div className="space-y-4">
+          <FlagsPanel
+            session={session}
+            t={t}
+            onChanged={(summary) => setSession((s) => (s ? { ...s, ...summary } : s))}
+          />
+          <MetadataPanel metadata={session.metadata} t={t} />
+        </div>
       )}
 
       <ItemDialog
@@ -656,12 +665,8 @@ export function SessionDetail({
         locale={locale}
         onOpen={setOpened}
         onClose={() => setOpened(null)}
-        onOpenDocument={setOpenDocId}
+        onOpenDocument={openDocument}
       />
-
-      {openDocId && (
-        <DocumentChunkModal type="document" id={openDocId} onClose={() => setOpenDocId(null)} />
-      )}
     </div>
   );
 }
@@ -733,6 +738,29 @@ function FlagsPanel({
         <p className="mt-2 text-xs text-red-600 dark:text-red-400">
           {t("flagsError", { message: error })}
         </p>
+      )}
+    </Section>
+  );
+}
+
+/** What the client sent with the session (harness, branch, ...), as it was sent. */
+function MetadataPanel({ metadata, t }: { metadata: Record<string, unknown>; t: Translate }) {
+  const entries = Object.entries(metadata ?? {});
+  return (
+    <Section title={t("metadataTitle")}>
+      {entries.length === 0 ? (
+        <p className="text-xs text-muted-foreground">{t("metadataEmpty")}</p>
+      ) : (
+        <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
+          {entries.map(([k, v]) => (
+            <Fragment key={k}>
+              <dt className="truncate text-muted-foreground">{k}</dt>
+              <dd className="break-all font-mono text-xs leading-5">
+                {typeof v === "string" ? v : JSON.stringify(v)}
+              </dd>
+            </Fragment>
+          ))}
+        </dl>
       )}
     </Section>
   );

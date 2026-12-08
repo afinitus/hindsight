@@ -3123,6 +3123,8 @@
     "thoughtsOffTitle": "Os pensamentos estão desativados nesta sessão",
     "thoughtsOffHint": "O Hindsight não acompanha esta sessão nem envia nada ao agente. Ative os pensamentos em Configurações para ver como ele acompanha.",
     "flagsTitle": "Esta sessão",
+    "metadataTitle": "Metadados",
+    "metadataEmpty": "O cliente não enviou metadados.",
     "flagsError": "A alteração não foi salva: {message}",
     "flag": {
       "document": {

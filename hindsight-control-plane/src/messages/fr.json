@@ -3123,6 +3123,8 @@
     "thoughtsOffTitle": "Les pensées sont désactivées pour cette session",
     "thoughtsOffHint": "Hindsight ne suit pas cette session et n'envoie rien à l'agent. Activez les pensées dans Réglages pour voir comment il la suit.",
     "flagsTitle": "Cette session",
+    "metadataTitle": "Métadonnées",
+    "metadataEmpty": "Le client n’a envoyé aucune métadonnée.",
     "flagsError": "La modification n'a pas été enregistrée : {message}",
     "flag": {
       "document": {

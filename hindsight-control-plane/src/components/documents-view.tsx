@@ -633,8 +633,18 @@ function ChunkRow({ chunk, bankId }: { chunk: any; bankId: string }) {
   );
 }
 
-/** `tabs`: the Documents | Sessions row, shown under the header with its Actions menu. */
-export function DocumentsView({ tabs }: { tabs?: ReactNode }) {
+/**
+ * `tabs`: the Documents | Sessions row, shown under the header with its Actions menu.
+ * `openDocumentId`: a document to open in the detail dialog on arrival (`?document=`), so
+ * other pages (a session's "Open document") link to this dialog instead of a copy of it.
+ */
+export function DocumentsView({
+  tabs,
+  openDocumentId,
+}: {
+  tabs?: ReactNode;
+  openDocumentId?: string | null;
+}) {
   const t = useTranslations("documentsView");
   const tCommon = useTranslations("common");
   const tBank = useTranslations("bank");
@@ -928,6 +938,12 @@ export function DocumentsView({ tabs }: { tabs?: ReactNode }) {
       setLoadingDocument(false);
     }
   };
+
+  useEffect(() => {
+    if (openDocumentId && currentBank) viewDocumentText(openDocumentId);
+    // Only when the linked id (or bank) changes, not on every re-render's new function.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openDocumentId, currentBank]);
 
   const loadChunks = async (documentId: string) => {
     if (!currentBank) return;

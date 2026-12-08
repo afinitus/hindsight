@@ -3123,6 +3123,8 @@
     "thoughtsOffTitle": "呢個會話嘅諗法已關閉",
     "thoughtsOffHint": "Hindsight 唔會跟住呢個會話，亦唔會俾代理任何嘢。喺設定度開啟諗法，就睇到佢點樣跟住個會話。",
     "flagsTitle": "呢個會話",
+    "metadataTitle": "元數據",
+    "metadataEmpty": "客戶端冇傳送元數據。",
     "flagsError": "改動未儲存：{message}",
     "flag": {
       "document": {

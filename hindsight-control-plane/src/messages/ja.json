@@ -3123,6 +3123,8 @@
     "thoughtsOffTitle": "このセッションでは考えがオフです",
     "thoughtsOffHint": "Hindsight はこのセッションを追わず、エージェントに何も送りません。設定で考えをオンにすると、Hindsight がセッションを追う様子が見られます。",
     "flagsTitle": "このセッション",
+    "metadataTitle": "メタデータ",
+    "metadataEmpty": "クライアントはメタデータを送信していません。",
     "flagsError": "変更は保存されませんでした：{message}",
     "flag": {
       "document": {

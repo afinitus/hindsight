@@ -3123,6 +3123,8 @@
     "thoughtsOffTitle": "Thoughts are off for this session",
     "thoughtsOffHint": "Hindsight does not follow this session or send the agent anything. Turn thoughts on in Settings to see how it follows along.",
     "flagsTitle": "This session",
+    "metadataTitle": "Metadata",
+    "metadataEmpty": "The client sent no metadata.",
     "flagsError": "The change was not saved: {message}",
     "flag": {
       "document": {

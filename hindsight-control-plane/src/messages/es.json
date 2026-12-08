@@ -3123,6 +3123,8 @@
     "thoughtsOffTitle": "Los pensamientos están desactivados en esta sesión",
     "thoughtsOffHint": "Hindsight no sigue esta sesión ni envía nada al agente. Activa los pensamientos en Ajustes para ver cómo la acompaña.",
     "flagsTitle": "Esta sesión",
+    "metadataTitle": "Metadatos",
+    "metadataEmpty": "El cliente no envió metadatos.",
     "flagsError": "El cambio no se guardó: {message}",
     "flag": {
       "document": {

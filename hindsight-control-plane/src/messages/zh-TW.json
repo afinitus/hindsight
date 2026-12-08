@@ -3123,6 +3123,8 @@
     "thoughtsOffTitle": "此會話的想法已關閉",
     "thoughtsOffHint": "Hindsight 不跟隨此會話，也不向代理傳送任何內容。在設定中開啟想法，即可看到它如何跟隨會話。",
     "flagsTitle": "此會話",
+    "metadataTitle": "中繼資料",
+    "metadataEmpty": "用戶端未傳送中繼資料。",
     "flagsError": "變更未儲存：{message}",
     "flag": {
       "document": {

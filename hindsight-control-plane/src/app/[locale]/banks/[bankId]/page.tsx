@@ -719,7 +719,10 @@ export default function BankPage() {
                 the tabs go under it. Sessions used to be its own sidebar item. */}
               {view === "documents" &&
                 (documentsTab === "documents" ? (
-                  <DocumentsView tabs={documentsTabs} />
+                  <DocumentsView
+                    tabs={documentsTabs}
+                    openDocumentId={searchParams.get("document")}
+                  />
                 ) : (
                   <div>
                     <h1 className="text-3xl font-bold mb-2 text-foreground">{t("documents")}</h1>
