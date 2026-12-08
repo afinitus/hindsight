@@ -600,7 +600,7 @@ export function SessionDetail({
                 document.getElementById("session-timeline")?.scrollIntoView({ behavior: "smooth" })
               }
             />
-            <div className="grid gap-4 lg:grid-cols-3">
+            <div className="grid items-start gap-4 lg:grid-cols-3">
               <Section title={t("request")}>
                 {session.request ? (
                   <p className="line-clamp-6 whitespace-pre-wrap break-words text-sm">
@@ -640,36 +640,40 @@ export function SessionDetail({
                 {checks.length === 0 ? (
                   <p className="text-sm text-muted-foreground">{t("activityEmpty")}</p>
                 ) : (
-                  <Table className="min-w-0 text-xs">
-                    <TableBody>
-                      {checks.map(([outcome, count]) => {
-                        const head = outcomeHead(outcome);
-                        return (
-                          <TableRow key={outcome}>
-                            <TableCell className="py-1.5">
-                              <div className="flex items-center gap-1.5 font-medium">
-                                <span
-                                  className={cn(
-                                    "h-2 w-2 shrink-0 rounded-full",
-                                    head ? OUTCOME_COLOR[head] : "bg-muted-foreground/40"
-                                  )}
-                                />
-                                {outcomeLabel(t, outcome)}
-                              </div>
-                              {head && (
-                                <div className="mt-0.5 text-xs text-muted-foreground">
-                                  {t(`outcomeMeaning.${head}`)}
+                  // Long sessions have a dozen outcomes: the list scrolls instead of making
+                  // the row of cards as tall as it.
+                  <div className="max-h-72 overflow-y-auto pr-1">
+                    <Table className="min-w-0 text-xs">
+                      <TableBody>
+                        {checks.map(([outcome, count]) => {
+                          const head = outcomeHead(outcome);
+                          return (
+                            <TableRow key={outcome}>
+                              <TableCell className="py-1.5">
+                                <div className="flex items-center gap-1.5 font-medium">
+                                  <span
+                                    className={cn(
+                                      "h-2 w-2 shrink-0 rounded-full",
+                                      head ? OUTCOME_COLOR[head] : "bg-muted-foreground/40"
+                                    )}
+                                  />
+                                  {outcomeLabel(t, outcome)}
                                 </div>
-                              )}
-                            </TableCell>
-                            <TableCell className="py-1.5 text-right font-semibold tabular-nums">
-                              {count}
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
+                                {head && (
+                                  <div className="mt-0.5 text-xs text-muted-foreground">
+                                    {t(`outcomeMeaning.${head}`)}
+                                  </div>
+                                )}
+                              </TableCell>
+                              <TableCell className="py-1.5 text-right font-semibold tabular-nums">
+                                {count}
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
                 )}
               </Section>
             </div>
