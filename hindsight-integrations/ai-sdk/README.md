@@ -16,7 +16,7 @@ import { anthropic } from "@ai-sdk/anthropic";
 
 // 1. Initialize Hindsight client
 const hindsightClient = new HindsightClient({
-  apiUrl: "http://localhost:8000",
+  baseUrl: "http://localhost:8888",
 });
 
 // 2. Create memory tools
@@ -60,9 +60,9 @@ The complete documentation includes:
 
 ```bash
 # Install and run with embedded mode (no setup required)
-uvx hindsight-embed@latest -p myapp daemon start
+uvx hindsight-embed@latest daemon start
 
-# The API will be available at http://localhost:8000
+# The API will be available at http://localhost:8888
 ```
 
 ## Examples
