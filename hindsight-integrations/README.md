@@ -35,7 +35,7 @@ Each integration lives in its own subdirectory with its own README, configuratio
 | [**OpenAI Agents SDK**](./openai-agents) | `FunctionTool`-based memory. |
 | [**OpenHands**](./openhands) | Native MCP server config + recall/retain rule for OpenHands (formerly OpenDevin). |
 | [**NemoClaw**](./nemoclaw) | One-command setup for NemoClaw sandboxes. |
-| [**Right Agent**](./right-agent) | Native memory provider for Right Agent sandboxes. |
+| [**Right Agent**](https://hindsight.ai/oss/sdks/integrations/right-agent) | Native memory provider for Right Agent sandboxes. |
 | [**Pipecat**](./pipecat) | Memory nodes for Pipecat voice pipelines. |
 | [**AgentCore**](./agentcore) | Memory tools for AgentCore agents. |
 | [**Smolagents**](./smolagents) | Retain/recall/reflect tools for HuggingFace Smolagents. |
