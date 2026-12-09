@@ -59,7 +59,7 @@ Self-hosted Hindsight + hindsight-embed (MCP server)
 ### Option 2: Self-hosted
 
 1. Deploy a Hindsight instance — see the
-   [self-hosting quickstart](https://hindsight.ai/oss/docs/quickstart/self-hosting)
+   [self-hosting quickstart](https://hindsight.ai/oss/developer/installation)
 2. Run the `hindsight-embed` MCP server pointed at your instance, exposed on
    a public HTTPS endpoint
 3. Deploy the [`cloudflare-oauth-proxy`](../cloudflare-oauth-proxy/) (Spark

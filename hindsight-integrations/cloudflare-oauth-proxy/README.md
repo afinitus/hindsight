@@ -27,7 +27,7 @@ Self-hosted Hindsight (Docker)
 ## Prerequisites
 
 - A [Cloudflare](https://www.cloudflare.com/) account with a domain
-- A running self-hosted Hindsight instance (see [self-hosting quickstart](https://hindsight.ai/oss/quickstart/self-hosting))
+- A running self-hosted Hindsight instance (see [self-hosting quickstart](https://hindsight.ai/oss/developer/installation))
 - A [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) exposing your Hindsight instance
 - [Node.js](https://nodejs.org/) (v18+)
 
