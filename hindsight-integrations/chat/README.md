@@ -26,7 +26,10 @@ const chat = new Chat({
     /* your connectors */
   ],
 });
-const hindsight = new HindsightClient({ apiKey: process.env.HINDSIGHT_API_KEY });
+const hindsight = new HindsightClient({
+  baseUrl: "https://api.hindsight.ai",
+  apiKey: process.env.HINDSIGHT_API_KEY,
+});
 
 chat.onNewMention(
   withHindsightChat(
