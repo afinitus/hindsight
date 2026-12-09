@@ -12,7 +12,7 @@ Hindsight is an agent memory system that gives AI agents persistent, structured 
 - [TypeScript SDK](https://hindsight.ai/oss/sdks/nodejs): Node.js/TypeScript client
 - [API Reference](https://hindsight.ai/oss/api-reference): REST API documentation
 - [OpenAPI Spec](https://hindsight.ai/oss/openapi.json): Machine-readable API specification
-- [MCP Server](https://hindsight.ai/oss/sdks/mcp): Model Context Protocol integration
+- [MCP Server](https://hindsight.ai/oss/developer/mcp-server): Model Context Protocol integration
 - [GitHub](https://github.com/vectorize-io/hindsight): Source code and issues
 
 ## Core Operations
@@ -81,11 +81,11 @@ Base URL: `http://localhost:8888`
 
 ### Per-User Memory
 One bank per user. Simplest pattern for chatbots and assistants.
-[Guide](https://hindsight.ai/oss/cookbook/per-user-memory)
+[Guide](https://hindsight.ai/oss/cookbook/recipes/per-user-memory)
 
 ### Support Agent + Shared Knowledge
 User bank + shared docs bank. Client orchestrates queries to both banks and merges results.
-[Guide](https://hindsight.ai/oss/cookbook/support-agent-with-shared-knowledge)
+[Guide](https://hindsight.ai/oss/cookbook/recipes/support-agent-shared-knowledge)
 
 ## Installation
 
