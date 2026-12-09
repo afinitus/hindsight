@@ -5209,8 +5209,13 @@ class HindsightConfig:
             ),
             database_url=os.getenv(ENV_DATABASE_URL, DEFAULT_DATABASE_URL),
             read_database_url=os.getenv(ENV_READ_DATABASE_URL) or None,
-            read_db_pool_min_size=int(os.getenv(ENV_READ_DB_POOL_MIN_SIZE, str(DEFAULT_DB_POOL_MIN_SIZE))),
-            read_db_pool_max_size=int(os.getenv(ENV_READ_DB_POOL_MAX_SIZE, str(DEFAULT_DB_POOL_MAX_SIZE))),
+            # Documented to fall back to the primary pool's settings, not to their defaults.
+            read_db_pool_min_size=int(
+                os.getenv(ENV_READ_DB_POOL_MIN_SIZE, os.getenv(ENV_DB_POOL_MIN_SIZE, str(DEFAULT_DB_POOL_MIN_SIZE)))
+            ),
+            read_db_pool_max_size=int(
+                os.getenv(ENV_READ_DB_POOL_MAX_SIZE, os.getenv(ENV_DB_POOL_MAX_SIZE, str(DEFAULT_DB_POOL_MAX_SIZE)))
+            ),
             migration_database_url=os.getenv(ENV_MIGRATION_DATABASE_URL) or None,
             database_connect_hook=os.getenv(ENV_DATABASE_CONNECT_HOOK) or None,
             database_schema=os.getenv(ENV_DATABASE_SCHEMA, DEFAULT_DATABASE_SCHEMA),
