@@ -542,6 +542,24 @@ export function BankOperationsView({
   const selectedStartedAt = selectedRow?.started_at ?? selectedOperation?.started_at;
   const selectedEndedAt = selectedRow?.completed_at ?? selectedOperation?.completed_at;
 
+  // When the polled row moves on (status or heartbeat), re-read the details so the badge,
+  // progress and Cancel button follow it instead of keeping the opening snapshot (#7107).
+  useEffect(() => {
+    const id = selectedOperation?.operation_id;
+    if (!dialogOpen || !currentBank || !id || !selectedRow) return;
+    if (
+      selectedRow.status === selectedOperation.status &&
+      selectedRow.updated_at === selectedOperation.updated_at
+    )
+      return;
+    ops
+      .get(currentBank, id, { includePayload: payloadLoadedFor === id })
+      .then((details) => setSelectedOperation((cur) => (cur?.operation_id === id ? details : cur)))
+      .catch(() => {});
+    // Only the polled row's changes should trigger a re-read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedRow?.status, selectedRow?.updated_at]);
+
   const handleDeleteOperation = async (operationId: string) => {
     if (!currentBank) return;
 
